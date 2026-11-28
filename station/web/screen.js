@@ -351,6 +351,13 @@ function scrShow(info, run) {
   scrEl("radio").textContent = radio;
   document.title = label + " · " + radio;
   if (info.state === "running" && info.socket) {
+    const native = scrEl("native-vnc");
+    // Only accept a literal IPv4 endpoint from the authenticated session record.
+    const match = /^(\d{1,3}(?:\.\d{1,3}){3}):(\d{1,5})$/.exec(info.native_vnc);
+    if (match && match[1].split(".").every(part => +part <= 255) && +match[2] >= 1024 && +match[2] <= 65535) {
+      native.href = "com.realvnc.vncviewer.connect://" + match[0];
+      native.hidden = false;
+    }
     showHud(/^[a-z][a-z0-9]{0,11}$/.test(info.radio) ? info.radio : "");
     scrEl("screen").replaceChildren();
     scrConnect(run);
@@ -396,6 +403,7 @@ function scrStart() {
   const run = scr.run;
   scrDrop();
   showHud("");
+  scrEl("native-vnc").hidden = true;
   scrEl("state").textContent = "Reading";
   dxb.run([SCR_APP, "screen", scr.session, "--json"]).then(text => {
     if (run !== scr.run) return;

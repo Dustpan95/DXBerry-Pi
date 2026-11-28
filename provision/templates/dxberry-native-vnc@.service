@@ -1,0 +1,20 @@
+[Unit]
+Description=DXBerry-Pi shared LAN viewer for %i
+Requisite=dxberry-screen@%i.service
+After=dxberry-screen@%i.service network-online.target
+PartOf=dxberry-screen@%i.service
+ConditionPathExists=/etc/dxberry/native-vnc/%i.json
+
+[Service]
+Type=simple
+ExecStart=/opt/dxberry/bin/dxberry-vnc serve %i
+RuntimeDirectory=dxberry/native-vnc/%i
+RuntimeDirectoryMode=0755
+Restart=on-failure
+RestartSec=5
+UMask=0077
+ProtectSystem=strict
+ProtectHome=read-only
+
+[Install]
+WantedBy=dxberry-screen@%i.service

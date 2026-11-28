@@ -1,0 +1,2 @@
+#!/bin/bash
+exec /usr/bin/python3 -I /opt/dxberry/lib/native-vnc.py "$@"

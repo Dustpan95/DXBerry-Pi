@@ -94,7 +94,7 @@ const mk = (tag, id, cls) => { const e = new E(tag); if (id) e.setAttribute("id"
     const flush2 = () => new Promise(r => setImmediate(r));
     const run = async (hash, info, fail, mobile = false) => {
       doc.body.replaceChildren();
-      for (const [tag, id, cls] of [["strong", "program"], ["span", "radio"], ["span", "state"], ["button", "reconnect", "btn"], ["a", "back"], ["main", "screen-area"], ["div", "screen"], ["span", "pointer"], ["input", "trackpad"], ["label", "pad-label"], ...["zoom", "zoom-out", "zoom-in", "zoom-fit", "keyboard", "keyboard-done", "typing", "key-input"].map(id => ["div", id]), ["button", "hud-toggle"], ["aside", "hud-dock"], ["p", "pad-help"]]) doc.body.append(mk(tag, id, cls));
+      for (const [tag, id, cls] of [["strong", "program"], ["span", "radio"], ["span", "state"], ["button", "reconnect", "btn"], ["a", "back"], ["a", "native-vnc"], ["main", "screen-area"], ["div", "screen"], ["span", "pointer"], ["input", "trackpad"], ["label", "pad-label"], ...["zoom", "zoom-out", "zoom-in", "zoom-fit", "keyboard", "keyboard-done", "typing", "key-input"].map(id => ["div", id]), ["button", "hud-toggle"], ["aside", "hud-dock"], ["p", "pad-help"]]) doc.body.append(mk(tag, id, cls));
       const spawns = []; const rfbs = []; const sockets = [];
       class FakeRFB {
         constructor(target, url, opts) { this.target = target; this.url = url; this.opts = opts; this.listeners = {}; rfbs.push(this); }
@@ -126,6 +126,10 @@ const mk = (tag, id, cls) => { const e = new E(tag); if (id) e.setAttribute("id"
     ok(r.text().includes("Go to the station page"), "stopped: links to the station page");
 
     const runningInfo = { ...base, state: "running", socket: "/run/dxberry/screens/wsjtx-radio2.sock" };
+    r = await run("#wsjtx-radio2", { ...runningInfo, native_vnc: "192.168.7.12:5900" });
+    ok(!r.el("native-vnc").hidden && r.el("native-vnc").href === "com.realvnc.vncviewer.connect://192.168.7.12:5900", "native viewer gets the configured LAN address and port");
+    r = await run("#wsjtx-radio2", { ...runningInfo, native_vnc: "192.168.7.12:5900@elsewhere" });
+    ok(r.el("native-vnc").hidden, "invalid native endpoint is hidden");
     r = await run("#wsjtx-radio2", runningInfo, false, true);
     r.rfbs[0].emit("connect");
     ok(r.rfbs[0].scaleViewport && !r.rfbs[0].resizeSession, "phone fits the desktop without shrinking the remote session");

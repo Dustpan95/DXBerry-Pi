@@ -298,6 +298,26 @@ status collection**. Return to the radio card and select **Start**. WSJT-X
 uses the local collector while running and restores its original destination
 on stop. The separate Wavelog logging port is unaffected.
 
+### RealVNC Viewer on the LAN
+
+You can open the same program desktop in RealVNC Viewer and the browser at the
+same time. To enable it for one program, install the optional server and run
+the following on the Pi, substituting your session, physical LAN interface,
+and station login. The login must belong to the `dxbscreen` group.
+
+```sh
+sudo apt install tigervnc-scraping-server
+sudo /opt/dxberry/bin/dxberry-vnc enable wsjtx-radio1 wlan0 dietpi
+```
+
+Open the program webpage and choose **Open in RealVNC**, or save the Pi's LAN
+address in the viewer. Sign in with the specified Pi account and its password.
+The listener follows the program session and defaults to port 5900. Use
+`--port 5901` for another simultaneously running desktop. Connections use
+RSA-AES encryption and accept clients from the selected LAN subnet. If the
+subnet changes, run the enable command again. To turn off native access, run
+`sudo /opt/dxberry/bin/dxberry-vnc disable wsjtx-radio1`.
+
 Choose **Radio status** in the program toolbar to monitor the radio beside the
 desktop or below it on a phone. **Pop out** opens the same readouts in a separate
 window. The display uses the station’s shared CAT connection. On the FT-991 it
