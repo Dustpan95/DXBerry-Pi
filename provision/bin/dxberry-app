@@ -179,8 +179,12 @@ cmd_screen() {
   fi
   sock=$(dxb_screen_sock "$s")
   [[ $state == running && $scr == yes ]] || sock=''
-  j=$(jq -cn --arg s "$s" --arg a "$a" --arg r "$r" --arg l "$label" --arg rl "$rlabel" --arg st "$state" --arg k "$sock" --argjson o "$open" \
-    '{session: $s, app: $a, radio: $r, label: $l, radio_label: $rl, state: $st, socket: (if $k == "" then null else $k end), open: $o, access: true}')
+  local native='' endpoint="$DXB_RUN_DIR/native-vnc/$s/endpoint"
+  if [[ -n $sock && -r $endpoint ]] && "$DXB_SYSTEMCTL" is-active --quiet "dxberry-native-vnc@$s.service"; then
+    read -r native < "$endpoint" || native=''
+  fi
+  j=$(jq -cn --arg native "$native" --arg s "$s" --arg a "$a" --arg r "$r" --arg l "$label" --arg rl "$rlabel" --arg st "$state" --arg k "$sock" --argjson o "$open" \
+    '{session: $s, app: $a, radio: $r, label: $l, radio_label: $rl, state: $st, socket: (if $k == "" then null else $k end), open: $o, access: true} + (if $native == "" then {} else {native_vnc: $native} end)')
   if (( JSON )); then printf '%s\n' "$j"; return 0; fi
   jq -r '"\(.label) on \(.radio_label): \(.state)\(if .socket then " (screen \(.socket))" else "" end)"' <<< "$j"
 }
