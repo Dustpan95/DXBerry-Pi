@@ -28,7 +28,7 @@ cat /tmp/wsjtz-gui.log >&2
 wmctrl -lp >&2
 for w in $(wmctrl -lp | awk '{print $1}'); do
     xprop -id "$w" _NET_WM_WINDOW_TYPE WM_CLASS >&2
-    import -window "$w" png:- | tesseract stdin stdout 2>/dev/null >&2 || true
+    import -window "$w" png:- | tesseract stdin stdout >&2 || true
 done
 find "$HOME/.local/share" -name 'wsjtx_syslog*.log' -exec tail -30 {} \; >&2
 exit 1
