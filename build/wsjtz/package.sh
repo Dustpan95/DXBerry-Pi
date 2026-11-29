@@ -51,5 +51,5 @@ dpkg -i "$deb"
 mkdir wav
 (cd wav && ../out/ft8sim 'CQ K1ABC FN42' 1500 0 0 0 1 10 && /opt/wsjtz/bin/jt9 -8 ./*.wav | grep -F 'CQ K1ABC FN42')
 useradd --create-home fixture
-runuser -u fixture -- xvfb-run -a bash /recipe/smoke.sh
+timeout 100 runuser -u fixture -- xvfb-run -a bash /recipe/smoke.sh
 (cd /out && sha256sum "$(basename "$deb")" > "$(basename "$deb").sha256")

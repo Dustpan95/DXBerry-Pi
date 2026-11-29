@@ -3,15 +3,20 @@ set -eu
 export XDG_RUNTIME_DIR
 XDG_RUNTIME_DIR=$(mktemp -d)
 pulseaudio -D --exit-idle-time=-1
+pactl load-module module-null-sink sink_name=fixture >/dev/null
+pactl set-default-sink fixture
+pactl set-default-source fixture.monitor
 openbox >/dev/null 2>&1 &
 mkdir -p "$HOME/.config"
-printf '[Configuration]\nMyCall=N0CALL\nMyGrid=AA00aa\nRig=None\nAcceptUDPRequests=false\n' > "$HOME/.config/WSJT-Z - fixture.ini"
+printf '[Configuration]\nMyCall=N0CALL\nMyGrid=AA00aa\nRig=None\nSoundInName=fixture.monitor\nSoundOutName=fixture\nAcceptUDPRequests=false\n' > "$HOME/.config/WSJT-Z - fixture.ini"
 wsjtz --rig-name=fixture >/tmp/wsjtz-gui.log 2>&1 &
 pid=$!
 for ((i=0; i<120; i++)); do
     window=$(wmctrl -lp | awk -v pid="$pid" '$3==pid && $5=="WSJT-Z" && $7=="fixture" && $8~/^v[0-9]/ {print $1; exit}')
     if [[ -n $window ]]; then
         wmctrl -ic "$window"
+        for ((j=0; j<40; j++)); do kill -0 "$pid" 2>/dev/null || break; sleep 0.25; done
+        kill -0 "$pid" 2>/dev/null && break
         wait "$pid"
         grep -q '^\[MainWindow\]' "$HOME/.config/WSJT-Z - fixture.ini"
         exit 0
@@ -21,4 +26,9 @@ for ((i=0; i<120; i++)); do
 done
 cat /tmp/wsjtz-gui.log >&2
 wmctrl -lp >&2
+for w in $(wmctrl -lp | awk '{print $1}'); do
+    xprop -id "$w" _NET_WM_WINDOW_TYPE WM_CLASS >&2
+    import -window "$w" png:- | tesseract stdin stdout 2>/dev/null >&2 || true
+done
+find "$HOME/.local/share" -name 'wsjtx_syslog*.log' -exec tail -30 {} \; >&2
 exit 1
