@@ -162,6 +162,7 @@ test_app_screen_answers_without_root() {
 }
 test_session_unit_template_runs_prepare_as_root_and_program_as_dxbapps() {
   local u=$DXB_ROOT/provision/templates/dxberry-screen@.service
+  assert_file_contains "$u" "ExecStop=/bin/bash /opt/dxberry/lib/wsjtx-close.sh %i"
   assert_file_contains "$u" "User=dxbapps"
   assert_file_contains "$u" "ExecStartPre=+/opt/dxberry/bin/dxberry-app prepare %i"
   assert_file_contains "$u" "ExecCondition=+/opt/dxberry/bin/dxberry-app present %i"
@@ -185,7 +186,7 @@ test_screen_unit_template_and_tmpfiles_are_exact() {
   assert_file_contains "$u" "ExecStopPost=+/opt/dxberry/bin/dxberry-app stopped %i"
   assert_file_contains "$u" "SupplementaryGroups=audio dialout dxbscreen"
   assert_file_contains "$u" "KillMode=mixed"
-  assert_eq "$(grep -c . "$u")" "21"
+  assert_eq "$(grep -c . "$u")" "22"
   assert_eq "$(cat "$DXB_ROOT/provision/templates/dxberry-apps.tmpfiles")" \
     "$(printf '%s\n' "d /run/dxberry/screens 3770 root dxbscreen -" "d /run/dxberry/sessions 0750 root dxbscreen -" "d /run/dxberry/audio 0750 root dxbscreen -")"
 }
