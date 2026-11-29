@@ -18,7 +18,7 @@ ap_module() {
 
 test_apps_tsv_has_every_program_once() {
   fx_apps_env
-  assert_eq "$(dxb_apps_rows | jq -r 'map(.name) | join(" ")')" "graywolf wsjtx js8call fldigi qsstv pat flrig wavelog mercury hfpacket varac xara"
+  assert_eq "$(dxb_apps_rows | jq -r 'map(.name) | join(" ")')" "graywolf wsjtx wsjtz js8call fldigi qsstv pat flrig wavelog mercury hfpacket varac xara"
   assert_eq "$(dxb_apps_row js8call | jq -c .packages)" '["libxcb-cursor0","pulseaudio"]'
   dxb_apps_row nope > /dev/null 2>&1; assert_eq "$?" "3"
 }
@@ -673,4 +673,17 @@ test_apps_mercury_modem_only_update() (
   mkdir -p "$DXB_ETC_APT/preferences.d" "$DXB_ETC_APT/sources.list.d"
   assert_ok dxb_apps_install mercury update >/dev/null
   assert_file_contains "$TEST_TMP/calls" "--only-upgrade mercury-ui mercury"
+)
+
+test_wsjtz_feed_selects_current_arm64_package_with_digest() (
+  fx_apps_env
+  local dir=$TEST_TMP/http/Dustpan95/DXBerry-Pi/releases/tags
+  mkdir -p "$dir"
+  jq -n --arg hex "$(printf 'a%.0s' {1..64})" '{tag_name:"wsjtz-packages", assets:
+    (["wsjtz_2.0.9+dxb3_arm64.deb","wsjtz_2.0.21+dxb10_arm64.deb","wsjtz_2.0.21+dxb2_arm64.deb","wsjtz_9.0.0+dxb1_amd64.deb"] |
+    map({name:., state:"uploaded",browser_download_url:("https://dl/"+.),digest:("sha256:"+$hex)}))}' > "$dir/wsjtz-packages"
+  assert_eq "$(dxb_apps_latest wsjtz | jq -r .version)" "2.0.21+dxb10"
+  jq '(.assets[] | select(.name == "wsjtz_2.0.21+dxb10_arm64.deb")).digest = null' "$dir/wsjtz-packages" > "$dir/bad"
+  mv "$dir/bad" "$dir/wsjtz-packages"
+  assert_fails dxb_apps_latest wsjtz
 )

@@ -321,6 +321,12 @@ Under **Programs**, install the program you want. On the FT-991 radio card, use
 slide one finger to move the pointer, tap to click, or hold and slide to drag.
 Pinch or tap **+** and **−** to zoom, pan with two fingers, and tap the percentage to fit the whole desktop. Tap a field in the program, then **Keyboard** to type. Returning to the viewer after switching apps reconnects to the program on the Pi.
 
+For WSJT-Z, choose **Programs → WSJT-Z → Install**, then **Switch program → WSJT-Z**
+on the radio you want to use. Open its window from the program list. WSJT-Z and WSJT-X
+can both be installed. Each keeps its own preferences and QSO files for each radio.
+WSJT-Z uses the station callsign, grid and logbook bridge on first setup. The Programs
+page checks the native ARM64 package feed for updates independently of station image releases.
+
 For WSJT-X band activity on the radio page, initialize the station once with
 `sudo /opt/dxberry/bin/dxberryd -wsjtx-initialize` if prompted. On the radio
 card choose **Radio controls → Stop**, then **WSJT-X status → Review status

@@ -69,3 +69,22 @@ test_wsjtx_missing_file_is_created_with_only_our_keys() {
   app_wsjtx_firstfill radio2; app_wsjtx_wire radio2
   assert_eq "$(grep -c '=' "$(app_wsjtx_settings_file radio2)")" "12"
 }
+
+test_wsjtz_wires_a_separate_persistent_profile() {
+  wx_env
+  dxb_app_load wsjtz
+  local x z
+  x=$(app_wsjtx_settings_file radio2)
+  z=$(app_wsjtz_settings_file radio2)
+  cp "$x" "$TEST_TMP/wsjtx-before"
+  assert_ok app_wsjtz_firstfill radio2
+  assert_ok app_wsjtz_wire radio2
+  assert_eq "$(dxb_ini_get "$z" Configuration MyCall)" "W0BTE"
+  assert_eq "$(dxb_ini_get "$z" Configuration N1MMServerPort)" "2333"
+  assert_eq "$(dxb_ini_get "$z" Configuration CATNetworkPort)" "127.0.0.1:4534"
+  assert_ok dxb_ini_set "$z" Common DialFreq 7074000
+  assert_ok app_wsjtz_wire radio2
+  assert_eq "$(dxb_ini_get "$z" Common DialFreq)" "7074000"
+  assert_ok cmp "$x" "$TEST_TMP/wsjtx-before"
+  assert_eq "$(app_wsjtz_command radio2 | tr '\n' ' ')" "wsjtz --rig-name=radio2 "
+}
