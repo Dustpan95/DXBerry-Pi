@@ -26,7 +26,7 @@
     errorLine.textContent = text;
   }
 
-  document.querySelector("details.note").addEventListener("toggle", function () {
+  document.getElementById("station-trust")?.addEventListener("toggle", function () {
     if (!this.open) return;
     fetch("/station-ca.mobileconfig", { method: "HEAD", cache: "no-store" }).then(function (res) {
       var ready = res.ok && (res.headers.get("Content-Type") || "").includes("application/x-apple-aspen-config");
