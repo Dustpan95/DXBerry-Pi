@@ -1,0 +1,9 @@
+[Unit]
+Description=Check the local HTTPS certificate and station addresses
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=1h
+
+[Install]
+WantedBy=timers.target

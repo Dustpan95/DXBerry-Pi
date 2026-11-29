@@ -371,6 +371,8 @@ body.screen-page { height: var(--viewer-height, 100dvh); }
   .dashboard .dash-strip { background: Canvas; color: CanvasText; }
 }
 
+.dash-radio .dash-power { border-top: 0; padding: 0; margin: 8px 0 12px; }
+.dash-power .btn { min-height: 44px; }
 .dash-options { margin-top: 12px; border-top: 1px solid var(--desk-rule); padding-top: 3px; }
 .dash-options summary { width: fit-content; padding: 9px 0; cursor: pointer; color: var(--desk-accent); font-weight: 650; }
 .dash-options .actions { margin-top: 0; border-top: 0; padding: 2px 0 4px; }

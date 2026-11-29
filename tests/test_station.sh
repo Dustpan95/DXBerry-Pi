@@ -624,3 +624,7 @@ test_station_installs_the_audio_unit() {
   assert_eq "$(< "$DXB_SYSTEMD_DIR/dxberry-audio@.service")" "$(< "$DXB_ROOT/provision/templates/dxberry-audio@.service")"
   assert_file_contains "$DXB_ROOT/provision/templates/dxberry-apps.tmpfiles" "d /run/dxberry/audio 0750 root dxbscreen -"
 }
+
+test_station_local_trust_keeps_authority_across_address_changes() {
+  (cd "$DXB_ROOT" && PYTHONDONTWRITEBYTECODE=1 python3 tests/fixtures/station-trust.py) || _fail "local station trust lifecycle"
+}

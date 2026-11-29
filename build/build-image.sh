@@ -71,6 +71,7 @@ REQUIRED_FILES=(
   provision/templates/dxberry-radio.tmpfiles provision/templates/70-dxberry-radio.rules.head
   provision/templates/dxberry-audio.conf provision/templates/chrony-dxberry.conf provision/templates/gpsd-default.tmpl
   provision/bin/dxberry-status provision/lib/status.sh provision/lib/capture-diagnostics.sh
+  provision/bin/dxberry-trust provision/lib/station-trust.py provision/templates/dxberry-trust-renew.service provision/templates/dxberry-trust-renew.timer
   provision/lib/station.sh provision/templates/dxberryd.service provision/templates/nginx-dxberry.conf provision/templates/pam-dxberry
   provision/bin/dxberryd provision/bin/dxberry-preset provision/bin/dxberry-program-state provision/bin/dxberry-wsjtx-settings station/web/index.html station/web/dxberry.js station/web/dxberry.css
   station/web/settings.js station/web/updates.js
@@ -93,6 +94,7 @@ REQUIRED_FILES=(
   station/web/vendor/xterm/addon-fit.js station/web/vendor/xterm/LICENSE station/web/vendor/xterm/LICENSE.addon-fit station/web/vendor/xterm/VERSION
 )
 EXECUTABLE_FILES=(
+  provision/bin/dxberry-trust
   provision/bin/dxberry-varac
   provision/bin/dxberry-hfpacket-terminal provision/bin/dxberry-vnc
   provision/bin/dxberry-preset
