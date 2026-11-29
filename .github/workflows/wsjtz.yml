@@ -13,7 +13,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: actions/cache@v4
+      - uses: actions/cache/restore@v4
         with:
           path: cache
           key: wsjtz-trixie-${{ github.sha }}
@@ -22,7 +22,13 @@ jobs:
       - run: |
           mkdir -p cache dist
           docker run --rm -e CCACHE_DIR=/cache -v "$PWD/cache:/cache" -v "$PWD/dist:/out" wsjtz-builder
-          sudo chown -R "$(id -u):$(id -g)" cache
+      - if: always()
+        run: sudo chown -R "$(id -u):$(id -g)" cache
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: cache
+          key: wsjtz-trixie-${{ github.sha }}
       - uses: actions/upload-artifact@v4
         with:
           name: wsjtz-arm64
