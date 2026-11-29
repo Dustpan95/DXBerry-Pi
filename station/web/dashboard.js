@@ -287,6 +287,7 @@ function dashRadioCard(s, n, x) {
   if (x.owner === "graywolf") rows.push(["APRS", dashGraywolfLine(s.graywolf, n)]);
   const acts = [];
   const options = [];
+  const power = [];
   // no Open while a job installs, updates or removes the program
   if (x.owner && state === "running" && !job) acts.push(dashOpenLink(s, n, x, label));
   if (x.owner === "wsjtx" && DASH_RADIO_RE.test(n)) {
@@ -319,7 +320,7 @@ function dashRadioCard(s, n, x) {
   if (x.cat && x.rig && x.rig.model === 1035 && (!x.rig.control || x.rig.control === "hamlib") && NAME_RE.test(n)) {
     const radioLabel = x.label || n;
     for (const action of ["on", "off"]) {
-      options.push(btn(`Power ${action} radio`, () => dashPower(n, radioLabel, action), {
+      power.push(btn(`Power ${action}`, () => dashPower(n, radioLabel, action), {
         key: `dash:${n}:power-${action}`, aria: `Power ${action} ${radioLabel}`, disabled: !!busyText, title: why
       }));
     }
@@ -333,7 +334,7 @@ function dashRadioCard(s, n, x) {
     el("h3", {}, el("span", { class: "radio-emblem", "aria-hidden": "true" }), x.label || n, x.label ? el("span", { class: "muted" }, ` ${n}`) : null),
     busyText ? el("p", {}, badge(busyText + "…", "warn")) : null,
     rewire ? el("p", { class: "hint" }, badge(`Restart ${label} to use the new radio settings`, "warn")) : null,
-    dial, kv(rows),
+    dial, power.length ? el("div", { class: "actions dash-power", role: "group", "aria-label": "Transceiver power" }, power) : null, kv(rows),
     el("div", { class: "actions" }, acts),
     el("details", { id: `dash-options-${n}`, class: "dash-options", open: document.getElementById(`dash-options-${n}`)?.open },
       el("summary", { "data-key": `dash:${n}:options` }, "Radio controls"), el("div", { class: "actions" }, options)));

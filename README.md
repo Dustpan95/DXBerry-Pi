@@ -25,7 +25,7 @@ Suggestions are welcome.
    not usable for the first boot itself.
 5. Open `http://<the Pi's address>:8080` for Graywolf (login `WEBUI_USER`, default `admin`, and
    `WEBUI_PASSWORD`, which defaults to the same password as `PASSWORD` if left blank). Open
-   `https://<the Pi's address>/` for the DXBerry console (your browser warns once about the Pi's
+   `https://<the Pi's address>/` for the DXBerry console (your browser may warn about the Pi's
    self-signed certificate; log in as `dietpi` with your `PASSWORD`). SSH as `root` or `dietpi` with
    your password.
 6. In Graywolf, use **Detect Devices** to pick your sound card and PTT. Everything else is already seeded
@@ -88,22 +88,54 @@ than 5% of RAM. Real state (Graywolf configuration, mail, logs you keep) is on d
 </details>
 
 Browse to `https://<the Pi's address>/` (plain `http://` redirects there). Log in as `dietpi` with the
-Pi's password. The certificate is made by the Pi itself, so your browser warns once; to stop the
-warning on a phone or another computer, open `https://<the Pi's address>/station.crt` and install the
-certificate.
+Pi's password.
+
+### Trust the station on your LAN
+
+Each Pi can issue its own HTTPS certificates. On the Pi's local console or a trusted SSH session, run
+`sudo /opt/dxberry/bin/dxberry-trust enable`. This opt-in setup preserves operator-installed
+certificates, keeps the signing key on that Pi, and prints the public root's SHA-256 fingerprint.
+Trusting the root lets this Pi issue certificates your device will accept. Enroll only a station you administer.
+A timer checks for changed addresses and renews the server certificate automatically.
+The root and station key live in `/etc/dxberry/tls` and persist across DXBerry updates.
+
+On iPhone or iPad:
+
+1. In Safari, open `https://<the Pi's address>/station-ca.mobileconfig` and allow the download.
+2. Open **Settings → General → VPN & Device Management**, select the DXBerry profile, and inspect its
+   certificate details. Compare the SHA-256 fingerprint with the one from the Pi, then install the profile.
+3. Open **Settings → General → About → Certificate Trust Settings**, enable full trust for that
+   station, and reopen the dashboard. Repeat once for each device you want to trust this station.
+
+For desktop clients, download `/station-ca.crt` and verify its SHA-256 certificate fingerprint
+before trusting it. A script can trust this file specifically with `curl --cacert station-ca.crt`.
+
+### WSJT-X integration on the LAN
+
+DXBerry's HTTPS API uses the same address as the dashboard. `GET /api/version` is public.
+For station data, log in with `POST /api/auth/login` (JSON fields `user` and `password`), retain the
+session cookie, and include the station's origin in the `Origin` header when calling protected routes.
+`GET /api/radio/<radio-id>/wsjtx` returns the native collection state. Live observations require
+native status to be enabled for that radio. For example, with an authenticated cookie jar:
+
+```sh
+curl --cacert station-ca.crt -b cookies.txt -H "Origin: $STATION" "$STATION/api/radio/$RADIO/wsjtx"
+```
+
+Set `STATION` to the dashboard origin (such as `https://<pi-address>`) and `RADIO` to the radio ID.
+WSJT-X's own protocol sends UDP *to a receiver*. For a LAN decoder or companion app, the WSJT-X UDP
+Server setting must point at the computer running that receiver and its listening port. Changing
+that destination can interrupt DXBerry native status. Port 2333 is the separate local QSO logging bridge.
 
 The dashboard shows the station callsign, Maidenhead locator, clocks, radio controls and recent
 contacts. The program monitor shows a read-only preview when a program window is running.
-Choose **Open full screen** to operate the program. Expand **Radio controls** for program switching,
-radio settings and USB power controls on supported radios.
+Choose **Open full screen** to operate the program. Use **Power on** or **Power off** on the radio card for supported radios. Expand **Radio controls** for program switching and radio settings.
 
 Open **Station** for Graywolf, iGate and packet activity, radios and GPS, network status, Pi health,
 versions, and service logs and controls. **Terminal** opens the Pi shell in a separate tab.
 
-The terminal is a real root-capable shell for `dietpi` (which has sudo), exactly as over SSH. The
-certificate's names (the Pi's hostname, `dxberry.local` and its addresses) are fixed when it is first
-created: after renaming the Pi, delete `/etc/dxberry/tls` and restart `dxberryd` to reissue it. The
-`CONSOLE=off` setting is still accepted in `dxberry.txt` but has no effect now.
+The terminal is a real root-capable shell for `dietpi` (which has sudo), exactly as over SSH.
+The `CONSOLE=off` setting is still accepted in `dxberry.txt` but has no effect now.
 
 The Radios card lists each radio DXBerry knows (its parts, rig, PTT, rigctld and frequency) with
 **Give to Graywolf**, **Release**, **Edit** and **Remove**, and every USB radio interface that is
@@ -207,8 +239,7 @@ and `sudo dxberry-logbook get`.
   page sends while PTT is held.
 - **Phones need the station's certificate trusted.** A browser only hands out the microphone on a page
   it trusts: with the self-signed certificate still untrusted, listening may work but the microphone
-  is refused. Install the station's certificate on the phone (or use a browser that accepts it) before
-  using PTT.
+  is refused. Complete the LAN trust setup above before using PTT.
 - **WSJT-X and Pat take the sound card.** While one of them runs there is no browser audio for that
   radio, and the page says which program has it. JS8Call, fldigi and QSSTV share the card with the
   browser. flrig (rig control) opens no audio, so browser audio carries on while it runs.

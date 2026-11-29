@@ -1,0 +1,8 @@
+[Unit]
+Description=Renew this station's local HTTPS certificate
+After=network.target nginx.service
+ConditionPathExists=/etc/dxberry/tls/local-ca/root.crt
+
+[Service]
+Type=oneshot
+ExecStart=/opt/dxberry/bin/dxberry-trust renew

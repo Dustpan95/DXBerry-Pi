@@ -959,7 +959,10 @@ const programsPath = sibling("programs.js");
   ok(!dkey("dash:radio2:power-off"), "other CAT models do not offer FT-991 power controls");
   st.radios.radios.radio2.rig.model = 1035;
   await redraw();
-  ok(!!dkey("dash:radio2:power-on"), "FT-991 offers power on");
+  for (const action of ["on", "off"]) {
+    const control = dkey(`dash:radio2:power-${action}`);
+    ok(control && !control.closest("details"), `FT-991 power ${action} is visible on the card`);
+  }
   dkey("dash:radio2:power-off").click();
   ok(confirmD.open && confirmD.querySelector(".ok").textContent === "Power off radio", "turning off the transceiver asks for confirmation");
   confirmD.returnValue = "ok"; confirmD.close();
