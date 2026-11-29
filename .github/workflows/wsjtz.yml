@@ -1,0 +1,54 @@
+name: WSJT-Z ARM64 package
+on:
+  workflow_dispatch:
+  push:
+    paths: ['build/wsjtz/**', '.github/workflows/wsjtz.yml']
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/cache@v4
+        with:
+          path: cache
+          key: wsjtz-trixie-${{ github.sha }}
+          restore-keys: wsjtz-trixie-
+      - run: docker build -t wsjtz-builder -f build/wsjtz/Dockerfile .
+      - run: |
+          mkdir -p cache dist
+          docker run --rm -e CCACHE_DIR=/cache -v "$PWD/cache:/cache" -v "$PWD/dist:/out" wsjtz-builder
+          sudo chown -R "$(id -u):$(id -g)" cache
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wsjtz-arm64
+          path: dist/
+          if-no-files-found: error
+  publish:
+    if: github.ref == 'refs/heads/main'
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: wsjtz-arm64
+          path: dist
+      - name: Publish the independent program feed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! gh release view wsjtz-packages --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create wsjtz-packages --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest=false --prerelease \
+              --title "WSJT-Z packages for Raspberry Pi" --notes "Native Debian arm64 packages and corresponding upstream source for the DXBerry-Pi Programs page."
+          fi
+          for f in dist/*; do
+            if ! gh release view wsjtz-packages --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | grep -Fx "$(basename "$f")" >/dev/null; then
+              gh release upload wsjtz-packages "$f" --repo "$GITHUB_REPOSITORY"
+            fi
+          done
