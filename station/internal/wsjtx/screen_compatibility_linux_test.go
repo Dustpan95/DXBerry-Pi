@@ -138,7 +138,7 @@ func runWSJTXScreenFixture(t *testing.T, options screenFixtureOptions) {
 		"dxb-wsjtx-pulse.service": "[Service]\nUser=dxbapps\nGroup=dxbapps\nPrivateDevices=yes\nNoNewPrivileges=yes\n" + unitEnvironment + "ExecStart=/usr/bin/pulseaudio --daemonize=no --exit-idle-time=-1 --disallow-exit -n --file=" + pulseConfig + "\nTimeoutStopSec=5\n",
 		unit: "[Service]\nType=simple\nUser=dxbapps\nGroup=dxbapps\nUMask=0007\nPrivateDevices=yes\nNoNewPrivileges=yes\nKillMode=mixed\nTimeoutStartSec=40\nTimeoutStopSec=20\n" + unitEnvironment +
 			"Environment=DXB_WSJTX_MANAGER_FIXTURE=1 QT_QPA_PLATFORM=xcb DXB_LIB=/fixture/lib DXB_APPS_HOME=" + home + " DXB_RUN_DIR=" + run + " DXB_AUDIO_DIR=" + home + "/audio\n" +
-			"ExecStartPre=+/usr/bin/env DXB_WSJTX_MANAGER_BOUNDARY=pre /fixture/wsjtx-manager.test -test.run=^" + boundaryTest + "$\nExecStart=/fixture/run-session\nExecStopPost=+/usr/bin/env DXB_WSJTX_MANAGER_BOUNDARY=post /fixture/wsjtx-manager.test -test.run=^" + boundaryTest + "$\n",
+			"ExecStartPre=+/usr/bin/env DXB_WSJTX_MANAGER_BOUNDARY=pre /fixture/wsjtx-manager.test -test.run=^" + boundaryTest + "$\nExecStart=/fixture/run-session\nExecStop=/bin/bash /fixture/lib/wsjtx-close.sh %i\nExecStopPost=+/usr/bin/env DXB_WSJTX_MANAGER_BOUNDARY=post /fixture/wsjtx-manager.test -test.run=^" + boundaryTest + "$\n",
 	}
 	for name, contents := range units {
 		if err := os.WriteFile("/etc/systemd/system/"+name, []byte(contents), 0644); err != nil {
@@ -181,6 +181,8 @@ func runWSJTXScreenFixture(t *testing.T, options screenFixtureOptions) {
 	phasePrefix := ""
 	var release *releaseCoordinationFixture
 	var interruptedPort string
+	var savedRX uint32
+	var previousPort int
 	for generation := 0; generation < 2; generation++ {
 		var binding screenBinding
 		port := 2237
@@ -193,7 +195,7 @@ func runWSJTXScreenFixture(t *testing.T, options screenFixtureOptions) {
 			port = int(binding.Address.Port())
 		}
 		path := configDir + "/WSJT-X - fixture1.ini"
-		if routing == nil || generation == 0 {
+		if generation == 0 {
 			profile := fmt.Sprintf("[Configuration]\nMyCall=N0CALL\nMyGrid=AA00aa\nRig=None\nSoundInName=%q\nSoundOutName=%q\nUDPServer=127.0.0.1\nUDPServerPort=%d\nAcceptUDPRequests=false\nBroadcastToN1MM=true\nN1MMServer=127.0.0.2\nN1MMServerPort=23333\n[Common]\nMode=FT8\n[MainWindow]\nAutoSeq=false\n", audio.Input, audio.Output, port)
 			if routing == nil {
 				profile = strings.Replace(profile, "[Common]\n", fmt.Sprintf("[Common]\nDialFreq=%d\n", screenFT8DialHz), 1)
@@ -208,6 +210,22 @@ func runWSJTXScreenFixture(t *testing.T, options screenFixtureOptions) {
 				t.Fatal(err)
 			}
 		}
+		if generation > 0 && routing == nil {
+			// Rebind only the fixture receiver. Reopen the real saved profile.
+			data, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			before := fmt.Sprintf("\nUDPServerPort=%d\n", previousPort)
+			if strings.Count(string(data), before) != 1 {
+				t.Fatal("saved receiver destination missing")
+			}
+			updated := strings.Replace(string(data), before, fmt.Sprintf("\nUDPServerPort=%d\n", port), 1)
+			if err := os.WriteFile(path, []byte(updated), 0600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		previousPort = port
 		if routing != nil {
 			routing.prepare(t, ctx, generation)
 		}
@@ -312,7 +330,25 @@ func runWSJTXScreenFixture(t *testing.T, options screenFixtureOptions) {
 		if routing == nil {
 			ready := waitScreenFT8Ready(t, receiver)
 			x, window := openScreenWindow(t, ctx, dir, appPID, uid, gid)
+			if generation == 1 && ready.Status.RXOffset != savedRX {
+				t.Fatalf("managed restart lost the operator's receive offset: got %d, want %d", ready.Status.RXOffset, savedRX)
+			}
 			checkScreenReceiveOffset(t, receiver, ready, x, window)
+			if generation == 0 {
+				savedRX = ready.Status.RXOffset + 1
+				x("key", "F12")
+				deadline := time.Now().Add(5 * time.Second)
+				for {
+					state, ok := receiver.Snapshot("fixture1")
+					if ok && state.Observation.Status != nil && state.Observation.Status.RXOffset == savedRX {
+						break
+					}
+					if time.Now().After(deadline) {
+						t.Fatal("receive offset edit did not reach the running application")
+					}
+					time.Sleep(25 * time.Millisecond)
+				}
+			}
 			if generation == 1 {
 				checkScreenOfflineDecode(t, receiver, x, window, appPID, "/fixture/260101_120000.wav")
 			}
