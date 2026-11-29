@@ -8,7 +8,7 @@ import subprocess
 import tempfile
 from unittest.mock import patch
 
-loader = importlib.machinery.SourceFileLoader("station_trust", "provision/bin/dxberry-trust")
+loader = importlib.machinery.SourceFileLoader("station_trust", "provision/lib/station-trust.py")
 spec = importlib.util.spec_from_loader(loader.name, loader)
 trust = importlib.util.module_from_spec(spec)
 loader.exec_module(trust)
