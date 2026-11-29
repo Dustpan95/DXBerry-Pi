@@ -1203,7 +1203,8 @@
 
   function build() {
     const lay = layoutFor(S.caps, S.rec, S.owner);
-    const key = lay.join(",") + "|" + (S.nc ? S.nc.modes.join(",") + S.nc.ranges.length : "");
+    const power = typeof dashHasPower === "function" && S.rec && dashHasPower(S.rec.has_cat, S.rec.model, S.rec.control);
+    const key = [!!power, S.rec && S.rec.label, lay.join(",")].join("|") + "|" + (S.nc ? S.nc.modes.join(",") + S.nc.ranges.length : "");
     if (key === S.layout) return;
     S.layout = key;
     // the PTT button is about to be replaced: a hold on it ends now (its release would never come)
@@ -1216,7 +1217,8 @@
     const secs = lay.flatMap((s) => (s === "stop" ? [sectionBuilders.audio(), sectionBuilders.ptt(), sectionBuilders.stop()] : [sectionBuilders[s]()]));
     root.replaceChildren(h("div", { class: "vfo-head" },
       h("h2", {}, (S.rec && S.rec.label) || name, S.nc && S.nc.modelName ? h("span", { class: "muted" }, ` ${S.nc.modelName}`) : null),
-      h("span", { class: "chip", id: "vfo-chip", hidden: true }, "Reconnecting…")),
+      h("span", { class: "chip", id: "vfo-chip", hidden: true }, "Reconnecting…"),
+      power ? dashPowerControls(name, S.rec.label || name, "vfo") : null),
       guardSection(),
       ...secs);
   }

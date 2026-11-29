@@ -129,7 +129,7 @@ that destination can interrupt DXBerry native status. Port 2333 is the separate 
 
 The dashboard shows the station callsign, Maidenhead locator, clocks, radio controls and recent
 contacts. The program monitor shows a read-only preview when a program window is running.
-Choose **Open full screen** to operate the program. Use **Power on** or **Power off** on the radio card for supported radios. Expand **Radio controls** for program switching and radio settings.
+Choose **Open full screen** to operate the program. Use **Power on** or **Power off** on the radio card or at the top of its VFO page for supported radios. Expand **Radio controls** for program switching and radio settings.
 
 Open **Station** for Graywolf, iGate and packet activity, radios and GPS, network status, Pi health,
 versions, and service logs and controls. **Terminal** opens the Pi shell in a separate tab.

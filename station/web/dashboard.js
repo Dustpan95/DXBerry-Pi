@@ -244,10 +244,27 @@ function dashAppAction(n, verb, label) {
   });
 }
 
-function dashPower(n, label, action) {
+function dashHasPower(cat, model, control) {
+  return !!cat && model === 1035 && (!control || control === "hamlib");
+}
+
+function dashPowerControls(n, label, view, busy = false, why = "") {
+  const id = `${view}-power-${n}`;
+  function markBusy(on) {
+    const group = document.getElementById(id);
+    if (group) for (const b of group.querySelectorAll("button")) b.disabled = on;
+  }
+  return el("div", { id, class: "actions dash-power", role: "group", "aria-label": "Transceiver power" },
+    ["on", "off"].map(action => btn(`Power ${action}`, () => dashPower(n, label, action, markBusy), {
+      key: `${view}:${n}:power-${action}`, aria: `Power ${action} ${label}`, disabled: busy || !!pending[n], title: why
+    })));
+}
+
+function dashPower(n, label, action, markBusy) {
   if (!dashNamesOk(n) || pending[n]) return;
   const run = () => {
     if (pending[n]) return;
+    markBusy(true);
     pending[n] = `Requesting power ${action} for ${label}`;
     show();
     dxb.run([RADIO, "power", n, action, "--json"]).then(out => {
@@ -257,6 +274,7 @@ function dashPower(n, label, action) {
       else notice(`Power ${action} requested. ${label} has not confirmed its state.`, "warn");
     }).catch(ex => failure(`Power ${action} for ${label}`, ex, RADIO_EXITS)).finally(() => {
       delete pending[n];
+      markBusy(false);
       refresh(true);
       show();
     });
@@ -287,7 +305,6 @@ function dashRadioCard(s, n, x) {
   if (x.owner === "graywolf") rows.push(["APRS", dashGraywolfLine(s.graywolf, n)]);
   const acts = [];
   const options = [];
-  const power = [];
   // no Open while a job installs, updates or removes the program
   if (x.owner && state === "running" && !job) acts.push(dashOpenLink(s, n, x, label));
   if (x.owner === "wsjtx" && DASH_RADIO_RE.test(n)) {
@@ -317,14 +334,8 @@ function dashRadioCard(s, n, x) {
   } else {
     acts.push(btn("Choose a program", () => dashSwitchOpen(n), { cls: "primary", key: `dash:${n}:choose`, aria: `Choose a program for ${n}`, disabled: !!busyText, title: why }));
   }
-  if (x.cat && x.rig && x.rig.model === 1035 && (!x.rig.control || x.rig.control === "hamlib") && NAME_RE.test(n)) {
-    const radioLabel = x.label || n;
-    for (const action of ["on", "off"]) {
-      power.push(btn(`Power ${action}`, () => dashPower(n, radioLabel, action), {
-        key: `dash:${n}:power-${action}`, aria: `Power ${action} ${radioLabel}`, disabled: !!busyText, title: why
-      }));
-    }
-  }
+  const power = NAME_RE.test(n) && dashHasPower(x.cat, x.rig?.model, x.rig?.control)
+    ? dashPowerControls(n, x.label || n, "dash", !!busyText, why) : null;
   options.push(btn("Radio settings", () => openRadioForm(n), { key: `dash:${n}:settings`, aria: `Settings of ${n}`, disabled: !!busyText, title: why }));
   // the radio's settings changed while the program ran: it takes them at its next start (ruling 7)
   const prog = x.owner ? dashProgram(s, x.owner) : null;
@@ -334,7 +345,7 @@ function dashRadioCard(s, n, x) {
     el("h3", {}, el("span", { class: "radio-emblem", "aria-hidden": "true" }), x.label || n, x.label ? el("span", { class: "muted" }, ` ${n}`) : null),
     busyText ? el("p", {}, badge(busyText + "…", "warn")) : null,
     rewire ? el("p", { class: "hint" }, badge(`Restart ${label} to use the new radio settings`, "warn")) : null,
-    dial, power.length ? el("div", { class: "actions dash-power", role: "group", "aria-label": "Transceiver power" }, power) : null, kv(rows),
+    dial, power, kv(rows),
     el("div", { class: "actions" }, acts),
     el("details", { id: `dash-options-${n}`, class: "dash-options", open: document.getElementById(`dash-options-${n}`)?.open },
       el("summary", { "data-key": `dash:${n}:options` }, "Radio controls"), el("div", { class: "actions" }, options)));
