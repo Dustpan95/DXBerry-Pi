@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>WSJT-Z automation · DXBerry</title>
+  <link rel="stylesheet" href="/dxberry.css">
+  <link rel="stylesheet" href="/automation.css">
+</head>
+<body>
+<main class="automation">
+  <header class="top"><div><a href="/#dashboard">Radio desk</a><h1>WSJT-Z automation <span class="host" id="radio-name"></span></h1></div></header>
+  <p id="message" role="status">Reading automation settings…</p>
+  <form id="settings-form">
+    <fieldset id="controls" disabled>
+      <section class="card" aria-labelledby="timer-heading">
+        <h2 id="timer-heading">Operating schedule</h2>
+        <p id="owner" class="muted"></p>
+        <div class="field"><label for="timezone">Schedule time zone</label><select id="timezone" required></select></div>
+        <p>Leave the time empty to disable a timer. Leave the date empty to repeat daily.</p>
+        <div class="timer-pair">
+          <fieldset><legend>Start WSJT-Z</legend>
+            <div class="field"><label for="start">Start time</label><input type="time" id="start"></div>
+            <div class="field"><label for="start_date">One-time start date</label><input type="date" id="start_date"></div>
+            <label><input type="checkbox" id="power_on"> Power on the radio first</label>
+          </fieldset>
+          <fieldset><legend>Stop WSJT-Z</legend>
+            <div class="field"><label for="stop">Stop time</label><input type="time" id="stop"></div>
+            <div class="field"><label for="stop_date">One-time stop date</label><input type="date" id="stop_date"></div>
+            <label><input type="checkbox" id="power_off"> Power off after WSJT-Z stops</label>
+          </fieldset>
+        </div>
+        <p id="power-note" class="muted" hidden>This radio configuration does not support USB power control.</p>
+      </section>
+      <section class="card" aria-labelledby="mqtt-heading">
+        <div class="top"><h2 id="mqtt-heading">MQTT control</h2><span id="broker-state" class="badge muted">Off</span></div>
+        <label><input type="checkbox" id="mqtt"> Accept commands from my MQTT broker</label>
+        <div id="connection" hidden>
+          <fieldset class="permissions"><legend>Allow MQTT to control</legend>
+            <label><input type="checkbox" id="mqtt_program"> WSJT-Z start and stop</label>
+            <label><input type="checkbox" id="mqtt_power"> Radio power</label>
+          </fieldset>
+          <div class="timer-pair">
+            <div class="field"><label for="host">Broker address</label><input id="host" autocapitalize="none" spellcheck="false"></div>
+            <div class="field"><label for="port">Port</label><input type="number" min="1" max="65535" id="port" required></div>
+          </div>
+          <label><input type="checkbox" id="tls"> Use TLS with certificate verification</label>
+          <div class="timer-pair">
+            <div class="field"><label for="username">Broker username</label><input id="username" autocomplete="off" autocapitalize="none"></div>
+            <div class="field"><label for="password">Broker password</label><input id="password" type="password" autocomplete="new-password"></div>
+          </div>
+          <label id="clear-row" hidden><input type="checkbox" id="clear"> Clear saved password</label>
+          <div class="field"><label for="prefix">Station topic prefix</label><input id="prefix" autocapitalize="none" spellcheck="false"></div>
+          <p>Publish to <code id="command-topic"></code> and subscribe to <code id="result-topic"></code>.</p>
+          <details><summary>Command format</summary>
+            <p>Send JSON with a unique ID, QoS 1 and retain off.</p>
+            <code>{"id":"evening-001","action":"stop_power_off"}</code>
+            <p>Actions: <code>start</code>, <code>stop</code>, <code>radio_on</code>, <code>radio_off</code>, <code>power_on_start</code>, <code>stop_power_off</code>.</p>
+          </details>
+        </div>
+      </section>
+      <div class="actions"><button class="btn primary" type="submit">Save automation</button></div>
+    </fieldset>
+  </form>
+  <section class="card"><div class="top"><h2>Last action</h2><button id="refresh" class="btn small" type="button">Refresh status</button></div><p id="last" aria-live="polite">Reading…</p></section>
+</main>
+<script src="/app.js"></script>
+<script src="/automation.js"></script>
+</body>
+</html>
