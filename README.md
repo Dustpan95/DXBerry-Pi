@@ -344,6 +344,13 @@ Choose **Save automation** to apply changes. Assign WSJT-Z to the radio before
 running a program action. Automation keeps that assignment even when WSJT-Z stops.
 Supported FT-991 USB power control checks PTT before switching off.
 
+**When WSJT-Z opens** selects the operating mode for the next fresh launch,
+including dashboard, timer, MQTT and boot starts. **Manual** is the default.
+**Auto Call** listens for eligible stations and answers them using the program's
+filters. **Auto CQ** enables transmit and starts calling CQ. Save the choice
+while a session is running to apply it the next time that session starts.
+The automatic choices require the WSJT-Z update available from **Programs**.
+
 The Pi runs the timers with the browser closed. Times follow the selected zone's
 daylight-saving rules. A repeated local minute runs once. Past times and skipped
 spring-forward minutes are skipped. Saved settings survive Pi and application updates.

@@ -16,7 +16,9 @@ import threading
 import time
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError, available_timezones
 
-STATE = Path("/var/lib/dxberry")
+STATE = Path(os.environ.get("DXB_STATE_DIR", "/var/lib/dxberry"))
+STARTUP_CAPABILITY = Path("/opt/wsjtz/share/wsjtx/startup-modes")
+STARTUP_MODES = ("manual", "auto-call", "auto-cq")
 RADIO = "/opt/dxberry/bin/dxberry-radio"
 ACTIONS = {"start", "stop", "power_on_start", "stop_power_off", "radio_on", "radio_off"}
 CLOCK = r"(?:[01]\d|2[0-3]):[0-5]\d"
@@ -28,7 +30,7 @@ def defaults():
         tz = str(Path("/etc/localtime").resolve().relative_to("/usr/share/zoneinfo"))
     except ValueError:
         tz = "UTC"
-    return dict(revision=0, timezone=tz, start="", stop="", start_date="", stop_date="",
+    return dict(revision=0, startup_mode="manual", timezone=tz, start="", stop="", start_date="", stop_date="",
                 power_on=False, power_off=False, mqtt=False, mqtt_program=True, mqtt_power=False, host="", port=8883, tls=True,
                 username="", password="", prefix="dxberry/" + socket.gethostname())
 
@@ -48,6 +50,8 @@ def checked(data, old):
         ZoneInfo(cfg["timezone"])
     except (ZoneInfoNotFoundError, ValueError):
         raise ValueError("Choose an IANA time zone such as America/Chicago")
+    if cfg["startup_mode"] not in STARTUP_MODES:
+        raise ValueError("Choose Manual, Auto Call or Auto CQ")
     for event in ("start", "stop"):
         if cfg[event] and not re.fullmatch(CLOCK, cfg[event]):
             raise ValueError("Enter a 24-hour time for " + event)
@@ -95,14 +99,28 @@ def put(db, key, data):
     db.execute("INSERT OR REPLACE INTO settings VALUES (?,?)", (key, json.dumps(data)))
 
 
+def configuration(db):
+    return {**defaults(), **get(db, "config", {})}
+
+
+def require_startup_mode(mode):
+    if mode not in STARTUP_MODES:
+        raise ValueError("Invalid WSJT-Z startup mode")
+    if mode != "manual" and (not STARTUP_CAPABILITY.is_file() or
+                             mode not in STARTUP_CAPABILITY.read_text().splitlines()):
+        raise ValueError("Update WSJT-Z from Programs to use Auto Call or Auto CQ at startup")
+    return mode
+
+
 def public(radio):
     record = json.loads((STATE / "radios.json").read_text())["radios"].get(radio)
     if record is None:
         raise ValueError("Radio is no longer registered")
     with database(radio) as db:
-        cfg = get(db, "config", defaults())
+        cfg = configuration(db)
         saved = bool(cfg.pop("password"))
         return dict(config=cfg, password_saved=saved, owner=record.get("owner"),
+                    startup_supported=STARTUP_CAPABILITY.is_file(),
                     power_capable=bool(record.get("cat") and record["rig"]["model"] == 1035 and
                                        record["rig"].get("control", "hamlib") == "hamlib"),
                     zones=sorted(available_timezones()), topic=cfg["prefix"] + "/" + radio, broker=get(db, "broker", "Off"),
@@ -113,7 +131,9 @@ def save(radio, data):
     view = public(radio)
     with database(radio) as db:
         db.execute("BEGIN IMMEDIATE")
-        cfg = checked(data, get(db, "config", defaults()))
+        cfg = checked(data, configuration(db))
+        if "startup_mode" in data:
+            require_startup_mode(cfg["startup_mode"])
         if not view["power_capable"] and ((cfg["power_on"] and cfg["start"]) or (cfg["power_off"] and cfg["stop"])):
             raise ValueError("This radio has no supported USB power control")
         put(db, "config", cfg)
@@ -245,7 +265,7 @@ def serve(radio):
     client, revision, seen = None, None, None
     while True:
         with database(radio) as db:
-            cfg = get(db, "config", defaults())
+            cfg = configuration(db)
         if cfg["revision"] != revision:
             if client:
                 client.disconnect()
@@ -281,6 +301,9 @@ def main():
     cmd, radio = args[:2]
     if args == ["serve", radio]:
         serve(radio)
+    elif args == ["startup-mode", radio]:
+        with database(radio) as db:
+            print(require_startup_mode(configuration(db)["startup_mode"]))
     elif args == ["get", radio, "--json"]:
         print(json.dumps(public(radio)))
     elif args == ["set", radio, "--json"]:

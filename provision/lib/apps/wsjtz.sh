@@ -23,7 +23,12 @@ app_wsjtz_wire() {
   dxb_app_load wsjtx || return 6
   _dxb_wsjtx_wire_file "$1" "$(app_wsjtz_settings_file "$1")"
 }
-app_wsjtz_command() { printf '%s\n' wsjtz "--rig-name=$1"; }
+app_wsjtz_command() {
+  printf '%s\n' wsjtz "--rig-name=$1"
+  case ${DXB_SCREEN_ENV[WSJTZ_STARTUP_MODE]:-manual} in
+    auto-call|auto-cq) printf '%s\n' "--startup-mode=${DXB_SCREEN_ENV[WSJTZ_STARTUP_MODE]}" ;;
+  esac
+}
 
 # WSJT-Z packages have a dedicated feed alongside the station image releases.
 app_wsjtz_remote_latest() {

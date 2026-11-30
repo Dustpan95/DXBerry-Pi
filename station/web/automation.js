@@ -3,9 +3,18 @@
   const radio = new URLSearchParams(location.search).get("radio");
   const by = id => document.getElementById(id);
   const valid = /^[a-z][a-z0-9]{0,11}$/.test(radio || "");
-  const fields = ["timezone", "start", "stop", "start_date", "stop_date", "host", "username", "prefix"];
+  const fields = ["startup_mode", "timezone", "start", "stop", "start_date", "stop_date", "host", "username", "prefix"];
   const switches = ["power_on", "power_off", "mqtt", "mqtt_program", "mqtt_power", "tls"];
-  let revision;
+  let revision, startupSupported;
+  function startupHint() {
+    const descriptions = {
+      manual: "Open WSJT-Z with neither automatic calling mode selected.",
+      "auto-call": "Listen for eligible stations and answer automatically.",
+      "auto-cq": "Enable transmit and call CQ automatically when WSJT-Z opens."
+    };
+    by("startup-hint").textContent = startupSupported ? descriptions[by("startup_mode").value] + " Applies on the next launch." :
+      "Update WSJT-Z from Programs to enable automatic calling modes.";
+  }
   const call = (cmd, body) => dxb.runJSON(["dxberry-automation", cmd, radio, "--json"], body && JSON.stringify(body));
   function say(text, bad = false) {
     by("message").textContent = text;
@@ -29,6 +38,9 @@
     by("timezone").replaceChildren(...view.zones.map(zone => new Option(zone, zone)));
     for (const k of fields) by(k).value = cfg[k];
     for (const k of switches) by(k).checked = cfg[k];
+    startupSupported = view.startup_supported;
+    for (const option of by("startup_mode").options) option.disabled = option.value !== "manual" && !startupSupported;
+    startupHint();
     by("port").value = cfg.port;
     by("password").value = "";
     by("password").placeholder = view.password_saved ? "Saved · leave blank to keep" : "";
@@ -61,6 +73,7 @@
     catch (err) { say(err.message || "Could not save automation.", true); }
     finally { by("controls").disabled = false; }
   };
+  by("startup_mode").onchange = startupHint;
   by("mqtt").onchange = () => { by("connection").hidden = !by("mqtt").checked; };
   by("tls").onchange = () => {
     if (by("port").value === (by("tls").checked ? "1883" : "8883")) by("port").value = by("tls").checked ? "8883" : "1883";
