@@ -815,7 +815,7 @@ _dxb_update_write_record() {
 # gate must be free. Missing/legacy/corrupt evidence produces no completion.
 _dxb_update_result_for_job() (
   local job=$1 id unit fd lock=$DXB_RUN_DIR/update-apply.lock result
-  id=$(jq -er 'select(.version == 3) | .run_id | select(type == "string" and test("^[0-9a-f]{32}$"))' <<< "$job" 2>/dev/null) || { echo null; return; }
+  id=$(jq -er 'select(.version == 2) | .run_id | select(type == "string" and test("^[0-9a-f]{32}$"))' <<< "$job" 2>/dev/null) || { echo null; return; }
   unit=$(jq -r .unit <<< "$job")
   [[ $id != 00000000000000000000000000000000 && $unit == *-"$id" ]] || { echo null; return; }
   [[ -f $lock && ! -L $lock && $(stat -c '%u:%h:%s:%a' "$lock" 2>/dev/null) == 0:1:0:600 ]] || { echo null; return; }
