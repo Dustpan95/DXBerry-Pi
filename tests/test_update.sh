@@ -20,7 +20,7 @@ up_env() {
   unset -f systemctl
   # no update test reaches the real systemctl: a recorder in $TEST_TMP/calls (up_sc, below)
   export DXB_SYSTEMCTL=up_sc
-  export DXB_STATE_DIR=$TEST_TMP/state DXB_LOG_FILE=$TEST_TMP/state/log DXB_RUN_DIR=$TEST_TMP/run \
+  export DXB_DIETPI_DIR=$TEST_TMP/dietpi DXB_STATE_DIR=$TEST_TMP/state DXB_LOG_FILE=$TEST_TMP/state/log DXB_RUN_DIR=$TEST_TMP/run \
     DXB_SYSTEMD_DIR=$TEST_TMP/systemd DXB_UPDATE_RADIO_RULES_FILE=$TEST_TMP/etc/70-radio.rules \
     DXB_UPDATE_CACHE=$TEST_TMP/state/update-check.json DXB_UPDATE_CONF=$TEST_TMP/state/update.conf \
     DXB_UPDATE_JOB_FILE=$TEST_TMP/run/update-job.json DXB_UPDATE_RESULT=$TEST_TMP/run/update-result.json \
@@ -226,20 +226,20 @@ test_update_check_keeps_a_failed_answer_only_briefly() {
   local j now
   up_env
   now=$(date +%s)
-  jq -cn --argjson t "$(( now - 1000 ))" '{version:2, checked_at: $t, graywolf: {error: "x"}, dxberry: {update: false}, system: {count: 0}}' > "$DXB_UPDATE_CACHE"
+  jq -cn --argjson t "$(( now - 1000 ))" '{version:3, checked_at: $t, graywolf: {error: "x"}, dxberry: {update: false}, system: {count: 0}}' > "$DXB_UPDATE_CACHE"
   j=$( dpkg-query() { printf 'installed 0.14.13\n'; }; dxb_update_check )
   assert_eq "$(jq -r '.cached, .graywolf.latest' <<< "$j" | tr '\n' ' ')" "false 0.14.14 "
   # younger than 15 minutes: still the cached answer
-  jq -cn --argjson t "$(( now - 100 ))" '{version:2, checked_at: $t, graywolf: {installed: "0.14.13"}, dxberry: {error: "y"}, system: {count: 0}}' > "$DXB_UPDATE_CACHE"
+  jq -cn --argjson t "$(( now - 100 ))" '{version:3, checked_at: $t, graywolf: {installed: "0.14.13"}, dxberry: {error: "y"}, system: {count: 0}}' > "$DXB_UPDATE_CACHE"
   : > "$TEST_TMP/calls"
   j=$( dpkg-query() { printf 'installed 0.14.13\n'; }; dxb_update_check )
   assert_eq "$(jq -r '.cached' <<< "$j")" "true"
   assert_eq "$(cat "$TEST_TMP/calls")" ""
   # an answer without an error keeps its six hours
-  jq -cn --argjson t "$(( now - 1000 ))" '{version:2, checked_at: $t, graywolf: {installed: "0.14.13"}, dxberry: {update: false}, system: {count: 0}}' > "$DXB_UPDATE_CACHE"
+  jq -cn --argjson t "$(( now - 1000 ))" '{version:3, checked_at: $t, graywolf: {installed: "0.14.13"}, dxberry: {update: false}, system: {count: 0}}' > "$DXB_UPDATE_CACHE"
   j=$( dpkg-query() { printf 'installed 0.14.13\n'; }; dxb_update_check )
   assert_eq "$(jq -r '.cached' <<< "$j")" "true"
-  jq -cn --argjson t "$(( now - 1000 ))" '{version:2, checked_at: $t, graywolf: {installed: "0.14.13"}, dxberry: {update: false}, system: {error: "z"}}' > "$DXB_UPDATE_CACHE"
+  jq -cn --argjson t "$(( now - 1000 ))" '{version:3, checked_at: $t, graywolf: {installed: "0.14.13"}, dxberry: {update: false}, system: {error: "z"}}' > "$DXB_UPDATE_CACHE"
   j=$( dpkg-query() { printf 'installed 0.14.13\n'; }; dxb_update_check )
   assert_eq "$(jq -r '.cached, .system.count' <<< "$j" | tr '\n' ' ')" "false 2 "
 }
@@ -1229,9 +1229,9 @@ test_update_check_a_program_that_cannot_be_read_has_an_error() {
   assert_eq "$(jq -r '.apps.wsjtx.update' <<< "$j")" "true"
   # an error in apps keeps the cached answer only for the short time
   now=$(date +%s)
-  jq -cn --argjson t "$(( now - 1000 ))" '{version:2, checked_at: $t, graywolf: {update: false}, dxberry: {update: false}, system: {count: 0}, apps: {fldigi: {error: "x"}}}' > "$DXB_UPDATE_CACHE"
+  jq -cn --argjson t "$(( now - 1000 ))" '{version:3, checked_at: $t, graywolf: {update: false}, dxberry: {update: false}, system: {count: 0}, apps: {fldigi: {error: "x"}}}' > "$DXB_UPDATE_CACHE"
   assert_eq "$(dxb_update_check | jq -r '.cached')" "false"
-  jq -cn --argjson t "$(( now - 1000 ))" '{version:2, checked_at: $t, graywolf: {update: false}, dxberry: {update: false}, system: {count: 0}, apps: {wsjtx: {update: false}}}' > "$DXB_UPDATE_CACHE"
+  jq -cn --argjson t "$(( now - 1000 ))" '{version:3, checked_at: $t, graywolf: {update: false}, dxberry: {update: false}, system: {count: 0}, apps: {wsjtx: {update: false}}}' > "$DXB_UPDATE_CACHE"
   assert_eq "$(dxb_update_check | jq -r '.cached')" "true"
 }
 test_update_system_restarts_the_sessions_of_upgraded_debian_programs() {

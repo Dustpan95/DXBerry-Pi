@@ -48,11 +48,11 @@ test_update_freshness_legacy_or_unknown_cache_is_rechecked() (
   up_env
   local version j now
   now=$(date +%s)
-  for version in null 1 3 '"2"'; do
+  for version in null 1 2 4 '"3"'; do
     jq -cn --argjson t "$now" --argjson v "$version" '{version:$v,checked_at:$t,graywolf:{update:false},dxberry:{update:false},system:{count:0}}' > "$DXB_UPDATE_CACHE"
     j=$(dxb_update_check)
     assert_eq "$(jq -r .cached <<< "$j")" false
-    assert_eq "$(jq -r .version <<< "$j")" 2
+    assert_eq "$(jq -r .version <<< "$j")" 3
     assert_eq "$(jq -r .system.count <<< "$j")" 2
   done
   j=$(dxb_update_check)
@@ -69,11 +69,11 @@ test_update_freshness_status_does_not_reuse_legacy_success_or_run_a_check() (
   j=$(dxb_status_release)
   assert_eq "$(jq -c .update <<< "$j")" null
   assert_eq "$(cat "$TEST_TMP/calls")" ''
-  jq '. + {version:2}' "$DXB_UPDATE_CACHE" > "$TEST_TMP/current"
+  jq '. + {version:3}' "$DXB_UPDATE_CACHE" > "$TEST_TMP/current"
   mv "$TEST_TMP/current" "$DXB_UPDATE_CACHE"
   j=$(dxb_status_release)
   assert_eq "$(jq -r .update.system <<< "$j")" 0
-  echo '{"version":2,"system":{}}' > "$DXB_UPDATE_CACHE"
+  echo '{"version":3,"system":{}}' > "$DXB_UPDATE_CACHE"
   j=$(dxb_status_release)
   assert_eq "$(jq -c '[.update.graywolf,.update.dxberry,.update.system]' <<< "$j")" '[null,null,null]'
 )

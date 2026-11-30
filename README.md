@@ -156,11 +156,11 @@ beacon, iGate and digipeater settings stay in Graywolf's own page. On the comman
 landing in the shell's history:
 `read -rsp 'New password: ' p && printf 'PASSWORD=%s\n' "$p" | sudo dxberry-config set --stdin; unset p`.
 
-The Updates card checks Graywolf, DXBerry and the Debian packages against what is out (cached for
+The Updates card checks Graywolf, DXBerry, DietPi and the Debian packages against what is out (cached for
 six hours; **Check now** asks again) and installs each after you confirm: Graywolf from its releases
 (unless `GRAYWOLF_VERSION` pins it), DXBerry from the newest DXBerry release that carries an update
 file (`dxberry-pi-<version>.tar.gz`, checked against its sha256; pre-releases only with **Include
-DXBerry pre-releases** on), and the system packages with `apt-get upgrade`. Each runs as a background
+DXBerry pre-releases** on), and system software with **Install system updates**. This action upgrades Debian packages and applies available DietPi releases and live patches. It is available even when only DietPi has an update. If a reboot is needed, choose **Restart the Pi** when you are ready. Each runs as a background
 job whose output the page shows. A DXBerry update keeps the previous version for **Roll back**. The
 checksum proves the file arrived intact, not who made it. On the command line: `sudo dxberry-update
 check`, `sudo dxberry-update dxberry`, `sudo dxberry-update job`.

@@ -1,10 +1,10 @@
 #!/bin/bash
 # dxberry-update: check for and install updates. Spec: docs/design/2026-09-29-console.md section 11
-#   check [--refresh]          installed against latest for Graywolf, DXBerry and Debian (cached six hours)
+#   check [--refresh]          installed against latest for Graywolf, DXBerry, DietPi and Debian (cached six hours)
 #   graywolf                   update Graywolf (unless dxberry.txt pins GRAYWOLF_VERSION)
 #   dxberry                    update DXBerry to the newest release with an update file
 #   rollback                   go back to the DXBerry before the last update
-#   system                     apt-get upgrade, never asking
+#   system                     upgrade Debian packages and DietPi without terminal prompts
 #   app NAME                   update one program (its running windows are stopped and started again)
 #   job                        the last update: running or finished, its exit and output
 #                              --json: {now, reboot_required, job: null | {unit, kind, name, state: running|finished|ended,
@@ -36,6 +36,7 @@ cmd_check() {
     (.dxberry | if .error then "DXBerry: \(.error)" elif .update then "DXBerry \(.installed) -> \(.latest)\(if .prerelease then " (pre-release)" else "" end)"
       else "DXBerry \(.installed) is the newest\(if .include_prereleases then "" else " (pre-releases are off)" end)" end),
     (.system | if .error then "System: \(.error)" elif .count == 0 then "System packages are up to date" else "System: \(.count) packages to upgrade" end),
+    (.dietpi | if . == null then empty elif .error then .error elif .update then "DietPi \(.installed) -> \(.latest)\(if .patches then " (live patches available)" else "" end)" else "DietPi \(.installed) is current" end),
     (.apps // {} | to_entries[] | "\(.key): \(if .value.error then .value.error elif .value.update then "\(.value.installed) -> \(.value.latest)" else "\(.value.installed) is the newest" end)"),
     (if .rollback.available then "Rollback to DXBerry \(.rollback.version) is possible" else empty end),
     (if .reboot_required then "A restart is needed" else empty end),
