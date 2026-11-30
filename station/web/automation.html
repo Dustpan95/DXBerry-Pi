@@ -16,6 +16,15 @@
       <section class="card" aria-labelledby="timer-heading">
         <h2 id="timer-heading">Operating schedule</h2>
         <p id="owner" class="muted"></p>
+        <div class="field">
+          <label for="startup_mode">When WSJT-Z opens</label>
+          <select id="startup_mode" aria-describedby="startup-hint">
+            <option value="manual">Manual</option>
+            <option value="auto-call">Auto Call</option>
+            <option value="auto-cq">Auto CQ</option>
+          </select>
+          <p id="startup-hint" class="hint muted"></p>
+        </div>
         <div class="field"><label for="timezone">Schedule time zone</label><select id="timezone" required></select></div>
         <p>Leave the time empty to disable a timer. Leave the date empty to repeat daily.</p>
         <div class="timer-pair">

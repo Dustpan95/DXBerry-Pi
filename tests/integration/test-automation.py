@@ -53,6 +53,26 @@ def main(root):
     assert view["password_saved"] and "password" not in view["config"]
     with a.database("test") as db:
         a.put(db, "config", cfg)
+    # A station upgraded from an older release keeps its broker and timers.
+    with a.database("test") as db:
+        legacy = dict(cfg, stop="16:00")
+        del legacy["startup_mode"]
+        a.put(db, "config", legacy)
+    assert a.public("test")["config"]["startup_mode"] == "manual"
+    a.STARTUP_CAPABILITY = root / "startup-modes"
+    with patch.object(a.subprocess, "run"):
+        try:
+            a.save("test", dict(revision=1, startup_mode="auto-call"))
+        except ValueError as error:
+            assert "Update WSJT-Z" in str(error)
+        else:
+            raise AssertionError("Old package accepted an unsupported startup mode")
+        a.STARTUP_CAPABILITY.write_text("auto-call\nauto-cq\n")
+        for revision, mode in enumerate(("auto-call", "auto-cq", "manual"), 1):
+            view = a.save("test", dict(revision=revision, startup_mode=mode))
+            assert view["config"]["startup_mode"] == mode and view["config"]["stop"] == "16:00"
+    with a.database("test") as db:
+        a.put(db, "config", cfg)
     with subprocess.Popen(["mosquitto", "-c", str(conf)], stderr=subprocess.DEVNULL) as mosq:
         worker = None
         observer = mqtt.Client(protocol=mqtt.MQTTv5)

@@ -2,7 +2,7 @@
 # Build the native decoder and GUI together under a private prefix.
 set -euo pipefail
 version=2.0.21
-revision=1
+revision=2
 sum=4c48403ff0d3981f14a3182c2c3ce16d37c43338a18aa26b3ea16ce657053b2c
 [[ $(dpkg --print-architecture) == arm64 ]]
 mkdir -p src out /out
@@ -11,6 +11,9 @@ curl --fail --location --retry 3 --proto '=https' --proto-redir '=https' \
     "https://codeload.github.com/sq9fve/wsjt-z/tar.gz/refs/tags/v$version" -o "/out/$archive"
 printf '%s  %s\n' "$sum" "/out/$archive" | sha256sum --check -
 tar -xzf "/out/$archive" -C src --strip-components=1
+# Upstream ships mixed line endings. Normalize the patched translation unit.
+sed -i 's/\r$//' src/main.cpp
+patch -d src -p1 < /recipe/startup-mode.patch
 # The fork still uses the upstream Qt identity for its INI, lock, decoder
 # shared memory, and log directory. Give it an independent identity at source.
 sed -i 's/a.setApplicationName ("WSJT-X")/a.setApplicationName ("WSJT-Z")/' src/main.cpp
@@ -29,7 +32,8 @@ for exe in wsjtx jt9 wsprd fmtave fcal fmeasure; do install -s "out/$exe" "$pref
 install -m644 src/ALLCALL7.TXT "$prefix/bin/"
 install -m644 src/{cty.dat,cty.dat_copyright.txt,USState.db,eclipse.txt,contrib/Ephemeris/JPLEPH} "$prefix/share/wsjtx/"
 ln -s /opt/wsjtz/bin/wsjtx pkg/usr/bin/wsjtz
-install -m644 src/{AUTHORS,COPYING} pkg/usr/share/doc/wsjtz/
+install -m644 src/{AUTHORS,COPYING} /recipe/startup-mode.patch pkg/usr/share/doc/wsjtz/
+printf '%s\n' auto-call auto-cq > "$prefix/share/wsjtx/startup-modes"
 printf 'Source: wsjtz\nMaintainer: DXBerry-Pi project\n\nPackage: wsjtz\nArchitecture: arm64\nDescription: WSJT-Z for DXBerry-Pi\n' > debian/control
 deps=$(dpkg-shlibdeps -O "$prefix"/bin/{wsjtx,jt9,wsprd,fmtave,fcal,fmeasure})
 cat > pkg/DEBIAN/control <<CONTROL
@@ -51,5 +55,7 @@ dpkg -i "$deb"
 mkdir wav
 (cd wav && ../out/ft8sim 'CQ K1ABC FN42' 1500 0 0 0 1 10 && /opt/wsjtz/bin/jt9 -8 ./*.wav | grep -F 'CQ K1ABC FN42')
 useradd --create-home fixture
-timeout 100 runuser -u fixture -- xvfb-run -a bash /recipe/smoke.sh
+for mode in manual auto-call auto-cq; do
+    timeout 100 runuser -u fixture -- xvfb-run -a bash /recipe/smoke.sh "$mode"
+done
 (cd /out && sha256sum "$(basename "$deb")" > "$(basename "$deb").sha256")

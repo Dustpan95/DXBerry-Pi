@@ -73,7 +73,7 @@ test_wsjtx_missing_file_is_created_with_only_our_keys() {
 test_wsjtz_wires_a_separate_persistent_profile() {
   wx_env
   dxb_app_load wsjtz
-  local x z
+  local x z mode
   x=$(app_wsjtx_settings_file radio2)
   z=$(app_wsjtz_settings_file radio2)
   cp "$x" "$TEST_TMP/wsjtx-before"
@@ -86,5 +86,11 @@ test_wsjtz_wires_a_separate_persistent_profile() {
   assert_ok app_wsjtz_wire radio2
   assert_eq "$(dxb_ini_get "$z" Common DialFreq)" "7074000"
   assert_ok cmp "$x" "$TEST_TMP/wsjtx-before"
+  local -A DXB_SCREEN_ENV=()
   assert_eq "$(app_wsjtz_command radio2 | tr '\n' ' ')" "wsjtz --rig-name=radio2 "
+  for mode in auto-call auto-cq; do
+    DXB_SCREEN_ENV[WSJTZ_STARTUP_MODE]=$mode
+    assert_eq "$(app_wsjtz_command radio2 | tr '\n' ' ')" "wsjtz --rig-name=radio2 --startup-mode=$mode "
+    assert_eq "$(app_wsjtx_command radio2 | tr '\n' ' ')" "wsjtx --rig-name=radio2 "
+  done
 }
