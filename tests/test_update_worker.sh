@@ -57,6 +57,7 @@ if [[ $1 == 2 ]]; then
   echo "[ INFO ] DietPi-Update | Latest version  : v10.9.3"
 elif [[ $1 == 1 ]]; then
   [[ $DEBIAN_FRONTEND == noninteractive ]]
+  [[ ! -f failed ]] || exit 1
   [[ -f partial ]] || { echo 10.9.3 > current; : > .version; }
 else exit 2; fi
 SH
@@ -96,4 +97,19 @@ test_system_update_offers_dietpi_live_patches_and_defers_first_boot() (
   assert_eq "$(dxb_update_dietpi check | jq -r .update)" false
   echo 1 > "$DXB_DIETPI_DIR/.install_stage"
   assert_fails dxb_update_dietpi apply
+)
+
+test_system_update_restores_console_after_dietpi_stops_nginx_and_fails() (
+  dietpi_fixture
+  touch "$DXB_DIETPI_DIR/failed"
+  up_sc() {
+    if [[ ${*: -1} == nginx.service ]]; then
+      if [[ $1 == start ]]; then echo restored > "$TEST_TMP/web"; return 0; fi
+      ! grep -qx 1 "$DXB_DIETPI_DIR/calls" || [[ -f $TEST_TMP/web ]]
+    else
+      return 1
+    fi
+  }
+  assert_fails dxb_update_dietpi apply > /dev/null
+  assert_file_contains "$TEST_TMP/web" restored
 )

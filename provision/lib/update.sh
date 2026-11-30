@@ -111,7 +111,8 @@ _dxb_update_dietpi_probe() {
 # Hold the same lock for a check and the entire check/apply/verify sequence.
 # Mode 1 can reboot during DietPi first-run setup; only use it on a set-up Pi.
 dxb_update_dietpi() (
-  local action=$1 info stage
+  local action=$1 info stage unit rc=0 sc=${DXB_SYSTEMCTL:-systemctl}
+  local -a console=()
   if [[ ! -e $DXB_DIETPI_DIR/.version && ! -e $DXB_DIETPI_DIR/dietpi-update ]]; then
     [[ $action != check ]] || echo null
     return 0
@@ -132,10 +133,19 @@ dxb_update_dietpi() (
     return 0
   fi
   echo "Updating DietPi $(jq -r .installed <<< "$info") to $(jq -r .latest <<< "$info") and applying available live patches"
-  G_INTERACTIVE=0 DEBIAN_FRONTEND=noninteractive DISPLAY='' "$DXB_DIETPI_DIR/dietpi-update" 1 9>&- </dev/null || return 1
+  # DietPi stops managed services, including nginx. Restore access to the
+  # job output even when DietPi exits before its normal service restart.
+  for unit in dxberryd.service nginx.service; do
+    if "$sc" is-active --quiet "$unit"; then console+=("$unit"); fi
+  done
+  G_INTERACTIVE=0 DEBIAN_FRONTEND=noninteractive DISPLAY='' "$DXB_DIETPI_DIR/dietpi-update" 1 9>&- </dev/null || rc=1
+  for unit in "${console[@]}"; do
+    "$sc" is-active --quiet "$unit" || "$sc" start "$unit" || { echo "Could not restore $unit" >&2; rc=1; }
+  done
   if [[ ! -d /lib/modules/$(uname -r) ]]; then
     printf '*** System restart required ***\n' > "$DXB_REBOOT_FLAG" || return 1
   fi
+  (( rc == 0 )) || return 1
   info=$(_dxb_update_dietpi_probe) && jq -e '.update == false' <<< "$info" >/dev/null || return 1
   echo "Verified DietPi $(jq -r .installed <<< "$info")"
 )
