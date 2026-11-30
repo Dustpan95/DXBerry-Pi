@@ -170,7 +170,7 @@ check`, `sudo dxberry-update dxberry`, `sudo dxberry-update job`.
 
 ## Programs
 
-Besides Graywolf, the DXBerry page can install the ham programs you run on a radio: WSJT-X, JS8Call,
+Besides Graywolf, the DXBerry page can install the ham programs you run on a radio: WSJT-X, WSJT-Z, JS8Call,
 fldigi, flrig, QSSTV, Pat (Winlink email), and Wavelog (a logbook that lives on this Pi). Nothing is
 installed until you ask: the Programs card lists them, and **Install** and **Remove** work like the
 Updates card, as a background job whose output the page shows. WSJT-X, JS8Call, Pat and Wavelog come
@@ -194,7 +194,7 @@ to one radio at a time. A program's own settings are kept when you remove it, so
 picks up where you left off.
 
 The logbook is one setting for all programs: this Pi's own Wavelog, or any Wavelog or Cloudlog you
-already use. Contacts that WSJT-X and JS8Call log are sent to it, and held and sent later if it cannot
+already use. Contacts that WSJT-X, WSJT-Z and JS8Call log are sent to it, and held and sent later if it cannot
 be reached; fldigi follows the same choice unless you changed it inside fldigi. The newest contacts show
 on the DXBerry page. On the command line: `sudo dxberry-app list`, `sudo dxberry-app install fldigi`,
 and `sudo dxberry-logbook get`.
@@ -322,10 +322,9 @@ slide one finger to move the pointer, tap to click, or hold and slide to drag.
 Pinch or tap **+** and **−** to zoom, pan with two fingers, and tap the percentage to fit the whole desktop. Tap a field in the program, then **Keyboard** to type. Returning to the viewer after switching apps reconnects to the program on the Pi.
 
 For WSJT-Z, choose **Programs → WSJT-Z → Install**, then **Switch program → WSJT-Z**
-on the radio you want to use. Open its window from the program list. WSJT-Z and WSJT-X
+on the radio you want to use. Open its window from the program list and dismiss the WSJT-Z welcome dialog on first launch. WSJT-Z and WSJT-X
 can both be installed. Each keeps its own preferences and QSO files for each radio.
-WSJT-Z uses the station callsign, grid and logbook bridge on first setup. The Programs
-page checks the native ARM64 package feed for updates independently of station image releases.
+WSJT-Z uses the station callsign, grid and logbook bridge on first setup. **Updates → Check now** checks the native ARM64 package feed for updates independently of station image releases.
 
 For WSJT-X band activity on the radio page, initialize the station once with
 `sudo /opt/dxberry/bin/dxberryd -wsjtx-initialize` if prompted. On the radio
