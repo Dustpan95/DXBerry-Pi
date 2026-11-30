@@ -1,0 +1,53 @@
+--- a/main.cpp
++++ b/main.cpp
+@@ -8,6 +8,7 @@
+ #include <locale>
+ #include <fftw3.h>
+ 
++#include <QCheckBox>
+ #include <QSharedMemory>
+ #include <QProcessEnvironment>
+ #include <QTemporaryFile>
+@@ -158,6 +159,8 @@
+                                      , "Where <rig-name> is for multi-instance support."
+                                      , "rig-name");
+       parser.addOption (rig_option);
++      QCommandLineOption startup_option ("startup-mode", "Select Auto Call or Auto CQ on first launch.", "auto-call|auto-cq");
++      parser.addOption (startup_option);
+ 
+       // support for start up configuration
+       QCommandLineOption cfg_option (QStringList {} << "c" << "config"
+@@ -192,6 +195,13 @@
+               MessageBox::information_message (nullptr, "Application version", a.applicationVersion ());
+               return 0;
+             }
++        }
++
++      QString startup_mode = parser.value (startup_option);
++      if (parser.isSet (startup_option) && startup_mode != "auto-call" && startup_mode != "auto-cq")
++        {
++          std::cerr << "Invalid WSJT-Z startup mode" << std::endl;
++          return 2;
+         }
+ 
+       QStandardPaths::setTestModeEnabled (parser.isSet (test_option));
+@@ -465,6 +475,19 @@
+           // run the application UI
+           MainWindow w(temp_dir, multiple, &multi_settings, &mem_jt9, downSampleFactor, &splash, env);
+           w.show();
++          if (!startup_mode.isEmpty ())
++            {
++              auto *call = w.findChild<QCheckBox *> ("cbAutoCall");
++              auto *cq = w.findChild<QCheckBox *> ("cbAutoCQ");
++              if (!call || !cq) throw std::runtime_error {"WSJT-Z startup controls unavailable"};
++              auto *selected = startup_mode == "auto-call" ? call : cq;
++              if (!selected->isEnabled ()) throw std::runtime_error {"Selected WSJT-Z startup mode is unavailable"};
++              selected->setChecked (true);
++              if (!selected->isChecked () || (call->isChecked () && cq->isChecked ()))
++                throw std::runtime_error {"WSJT-Z did not select the requested startup mode"};
++              std::clog << "WSJT-Z startup mode selected: " << startup_mode.toStdString () << std::endl;
++              startup_mode.clear ();  // a later configuration switch belongs to the operator
++            }
+           splash.raise ();
+           QObject::connect (&a, SIGNAL (lastWindowClosed()), &a, SLOT (quit()));
+           result = a.exec();

@@ -9,7 +9,9 @@ pactl set-default-source fixture.monitor
 openbox >/dev/null 2>&1 &
 mkdir -p "$HOME/.config"
 printf '[Configuration]\nMyCall=N0CALL\nMyGrid=AA00aa\nRig=None\nSoundInName=fixture.monitor\nSoundOutName=fixture\nAcceptUDPRequests=false\n' > "$HOME/.config/WSJT-Z - fixture.ini"
-wsjtz --rig-name=fixture >/tmp/wsjtz-gui.log 2>&1 &
+startup=()
+[[ $1 == manual ]] || startup+=("--startup-mode=$1")
+wsjtz --rig-name=fixture "${startup[@]}" >/tmp/wsjtz-gui.log 2>&1 &
 pid=$!
 welcomed=false
 for ((i=0; i<120; i++)); do
@@ -30,6 +32,11 @@ for ((i=0; i<120; i++)); do
         wait "$pid"
         grep -q '^\[MainWindow\]' "$HOME/.config/WSJT-Z - fixture.ini"
         grep -q '^infoMessageShown12-2024=true' "$HOME/.config/WSJT-Z - fixture.ini"
+        if [[ $1 == manual ]]; then
+            ! grep -q 'WSJT-Z startup mode selected:' /tmp/wsjtz-gui.log || exit 1
+        else
+            grep -Fxq "WSJT-Z startup mode selected: $1" /tmp/wsjtz-gui.log
+        fi
         exit 0
     fi
     kill -0 "$pid" || break
