@@ -31,8 +31,10 @@ _dxb_wsjtx_set() {
 # app_wsjtx_firstfill RADIO: call sign, grid (when known) and the logging broadcast to the one
 # bridge port every radio shares.
 app_wsjtx_firstfill() {
-  local f st call grid
-  f=$(app_wsjtx_settings_file "$1")
+  _dxb_wsjtx_firstfill_file "$(app_wsjtx_settings_file "$1")"
+}
+_dxb_wsjtx_firstfill_file() {
+  local f=$1 st call grid
   st=$(dxb_apps_station) || return 6
   call=$(jq -r .call <<< "$st"); grid=$(jq -r .grid <<< "$st")
   mkdir -p "${f%/*}" || return 6
@@ -45,8 +47,10 @@ app_wsjtx_firstfill() {
 
 # app_wsjtx_wire RADIO: the sound card, rigctld and PTT of RADIO (these keys only, ever).
 app_wsjtx_wire() {
-  local f w pttm
-  f=$(app_wsjtx_settings_file "$1")
+  _dxb_wsjtx_wire_file "$1" "$(app_wsjtx_settings_file "$1")"
+}
+_dxb_wsjtx_wire_file() {
+  local f=$2 w pttm
   w=$(dxb_apps_wiring "$1") || return 6
   local dev; dev=$(jq -r .device <<< "$w")
   if [[ $(jq -r .ptt <<< "$w") == cat ]]; then pttm=PTT_method_CAT; else pttm=PTT_method_VOX; fi

@@ -195,6 +195,10 @@ dxb_apps_latest() {
   row=$(dxb_apps_row "$1") || return $?
   local source offline installed
   source=$(jq -r .source <<< "$row")
+  if [[ $source == github:* ]] && _dxb_apps_has "$1" remote_latest; then
+    "app_${1}_remote_latest"
+    return $?
+  fi
   if [[ $source == local:* ]] && _dxb_apps_has "$1" remote_latest; then
     "app_${1}_remote_latest" && return 0
     # A first install can still use an operator-supplied or bundled offline kit.
