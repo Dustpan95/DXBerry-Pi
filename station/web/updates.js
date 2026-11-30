@@ -17,7 +17,7 @@ const UPDATE_EXITS = {
 const UPDATE_SETTING_EXITS = Object.assign({}, UPDATE_EXITS, { 6: "the setting could not be saved, so it is unchanged" });
 const UPDATE_POLL_MS = 2000;
 // what a running job is doing, by kind
-const UPDATE_RUNNING = { graywolf: "Updating Graywolf…", dxberry: "Updating DXBerry…", rollback: "Rolling back…", system: "Updating system packages…",
+const UPDATE_RUNNING = { graywolf: "Updating Graywolf…", dxberry: "Updating DXBerry…", rollback: "Rolling back…", system: "Updating system software…",
   "app-install": "Installing a program…", "app-remove": "Removing a program…", app: "Updating a program…" };
 
 /* update-fields-begin: what the page reads from dxberry-update's --json answers, as COMMAND:PATH.
@@ -27,7 +27,7 @@ const UPDATE_FIELDS = [
   "check:graywolf.installed", "check:graywolf.latest", "check:graywolf.pinned", "check:graywolf.update",
   "check:dxberry.installed", "check:dxberry.latest", "check:dxberry.prerelease", "check:dxberry.update",
   "check:dxberry.include_prereleases",
-  "check:system.count", "check:system.packages",
+  "check:dietpi", "check:system.count", "check:system.packages",
   "check:apps.*.installed", "check:apps.*.latest", "check:apps.*.update", "check:apps.*.source",
   "check:rollback.available", "check:rollback.version", "check:rollback.updates",
   "start:job", "start:kind", "start:name",
@@ -111,6 +111,7 @@ function updFinished(job) {
   // a program installed or removed: the status report says so (Programs, the radios' choices)
   if (/^app/.test(job.kind || "")) refresh(true);
   if (job.exit === 0) notice(`${what} finished.`, "good");
+  else if (job.kind === "system" && job.exit === 8) notice("System update incomplete. See the job output for the last completed step.", "bad");
   else if (job.exit === 8) notice(`${what}: installed, but a later step failed; see its output under Updates.`, "bad");
   else if (job.exit === 6) notice(`${what} failed. ${job.kind === "rollback" ? "Nothing was rolled back" : "Nothing changed"}; see its output under Updates.`, "bad");
   else notice(`${what} ended without a result; see its output under Updates.`, "bad");
@@ -139,7 +140,12 @@ function updRows(c) {
   rows.push(["DXBerry", d.error ? d.error : d.update ? [badge("update", "warn"), ` ${d.installed} → ${d.latest}${d.prerelease ? " (pre-release)" : ""}`]
     : `${d.installed}, ${updNewest(d)}`]);
   const s = c.system || {};
-  rows.push(["System", s.error ? s.error : s.count ? [badge("update", "warn"), ` ${s.count} package${s.count === 1 ? "" : "s"} to upgrade`] : "up to date"]);
+  const os = c.dietpi;
+  if (os) {
+    const version = os.installed === os.latest ? os.installed : `${os.installed} → ${os.latest}`;
+    rows.push(["DietPi", os.error || (os.update ? [badge("update", "warn"), ` ${version}${os.patches ? " · live patches available" : ""}`] : `${os.installed}, up to date`)]);
+  }
+  rows.push(["Debian packages", s.error ? s.error : s.count ? [badge("update", "warn"), ` ${s.count} package${s.count === 1 ? "" : "s"} to upgrade`] : "up to date"]);
   // one row per installed program: its newest version, with an Update button when there is one
   const busy = updBusy() || updates.checking || (typeof progBusy === "function" && progBusy());
   for (const [name, a] of Object.entries(c.apps || {})) {
@@ -173,8 +179,8 @@ function updActions(c) {
   if (d.update) acts.push(btn(`Update DXBerry to ${d.latest}`, () => updStart("dxberry", "Update DXBerry?",
     `DXBerry ${d.installed} is replaced with ${d.latest} and the setup runs again; this page may reload. ${d.installed} is kept for a rollback.`, "Update"),
     { cls: "primary", key: "upd:dxberry", disabled: busy }));
-  if (s.count) acts.push(btn(`Install ${s.count} system update${s.count === 1 ? "" : "s"}`, () => updStart("system", "Install the system updates?",
-    "apt-get upgrades the Debian packages without asking. This can take several minutes; if the station app itself is upgraded, it restarts and this page reconnects.", "Install"),
+  if (s.count || (c.dietpi && c.dietpi.update)) acts.push(btn("Install system updates", () => updStart("system", "Install the system updates?",
+    "Install available Debian packages and DietPi updates. Services may restart briefly. If the Pi needs a restart, you can do that here when you’re ready.", "Install"),
     { key: "upd:system", disabled: busy }));
   // after a rollback, the kept tree is the NEWER one: the words never say which way this goes
   if (c.rollback && c.rollback.available) acts.push(btn(`Roll back to ${c.rollback.version}`, () => updStart("rollback", "Roll back DXBerry?",

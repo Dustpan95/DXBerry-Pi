@@ -139,11 +139,13 @@ dxb_status_release() {
     done < "$DXB_RELEASE_FILE"
   fi
   if [[ -r $cache ]]; then
-    u=$(jq -sc 'if length == 1 and (.[0] | type == "object" and .version == 2) then .[0] |
+    u=$(jq -sc 'if length == 1 and (.[0] | type == "object" and .version == 3) then .[0] |
       {graywolf: (if .graywolf.error or (.graywolf.update | type != "boolean") then null else .graywolf.update end),
       dxberry: (if .dxberry.error or (.dxberry.update | type != "boolean") then null else .dxberry.update end),
       system: (if .system.error or (.system.count | type != "number") then null
-        elif (.system.count < 0 or .system.count != (.system.count | floor)) then null else .system.count end),
+        elif (.system.count < 0 or .system.count != (.system.count | floor)) then null
+        elif .dietpi.update then .system.count + 1
+        elif .dietpi.error and .system.count == 0 then null else .system.count end),
       checked_at: (.checked_at // null)} else null end' "$cache" 2> /dev/null) || u=null
   fi
   [[ -x $DXB_STATION_CMD ]] && IFS= read -r s < <("$DXB_STATION_CMD" -version 2> /dev/null)

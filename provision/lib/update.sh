@@ -16,6 +16,7 @@
 : "${DXB_DPKG_CMD:=dpkg}"
 : "${DXB_OPT:=/opt/dxberry}"
 : "${DXB_RELEASE_FILE:=/etc/dxberry-release}"
+: "${DXB_DIETPI_DIR:=/boot/dietpi}"
 : "${DXB_REBOOT_FLAG:=/run/reboot-required}"
 
 # dxb_update_newer A B: 0 when version B is newer than A. dpkg's ordering, with the first "-"
@@ -91,6 +92,63 @@ dxb_update_dxberry_info() {
     --argjson u "$([[ -n $latest ]] && dxb_update_newer "$installed" "$latest" && echo true || echo false)" \
     '{installed: $i, commit: $c} + . + {update: $u, include_prereleases: $p}' <<< "$pick"
 }
+
+# DietPi resolves its configured update channel, compatible releases and live
+# patches itself. Its checker can exit zero after a network failure, so require
+# both version lines from this invocation before reporting a successful check.
+_dxb_update_dietpi_probe() {
+  local report installed latest pending=false patches=false
+  report=$(LC_ALL=C G_INTERACTIVE=0 timeout 90 "$DXB_DIETPI_DIR/dietpi-update" 2 9>&- </dev/null 2>&1) || return 1
+  installed=$(sed -nE 's/^.*Current version[[:space:]]*: v([0-9]+\.[0-9]+\.[0-9]+)$/\1/p' <<< "$report")
+  latest=$(sed -nE 's/^.*Latest version[[:space:]]*: v([0-9]+\.[0-9]+\.[0-9]+)$/\1/p' <<< "$report")
+  [[ -n $installed && -n $latest && $latest != *$'\n'* && $installed != *$'\n'* ]] || return 1
+  if grep -Eq "^G_LIVE_PATCH_STATUS\[[0-9]+\]='not applied'$" "$DXB_DIETPI_DIR/.version"; then patches=true; fi
+  if [[ $patches == true ]] || dxb_update_newer "$installed" "$latest"; then pending=true; fi
+  jq -cn --arg i "$installed" --arg l "$latest" --argjson p "$patches" --argjson u "$pending" \
+    '{installed:$i, latest:$l, patches:$p, update:$u}'
+}
+
+# Hold the same lock for a check and the entire check/apply/verify sequence.
+# Mode 1 can reboot during DietPi first-run setup; only use it on a set-up Pi.
+dxb_update_dietpi() (
+  local action=$1 info stage unit rc=0 sc=${DXB_SYSTEMCTL:-systemctl}
+  local -a console=()
+  if [[ ! -e $DXB_DIETPI_DIR/.version && ! -e $DXB_DIETPI_DIR/dietpi-update ]]; then
+    [[ $action != check ]] || echo null
+    return 0
+  fi
+  [[ -x $DXB_DIETPI_DIR/dietpi-update && -r $DXB_DIETPI_DIR/.version ]] || return 1
+  read -r stage < "$DXB_DIETPI_DIR/.install_stage" && [[ $stage == 2 ]] || return 1
+  mkdir -p "$DXB_RUN_DIR" && exec 9>"$DXB_RUN_DIR/dietpi-update.lock" || return 1
+  if [[ $action == check ]]; then
+    flock -n 9 || return 1
+    _dxb_update_dietpi_probe
+    return $?
+  fi
+  flock -w 100 9 || return 1
+  echo "Checking DietPi for system updates"
+  info=$(_dxb_update_dietpi_probe) || return 1
+  if [[ $(jq -r .update <<< "$info") == false ]]; then
+    echo "DietPi $(jq -r .installed <<< "$info") is current"
+    return 0
+  fi
+  echo "Updating DietPi $(jq -r .installed <<< "$info") to $(jq -r .latest <<< "$info") and applying available live patches"
+  # DietPi stops managed services, including nginx. Restore access to the
+  # job output even when DietPi exits before its normal service restart.
+  for unit in dxberryd.service nginx.service; do
+    if "$sc" is-active --quiet "$unit"; then console+=("$unit"); fi
+  done
+  G_INTERACTIVE=0 DEBIAN_FRONTEND=noninteractive DISPLAY='' "$DXB_DIETPI_DIR/dietpi-update" 1 9>&- </dev/null || rc=1
+  for unit in "${console[@]}"; do
+    "$sc" is-active --quiet "$unit" || "$sc" start "$unit" || { echo "Could not restore $unit" >&2; rc=1; }
+  done
+  if [[ ! -d /lib/modules/$(uname -r) ]]; then
+    printf '*** System restart required ***\n' > "$DXB_REBOOT_FLAG" || return 1
+  fi
+  (( rc == 0 )) || return 1
+  info=$(_dxb_update_dietpi_probe) && jq -e '.update == false' <<< "$info" >/dev/null || return 1
+  echo "Verified DietPi $(jq -r .installed <<< "$info")"
+)
 
 # dxb_update_system_info: how many Debian packages an upgrade would change (after apt-get update).
 dxb_update_system_info() {
@@ -180,15 +238,14 @@ _dxb_update_job_ended_since() {
 # cache when it ends, and what this check read may be from before it. rollback and
 # reboot_required are always worked out now.
 dxb_update_check() {
-  local now age='' ttl=$DXB_UPDATE_TTL_S j gw dx sy ap cached_at apt_fresh=false
+  local now age='' ttl=$DXB_UPDATE_TTL_S j gw dx sy dietpi ap cached_at apt_fresh=false
   now=$(date +%s)
-  # Version 2 requires a successful strict package-list refresh before claiming
-  # package availability. Older answers cannot carry that evidence forward.
+  # Version 3 includes an independent DietPi update check.
   if [[ ${1:-} != refresh && -f $DXB_UPDATE_CACHE ]] && cached_at=$(jq -ser '
-    select(length == 1) | .[0] | select(type == "object" and .version == 2)
+    select(length == 1) | .[0] | select(type == "object" and .version == 3)
     | .checked_at | select(type == "number") | tostring | select(test("^[0-9]{1,16}$"))' "$DXB_UPDATE_CACHE" 2>/dev/null); then
     age=$(( now - cached_at ))
-    if jq -e '[.graywolf.error, .dxberry.error, .system.error] + [(.apps // {})[] | .error] | any(. != null)' "$DXB_UPDATE_CACHE" > /dev/null 2>&1; then
+    if jq -e '[.graywolf.error, .dxberry.error, .system.error, .dietpi.error] + [(.apps // {})[] | .error] | any(. != null)' "$DXB_UPDATE_CACHE" > /dev/null 2>&1; then
       ttl=$DXB_UPDATE_ERROR_TTL_S
     fi
   fi
@@ -202,9 +259,10 @@ dxb_update_check() {
       '{error: "the DXBerry release list could not be read", include_prereleases: $p}')
     sy=$(dxb_update_system_info) || sy='{"error":"apt-get could not simulate an upgrade"}'
     if jq -e '.error == null and (.count | type == "number")' <<< "$sy" >/dev/null 2>&1; then apt_fresh=true; fi
+    dietpi=$(dxb_update_dietpi check) || dietpi='{"error":"DietPi could not check for updates. Try Check now again."}'
     ap=$(dxb_update_apps_info "$apt_fresh") || ap='{}'
-    j=$(jq -cn --argjson t "$now" --argjson g "$gw" --argjson d "$dx" --argjson s "$sy" --argjson a "$ap" \
-      '{version:2, checked_at: $t, graywolf: $g, dxberry: $d, system: $s, apps: $a}')
+    j=$(jq -cn --argjson t "$now" --argjson g "$gw" --argjson d "$dx" --argjson s "$sy" --argjson dietpi "$dietpi" --argjson a "$ap" \
+      '{version:3, dietpi:$dietpi, checked_at: $t, graywolf: $g, dxberry: $d, system: $s, apps: $a}')
     if ! dxb_update_job_running && ! _dxb_update_job_ended_since "$now"; then
       mkdir -p "$(dirname "$DXB_UPDATE_CACHE")" 2> /dev/null
       dxb_write_if_changed "$DXB_UPDATE_CACHE" "$j" 644 > /dev/null 2>&1
@@ -593,6 +651,7 @@ dxb_update_apply_system() {
     echo "a restart is needed to use the new kernel or firmware"
   fi
   _dxb_update_restart_upgraded_programs "$pkgs" || return 8
+  dxb_update_dietpi apply || { echo "Debian package upgrade finished. DietPi could not complete or verify its update. Check the job output and retry System updates." >&2; return 8; }
   return 0
 }
 

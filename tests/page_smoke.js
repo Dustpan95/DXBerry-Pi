@@ -197,6 +197,7 @@ let updCheckAnswer = {
   checked_at: 1700000000, cached: false, reboot_required: false,
   graywolf: { installed: "0.14.13", latest: "0.14.14", pinned: null, update: true },
   dxberry: { installed: "0.3.0-rc3", latest: "0.3.0-rc4", prerelease: true, update: true, include_prereleases: true },
+  dietpi: { installed: "10.7.2", latest: "10.9.3", update: true, patches: false },
   system: { count: 2, packages: ["libfoo1", "bar"] },
   apps: {
     wsjtx: { installed: "3.0.2", latest: "3.0.3", source: "upstream", update: true },
@@ -687,10 +688,12 @@ const programsPath = sibling("programs.js");
   ok(confirmD.open && confirmD.querySelector("h2").textContent === "Update DXBerry?" && dxText.includes("DXBerry 0.3.0-rc3 is replaced with 0.3.0-rc4")
     && dxText.includes("the setup runs again") && dxText.includes("0.3.0-rc3 is kept for a rollback"), "Update DXBerry asks first, naming both versions: " + dxText);
   confirmD.returnValue = "cancel"; confirmD.close();
+  vm.runInContext("updates.check.system = {count:0,packages:[]}; updRender()", ctx);
+  ok(utext().includes("10.7.2 → 10.9.3") && !!ubtn("upd:system"), "a DietPi-only update can be installed from the page");
   ubtn("upd:system").click();
   const sysText = confirmD.querySelector("p").textContent;
-  ok(confirmD.open && confirmD.querySelector("h2").textContent === "Install the system updates?" && sysText.includes("apt-get upgrades the Debian packages without asking")
-    && sysText.includes("this page reconnects"), "Install the system updates asks first: " + sysText);
+  ok(confirmD.open && confirmD.querySelector("h2").textContent === "Install the system updates?" && sysText.includes("Install available Debian packages and DietPi updates")
+    && sysText.includes("restart"), "Install the system updates asks first: " + sysText);
   confirmD.returnValue = "cancel"; confirmD.close();
   ok(!calls.some(c => c.args && c.args[0].endsWith("dxberry-update") && ["dxberry", "system", "rollback"].includes(c.args[1])), "Cancel starts nothing");
 
@@ -714,7 +717,7 @@ const programsPath = sibling("programs.js");
   ok(r.running.includes("Rolling back…") && !r.running.includes("rollback update"), "running label for a rollback: " + r.running);
   ok(r.notice.includes("Rollback failed. Nothing was rolled back") && !r.notice.includes("Nothing changed"), "exit 6 of a rollback says nothing was rolled back: " + r.notice);
   r = await runThenEnd("system", 6);
-  ok(r.running.includes("Updating system packages…"), "running label for the system packages: " + r.running);
+  ok(r.running.includes("Updating system software…"), "running label for the system packages: " + r.running);
   ok(r.notice.includes("System update failed. Nothing changed"), "exit 6 of the system update says nothing changed: " + r.notice);
 
   // a job answer that does not parse is a failed poll: said so, and asked again at the slower pace

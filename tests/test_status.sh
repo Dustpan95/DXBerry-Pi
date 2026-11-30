@@ -246,14 +246,14 @@ test_status_release_reports_the_cached_update_check() {
   st_cli --json release || _fail "dxberry-status --json release failed: $(cat "$TEST_TMP/err")"
   assert_eq "$(jq -c '.release.update' "$TEST_TMP/out")" "null"
   export DXB_UPDATE_CACHE=$TEST_TMP/state/update-check.json
-  echo '{"version":2,"checked_at":1700000000,"graywolf":{"update":true},"dxberry":{"update":false},"system":{"count":3}}' > "$DXB_UPDATE_CACHE"
+  echo '{"version":3,"checked_at":1700000000,"graywolf":{"update":true},"dxberry":{"update":false},"system":{"count":3}}' > "$DXB_UPDATE_CACHE"
   st_cli --json release
   assert_eq "$(jq -c '.release.update' "$TEST_TMP/out")" '{"graywolf":true,"dxberry":false,"system":3,"checked_at":1700000000}'
   # a part the check could not read is null (not known), never false/0 (which would read "up to date")
-  echo '{"version":2,"checked_at":1700000000,"graywolf":{"error":"x"},"dxberry":{"error":"y"},"system":{"error":"z"}}' > "$DXB_UPDATE_CACHE"
+  echo '{"version":3,"checked_at":1700000000,"graywolf":{"error":"x"},"dxberry":{"error":"y"},"system":{"error":"z"}}' > "$DXB_UPDATE_CACHE"
   st_cli --json release
   assert_eq "$(jq -c '.release.update' "$TEST_TMP/out")" '{"graywolf":null,"dxberry":null,"system":null,"checked_at":1700000000}'
-  echo '{"version":2,"checked_at":1700000000,"graywolf":{"error":"x"},"dxberry":{"update":false},"system":{"count":0}}' > "$DXB_UPDATE_CACHE"
+  echo '{"version":3,"checked_at":1700000000,"graywolf":{"error":"x"},"dxberry":{"update":false},"system":{"count":0}}' > "$DXB_UPDATE_CACHE"
   st_cli --json release
   assert_eq "$(jq -c '.release.update' "$TEST_TMP/out")" '{"graywolf":null,"dxberry":false,"system":0,"checked_at":1700000000}'
   # a corrupt cache is no answer at all
@@ -454,7 +454,7 @@ st_fork_scene() {
   mkdir -p "$TEST_TMP/run/graywolf"
   : > "$TEST_TMP/run/graywolf/history.db"; : > "$TEST_TMP/run/graywolf/history.db-wal"; : > "$TEST_TMP/run/graywolf/history.db-shm"
   printf 'CALLSIGN=W0BTE-10\nLATITUDE=38.9\nLONGITUDE=-94.6\n' > "$DXB_BOOT_DIR/dxberry.txt"
-  echo '{"version":2,"checked_at":1700000000,"graywolf":{"update":false},"dxberry":{"update":false},"system":{"count":0}}' > "$DXB_STATE_DIR/update-check.json"
+  echo '{"version":3,"checked_at":1700000000,"graywolf":{"update":false},"dxberry":{"update":false},"system":{"count":0}}' > "$DXB_STATE_DIR/update-check.json"
   st_cli --json || _fail "dxberry-status --json failed: $(cat "$TEST_TMP/err")"
 }
 
