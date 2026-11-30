@@ -1,0 +1,15 @@
+[Unit]
+Description=WSJT-Z timers and MQTT for %i
+After=network.target dxberryd.service
+PartOf=dxberryd.service
+
+[Service]
+Type=simple
+ExecStart=/opt/dxberry/bin/dxberry-automation serve %i
+Restart=on-failure
+RestartSec=5
+UMask=0077
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target

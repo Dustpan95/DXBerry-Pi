@@ -334,6 +334,39 @@ status collection**. Return to the radio card and select **Start**. WSJT-X
 uses the local collector while running and restores its original destination
 on stop. The separate Wavelog logging port is unaffected.
 
+### WSJT-Z timers and MQTT
+
+On the dashboard, choose **Automation** on the radio's card. Select the schedule
+time zone and enter a start time, a stop time, or both. Each timer repeats daily
+unless you give it a one-time date. Clear its time and date to disable it.
+**Power on the radio first** and **Power off after WSJT-Z stops** are independent.
+Choose **Save automation** to apply changes. Assign WSJT-Z to the radio before
+running a program action. Automation keeps that assignment even when WSJT-Z stops.
+Supported FT-991 USB power control checks PTT before switching off.
+
+The Pi runs the timers with the browser closed. Times follow the selected zone's
+daylight-saving rules. A repeated local minute runs once. Past times and skipped
+spring-forward minutes are skipped. Saved settings survive Pi and application updates.
+
+To use MQTT, enable **Accept commands from my MQTT broker**, select the allowed
+program and power controls, and enter a broker address, port, TLS choice, optional
+login, and topic prefix. TLS uses the Pi's trusted certificates. Use a broker
+access rule that limits command publishing to your controllers. The page shows
+the exact command and result topics for that radio and the last action result.
+
+Publish MQTT 5 JSON commands with QoS 1 and retain off. For example, publish
+`{"id":"evening-001","action":"stop_power_off"}` to
+`<prefix>/<radio>/command` and subscribe to `<prefix>/<radio>/result` for the
+matching ID, success flag and message. Use a fresh ID for each new request.
+The Pi ignores retained commands and remembers handled IDs for seven days.
+
+| Action | Effect |
+| --- | --- |
+| `start` / `stop` | Start or stop WSJT-Z and keep radio power as it is. |
+| `radio_on` / `radio_off` | Change radio power independently. |
+| `power_on_start` | Confirm power on, then start WSJT-Z. |
+| `stop_power_off` | Stop WSJT-Z, confirm shutdown, then request power off. |
+
 ### RealVNC Viewer on the LAN
 
 You can open the same program desktop in RealVNC Viewer and the browser at the

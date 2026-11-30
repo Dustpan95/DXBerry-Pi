@@ -125,6 +125,54 @@ cmd_models() {
   jq -r '.[] | "\(.model | tostring | (" " * (6 - length)) + .)  \(.mfg) \(.name)"' <<< "$j"
 }
 
+cmd_power() {
+  local name=$1 action=$2 rec=$3
+  jq -e '.cat != null and .rig.model == 1035 and (.rig.control // "hamlib") == "hamlib"' <<< "$rec" >/dev/null \
+    || { dxb_error "Power control requires an FT-991 with a pinned Hamlib CAT port"; return 3; }
+  dxb_radio_scan_cache
+  local kernel dev
+  kernel=$(dxb_radio_kernel_names "$name" | jq -er '.cat') || { dxb_error "FT-991 USB CAT interface is unavailable"; return 4; }
+  dev="/dev/dxberry/${name}-cat"
+  [[ -c $dev && $(readlink -f "$dev") == "/dev/$kernel" ]] || { dxb_error "FT-991 CAT pin does not match the attached device"; return 4; }
+  python3 "$DXB_LIB/ft991-power.py" "$name" "$action" "$dev" "$(jq -r .rigctld_port <<< "$rec")" "$(jq -r .rig.baud <<< "$rec")"
+}
+
+# The same record lock stays held across both halves of an automated action.
+cmd_automate() {
+  local name=$1 action=$2 rec=$3 unit state power
+  case $action in
+    radio_on|radio_off) power=${action#radio_} ;;
+    start|stop|power_on_start|stop_power_off)
+      [[ $(jq -r .owner <<< "$rec") == wsjtz ]] || { dxb_error "Assign WSJT-Z to $name first"; return 5; }
+      unit=$(dxb_app_session_unit wsjtz "$name")
+      case $action in
+        start|power_on_start)
+          dxb_radio_scan_cache
+          dxb_radio_present "$name" || { dxb_error "Radio $name is unplugged"; return 4; }
+          if [[ $action == power_on_start ]]; then
+            if ! state=$(cmd_power "$name" on "$rec") || ! jq -e '.state == "on"' <<< "$state" >/dev/null; then
+              dxb_error "Radio power on was not confirmed. WSJT-Z was not started"; return 6
+            fi
+          fi
+          dxb_app_session_start wsjtz "$name" || return 9 ;;
+        stop|stop_power_off)
+          dxb_app_session_stop wsjtz "$name"
+          state=$(systemctl show "$unit" -p ActiveState --value) || return 6
+          if [[ $state != inactive && $state != failed ]] || systemctl is-enabled --quiet "$unit"; then
+            dxb_error "WSJT-Z shutdown was not confirmed"; return 6
+          fi
+          [[ $action != stop_power_off ]] || power=off ;;
+      esac ;;
+    *) dxb_error "Unknown automation action"; return 2 ;;
+  esac
+  if [[ -n ${power:-} ]]; then
+    state=$(cmd_power "$name" "$power" "$rec") || return 6
+    jq -e --arg want "$power" '.state == $want' <<< "$state" >/dev/null \
+      || { dxb_error "Radio power $power was not confirmed"; return 6; }
+  fi
+  json_ok
+}
+
 main() {
   local cmd='' args=() a rc opts rec
   for a in "$@"; do case $a in --json) JSON=1 ;; *) args+=("$a") ;; esac; done
@@ -136,7 +184,7 @@ main() {
   cmd=${args[0]:-}; args=("${args[@]:1}")
   case $cmd in
     -h|--help) usage; return 0 ;;
-    scan|add|set|remove|apply|claim|release|status|hotplug|gps|models|power) ;;
+    scan|add|set|remove|apply|claim|release|status|hotplug|gps|models|power|automate) ;;
     '') usage >&2; return 2 ;;
     *) echo "unknown subcommand: $cmd" >&2; usage >&2; return 2 ;;
   esac
@@ -147,20 +195,18 @@ main() {
   # of /dev/null) - chmod 600 on /dev/null as root breaks every other program that opens it
   if [[ ! -e $DXB_LOG_FILE || -f $DXB_LOG_FILE ]]; then : >> "$DXB_LOG_FILE" 2> /dev/null; chmod 600 "$DXB_LOG_FILE" 2> /dev/null; fi
   load_config_if_any
-  case $cmd in add|set|remove|claim|release|power) lock_record || return 6 ;; esac
+  case $cmd in add|set|remove|claim|release|power|automate) lock_record || return 6 ;; esac
   case $cmd in
+    automate)
+      [[ ${#args[@]} == 2 && ${args[0]} =~ $DXB_RADIO_NAME_RE ]] || return 2
+      dxb_radio_load || return 6
+      rec=$(dxb_radio_get "${args[0]}") || return 3
+      dxb_with_update_read_lock cmd_automate "${args[0]}" "${args[1]}" "$rec" ;;
     power)
       [[ ${#args[@]} == 2 && ${args[0]} =~ $DXB_RADIO_NAME_RE && ${args[1]} =~ ^(on|off|status)$ ]] || return 2
       dxb_radio_load || return 6
       rec=$(dxb_radio_get "${args[0]}") || return 3
-      jq -e '.cat != null and .rig.model == 1035 and (.rig.control // "hamlib") == "hamlib"' <<< "$rec" >/dev/null \
-        || { dxb_error "Power control requires an FT-991 with a pinned Hamlib CAT port"; return 3; }
-      dxb_radio_scan_cache
-      local kernel dev
-      kernel=$(dxb_radio_kernel_names "${args[0]}" | jq -er '.cat') || { dxb_error "FT-991 USB CAT interface is unavailable"; return 4; }
-      dev="/dev/dxberry/${args[0]}-cat"
-      [[ -c $dev && $(readlink -f "$dev") == "/dev/$kernel" ]] || { dxb_error "FT-991 CAT pin does not match the attached device"; return 4; }
-      python3 "$DXB_LIB/ft991-power.py" "${args[0]}" "${args[1]}" "$dev" "$(jq -r .rigctld_port <<< "$rec")" "$(jq -r .rig.baud <<< "$rec")" ;;
+      cmd_power "${args[0]}" "${args[1]}" "$rec" ;;
     scan) cmd_scan ;;
     add|set)
       [[ ${#args[@]} -ge 1 ]] || { echo "usage: dxberry-radio $cmd NAME [options]" >&2; return 2; }

@@ -92,8 +92,9 @@ var (
 // Tokens: NAME (a radio), PROG (a program), SESSION, VALUE, KEYVALUE, UNIT, N (1-2000), N25 (1-25), OPTVAL (an option
 // flag and its value, two arguments).
 var allow = map[string][][]string{
-	"dxberry-status": {{"--json"}},
-	"dxberry-preset": {{"--json"}},
+	"dxberry-status":     {{"--json"}},
+	"dxberry-preset":     {{"--json"}},
+	"dxberry-automation": {{"get", "NAME", "--json"}, {"set", "NAME", "--json"}},
 	"dxberry-radio": {
 		{"scan", "--json"},
 		{"status", "--json"},

@@ -181,6 +181,10 @@ provision_station() {
     _dxb_apps_apt install -y --no-install-recommends libpam-runtime > /dev/null 2>&1 \
       || dxb_step_failed station "could not install libpam-runtime"
   fi
+  if [[ -z $(_dxb_apps_dpkg_version python3-paho-mqtt) ]]; then
+    _dxb_apps_apt install -y --no-install-recommends python3-paho-mqtt > /dev/null 2>&1 \
+      || dxb_step_failed station "could not install the MQTT client for station automation"
+  fi
   # the browser audio's runtime: Opus (the app links libopus), the sound server the audio unit
   # runs, and its parec/pacat/pactl tools. Installed only when missing
   local -a audio_missing=()
@@ -197,6 +201,8 @@ provision_station() {
   if ! { mkdir -p "$DXB_STATION_TLS" && chmod 700 "$DXB_STATION_TLS"; }; then dxb_step_failed station "could not create $DXB_STATION_TLS"; fi
   _dxb_station_write "$DXB_PAM_DIR/dxberry" pam-dxberry; rc=$?
   _dxb_station_write "$DXB_SYSTEMD_DIR/$DXB_STATION_UNIT" dxberryd.service; rc=$?
+  (( rc == 0 )) && unit_changed=1
+  _dxb_station_write "$DXB_SYSTEMD_DIR/dxberry-automation@.service" dxberry-automation@.service; rc=$?
   (( rc == 0 )) && unit_changed=1
   # the radios' sound server unit (dxberry-audio): systemd reads it, the app is not restarted for it
   _dxb_station_write "$DXB_SYSTEMD_DIR/dxberry-audio@.service" dxberry-audio@.service; rc=$?

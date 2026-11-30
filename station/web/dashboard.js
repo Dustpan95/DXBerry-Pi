@@ -311,6 +311,7 @@ function dashRadioCard(s, n, x) {
     acts.push(el("a", { class: "btn small", href: `/radio/${encodeURIComponent(n)}#wsjtx-status`, "data-key": `dash:${n}:program-status`, "aria-label": `WSJT-X status for ${n}` }, "WSJT-X status"));
   }
   if (x.cat && DASH_RADIO_RE.test(n)) acts.push(el("a", { class: "btn small", href: `/radio/${n}`, "data-key": `dash:${n}:vfo`, "aria-label": `Open the VFO page of ${n}` }, "Open VFO"));
+  if (DASH_RADIO_RE.test(n)) acts.push(el("a", { class: "btn small", href: `/automation.html?radio=${n}`, "data-key": `dash:${n}:automation`, "aria-label": `Automation for ${n}` }, "Automation"));
   // Listen opens the radio's page, which starts the audio at the first tap there (#listen; a
   // browser plays sound only from a gesture on the page itself). Graywolf holds its radio's sound
   // card directly, so such a radio has no browser audio.

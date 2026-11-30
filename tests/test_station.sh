@@ -23,7 +23,7 @@ sn_env() {
   : > "$DXB_NGINX_DIR/sites-enabled/default"
   printf '#!/bin/sh\necho 0.5.0-rc1\n' > "$DXB_STATION_BIN"; chmod 755 "$DXB_STATION_BIN"
   echo cert > "$DXB_STATION_TLS/station.crt"; echo key > "$DXB_STATION_TLS/station.key"
-  AP_INSTALLED='nginx libpam-runtime libopus0 pulseaudio pulseaudio-utils'
+  AP_INSTALLED='nginx libpam-runtime libopus0 pulseaudio pulseaudio-utils python3-paho-mqtt'
   # the network undo's boot unit is in place already (its own install reloads systemd when it writes it)
   cp "$DXB_TEMPLATES/dxberry-config-boot.service" "$DXB_NETSAFE_UNIT_FILE"
   DXB_STATUS_LINES=(); DXB_FAILED_STEPS=(); DXB_CFG=([_IP]=10.0.0.90)
