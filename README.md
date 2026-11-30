@@ -337,22 +337,26 @@ on stop. The separate Wavelog logging port is unaffected.
 ### RealVNC Viewer on the LAN
 
 You can open the same program desktop in RealVNC Viewer and the browser at the
-same time. To enable it for one program, install the optional server and run
-the following on the Pi, substituting your session, physical LAN interface,
+same time. To share every program desktop on one radio, install the optional server and run
+the following on the Pi, substituting your radio name, physical LAN interface,
 and station login. The login must belong to the `dxbscreen` group.
 
 ```sh
 sudo apt install tigervnc-scraping-server
-sudo /opt/dxberry/bin/dxberry-vnc enable wsjtx-radio1 wlan0 dietpi
+sudo /opt/dxberry/bin/dxberry-vnc enable-radio radio1 wlan0 dietpi
 ```
 
 Open the program webpage and choose **Open in RealVNC**, or save the Pi's LAN
 address in the viewer. Sign in with the specified Pi account and its password.
-The listener follows the program session and defaults to port 5900. Use
-`--port 5901` for another simultaneously running desktop. Connections use
+The same bookmark follows the radio’s active program on port 5900. The parallel
+rig-control desktop (flrig) uses 5901. Programs added in later DXBerry releases
+inherit this setting when they open a desktop. Web-only programs keep their own
+webpages. Choose a different port pair with `--port` for a second radio. Connections use
 RSA-AES encryption and accept clients from the selected LAN subnet. If the
-subnet changes, run the enable command again. To turn off native access, run
-`sudo /opt/dxberry/bin/dxberry-vnc disable wsjtx-radio1`.
+subnet changes, run the enable command again. Run `dxberry-vnc disable-radio radio1`
+as root to remove the radio-wide setting. Existing per-program settings take precedence.
+Use `dxberry-vnc disable wsjtx-radio1` to exclude one session or
+`dxberry-vnc enable wsjtx-radio1 wlan0 dietpi` to enable it explicitly.
 
 Choose **Radio status** in the program toolbar to monitor the radio beside the
 desktop or below it on a phone. **Pop out** opens the same readouts in a separate
