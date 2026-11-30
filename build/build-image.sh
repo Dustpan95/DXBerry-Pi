@@ -81,7 +81,7 @@ REQUIRED_FILES=(
   provision/templates/nginx-pat.conf provision/templates/dxberry-ardop@.service
   provision/bin/dxberry-logbook provision/lib/logbook.sh provision/lib/apps/wavelog.sh provision/templates/nginx-wavelog.conf
   provision/templates/dxberry-logbridge.service provision/templates/dxberry-logbook-flush.service provision/templates/dxberry-logbook-flush.timer
-  provision/bin/dxberry-vnc provision/lib/native-vnc.py provision/templates/dxberry-native-vnc@.service
+  provision/bin/dxberry-vnc provision/lib/native-vnc.py provision/bin/dxberry-vnc-generator provision/templates/dxberry-native-vnc@.service
   provision/bin/dxberry-app provision/lib/screen.sh provision/lib/apps.sh provision/lib/wsjtx.sh provision/lib/wsjtx-close.sh provision/share/apps.tsv provision/share/wsjtx-native-protocol
   provision/lib/apps/fldigi.sh provision/lib/apps/flrig.sh provision/lib/apps/js8call.sh provision/lib/apps/qsstv.sh provision/lib/apps/wsjtx.sh provision/lib/apps/wsjtz.sh
   provision/lib/apps/varac.sh provision/lib/native-archive.py provision/lib/apps/xara.sh provision/bin/dxberry-varac

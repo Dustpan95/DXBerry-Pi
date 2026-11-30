@@ -18,6 +18,11 @@ RUN = Path("/run/dxberry")
 UNIT = "dxberry-native-vnc@.service"
 TEMPLATE = Path("/opt/dxberry/templates") / UNIT
 SERVER = "/usr/bin/X0tigervnc"
+APPS = Path("/opt/dxberry/lib/apps")
+GENERATOR = Path("/etc/systemd/system-generators/dxberry-native-vnc")
+GENERATOR_SOURCE = Path("/opt/dxberry/bin/dxberry-vnc-generator")
+PROGRAM = r"[a-z][a-z0-9_]{0,15}"
+RADIO = r"[a-z][a-z0-9]{0,11}"
 PRIVATE = tuple(map(ipaddress.IPv4Network, ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")))
 
 
@@ -50,28 +55,107 @@ def lan(interface):
     raise ValueError("The interface needs an on-link private IPv4 address.")
 
 
-def configure(args, unit, parent):
+def settings(args, max_port):
     if not Path(SERVER).exists():
         raise ValueError("Install tigervnc-scraping-server first.")
     account = operator(args.login)
     address = lan(args.interface)
-    if not 1024 <= args.port <= 65535:
-        raise ValueError("Choose a port from 1024 to 65535.")
+    if not 1024 <= args.port <= max_port:
+        raise ValueError(f"Choose a port from 1024 to {max_port}.")
     # A stable identity per operator lets the viewer recognize the station after reboot.
     key = CONFIG / f"host-{account.pw_uid}.pem"
     if not key.exists():
         atomic(key, subprocess.check_output(["openssl", "genrsa", "-traditional", "3072"]), 0o600)
-    config = {"interface": args.interface, "network": str(address.network), "login": args.login, "port": args.port}
+    return {"interface": args.interface, "network": str(address.network), "login": args.login, "port": args.port}
+
+
+def configure(args, unit, parent):
+    config = settings(args, 65535)
     dest = CONFIG / (args.session + ".json")
     atomic(dest, json.dumps(config).encode(), 0o600)
     subprocess.run(["systemctl", "link", str(TEMPLATE)], check=True)
     dropin = Path("/etc/systemd/system") / (unit + ".d")
     dropin.mkdir(exist_ok=True)
-    atomic(dropin / "10-lan.conf", f"[Service]\nIPAddressDeny=any\nIPAddressAllow={address.network}\n".encode(), 0o644)
+    atomic(dropin / "10-lan.conf", f"[Service]\nIPAddressDeny=any\nIPAddressAllow={config['network']}\n".encode(), 0o644)
     subprocess.run(["systemctl", "daemon-reload"], check=True)
     subprocess.run(["systemctl", "enable", unit], check=True)
     if subprocess.run(["systemctl", "is-active", "--quiet", parent]).returncode == 0:
         subprocess.run(["systemctl", "restart", unit], check=True)
+
+
+def radio_file(radio):
+    return CONFIG / "radios" / (radio + ".json")
+
+
+def excluded(session):
+    return CONFIG / "excluded" / session
+
+
+def inherits(session):
+    return not (CONFIG / (session + ".json")).exists() and not excluded(session).exists()
+
+
+def generate(output):
+    """systemd reruns generators at boot and daemon-reload, including station upgrades."""
+    for rule in sorted((CONFIG / "radios").glob("*.json")):
+        radio = rule.stem
+        if not re.fullmatch(RADIO, radio):
+            continue
+        network = ipaddress.IPv4Network(json.loads(rule.read_text())["network"])
+        if not any(network.subnet_of(private) for private in PRIVATE):
+            raise ValueError(f"Invalid LAN subnet in {rule}")
+        for module in sorted(APPS.glob("*.sh")):
+            session = f"{module.stem}-{radio}"
+            if not re.fullmatch(PROGRAM, module.stem) or not inherits(session):
+                continue
+            unit = f"dxberry-native-vnc@{session}.service"
+            wants = output / f"dxberry-screen@{session}.service.wants"
+            wants.mkdir(parents=True, exist_ok=True)
+            (wants / unit).symlink_to(TEMPLATE)
+            dropin = output / (unit + ".d")
+            dropin.mkdir(exist_ok=True)
+            (dropin / "20-radio.conf").write_text(
+                f"[Unit]\nConditionPathExists=\nConditionPathExists={rule}\n"
+                f"[Service]\nIPAddressDeny=any\nIPAddressAllow={network}\n"
+                f"Environment=DXB_VNC_INHERITED_NETWORK={network}\n"
+                f"ExecCondition=/opt/dxberry/bin/dxberry-vnc desktop %i\n")
+
+
+def desktop(session):
+    envfile = RUN / "sessions" / (session + ".env")
+    if not envfile.is_file():
+        return {}
+    return dict(line.split("=", 1) for line in envfile.read_text().splitlines() if "=" in line)
+
+
+def configure_radio(args):
+    radio = args.session
+    rule = radio_file(radio)
+    enable = args.action == "enable-radio"
+    changed = False
+    if enable:
+        config = settings(args, 65534)  # reserve the next port for a companion desktop
+        changed = not rule.exists() or json.loads(rule.read_text()) != config
+        GENERATOR.parent.mkdir(parents=True, exist_ok=True)
+        if not GENERATOR.is_symlink():
+            GENERATOR.symlink_to(GENERATOR_SOURCE)
+        if GENERATOR.resolve() != GENERATOR_SOURCE:
+            raise ValueError("A different systemd generator already uses this name.")
+        subprocess.run(["systemctl", "link", str(TEMPLATE)], check=True)
+        rule.parent.mkdir(mode=0o700, exist_ok=True)
+        atomic(rule, json.dumps(config).encode(), 0o600)
+    else:
+        rule.unlink(missing_ok=True)
+    subprocess.run(["systemctl", "daemon-reload"], check=True)
+    # Dependencies take effect on the next session start. Reconcile desktops
+    # already running without restarting the operator's program.
+    units = subprocess.check_output(["systemctl", "list-units", "--plain", "--no-legend",
+                                     "--state=active,activating", f"dxberry-screen@*-{radio}.service"], text=True)
+    for line in units.splitlines():
+        match = re.fullmatch(rf"dxberry-screen@({PROGRAM}-{radio})\.service", line.split()[0])
+        if match and inherits(match[1]) and desktop(match[1]).get("SCREEN") == "yes":
+            verb = ("restart" if changed else "start") if enable else "stop"
+            subprocess.run(["systemctl", verb, f"dxberry-native-vnc@{match[1]}.service"], check=True)
 
 
 def memory_file(label, data, uid):
@@ -84,18 +168,30 @@ def memory_file(label, data, uid):
     return f"/proc/self/fd/{fd}"
 
 
+def viewer_settings(session, display):
+    path = CONFIG / (session + ".json")
+    if path.is_file():
+        return json.loads(path.read_text())
+    config = json.loads(radio_file(session.split("-")[1]).read_text())
+    if excluded(session).exists() or os.environ.get("DXB_VNC_INHERITED_NETWORK") != config["network"]:
+        raise ValueError("Radio-wide LAN sharing is not active for this session.")
+    # The screen manager allocates an even display to the owning program
+    # and the adjacent odd display to the parallel rig-control desktop.
+    config["port"] += int(display) % 2
+    return config
+
+
 def serve(session):
-    config = json.loads((CONFIG / (session + ".json")).read_text())
+    meta = desktop(session)
+    display = meta.get("DISPLAY_NUM", "")
+    if meta.get("SCREEN") != "yes" or not re.fullmatch(r"[0-9]{1,5}", display):
+        raise ValueError("This program has no X desktop.")
+    config = viewer_settings(session, display)
     account = operator(config["login"])
     address = lan(config["interface"])
     runtime = Path(os.environ["RUNTIME_DIRECTORY"])
     if str(address.network) != config["network"]:
         raise ValueError("LAN subnet changed. Enable the viewer again for this subnet.")
-    envfile = RUN / "sessions" / (session + ".env")
-    meta = dict(line.split("=", 1) for line in envfile.read_text().splitlines())
-    display = meta["DISPLAY_NUM"]
-    if meta["SCREEN"] != "yes" or not re.fullmatch(r"[0-9]{1,5}", display):
-        raise ValueError("This program has no X desktop.")
     apps = pwd.getpwnam("dxbapps")
     auth = RUN / "sessions" / (session + ".d") / "Xauthority"
     for _ in range(100):
@@ -128,28 +224,47 @@ def serve(session):
 def main():
     p = argparse.ArgumentParser(prog="dxberry-vnc", description="Share a program window with RealVNC Viewer on the LAN.")
     commands = p.add_subparsers(dest="action", required=True)
-    for action in ("enable", "disable", "serve"):
+    generator = commands.add_parser("generate", help=argparse.SUPPRESS)
+    generator.add_argument("output", type=Path)
+    for action in ("enable", "disable", "serve", "desktop", "enable-radio", "disable-radio"):
         command = commands.add_parser(action)
-        command.add_argument("session", metavar="PROGRAM-RADIO")
-        if action == "enable":
+        command.add_argument("session", metavar="RADIO" if action.endswith("-radio") else "PROGRAM-RADIO")
+        if action.startswith("enable"):
             command.add_argument("interface")
             command.add_argument("login")
             command.add_argument("--port", type=int, default=5900)
     args = p.parse_args()
-    if os.geteuid() != 0 or not re.fullmatch(r"[a-z][a-z0-9_]{0,15}-[a-z][a-z0-9]{0,11}", args.session):
+    if os.geteuid() != 0:
+        p.error("Run as root.")
+    if args.action == "generate":
+        generate(args.output)
+        return
+    pattern = RADIO if args.action.endswith("-radio") else f"{PROGRAM}-{RADIO}"
+    if not re.fullmatch(pattern, args.session):
         p.error("Run as root and specify a valid program session.")
     unit = f"dxberry-native-vnc@{args.session}.service"
     parent = f"dxberry-screen@{args.session}.service"
+    if args.action == "desktop":
+        sys.exit(0 if desktop(args.session).get("SCREEN") == "yes" else 1)
     if args.action == "serve":
         serve(args.session)
         return
     CONFIG.mkdir(mode=0o700, parents=True, exist_ok=True)
     with (CONFIG / "setup.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        if args.action == "enable":
+        if args.action.endswith("-radio"):
+            configure_radio(args)
+        elif args.action == "enable":
             configure(args, unit, parent)
+            excluded(args.session).unlink(missing_ok=True)
         else:
-            subprocess.run(["systemctl", "disable", "--now", unit], check=True)
+            if radio_file(args.session.split("-")[1]).exists():
+                exception = excluded(args.session)
+                exception.parent.mkdir(mode=0o700, exist_ok=True)
+                atomic(exception, b"", 0o600)
+            subprocess.run(["systemctl", "stop", unit], check=True)
+            if (CONFIG / (args.session + ".json")).exists():
+                subprocess.run(["systemctl", "disable", unit], check=True)
             (CONFIG / (args.session + ".json")).unlink(missing_ok=True)
             (Path("/etc/systemd/system") / (unit + ".d") / "10-lan.conf").unlink(missing_ok=True)
             subprocess.run(["systemctl", "daemon-reload"], check=True)

@@ -1,0 +1,3 @@
+#!/bin/sh
+# systemd supplies the normal generator output directory as the first argument.
+exec /opt/dxberry/bin/dxberry-vnc generate "$1"
