@@ -41,6 +41,15 @@
         </div>
         <p id="power-note" class="muted" hidden>This radio configuration does not support USB power control.</p>
       </section>
+      <section class="card" aria-labelledby="profile-heading">
+        <h2 id="profile-heading">Operating profile</h2>
+        <p id="profile-note" class="muted"></p>
+        <div class="timer-pair">
+          <div class="field"><label for="digital_mode">Digital mode</label><select id="digital_mode"></select></div>
+          <div class="field"><label for="band">Band</label><select id="band"></select></div>
+        </div>
+        <div class="timer-pair" id="level-controls"></div>
+      </section>
       <section class="card" aria-labelledby="mqtt-heading">
         <div class="top"><h2 id="mqtt-heading">MQTT control</h2><span id="broker-state" class="badge muted">Off</span></div>
         <label><input type="checkbox" id="mqtt"> Accept commands from my MQTT broker</label>

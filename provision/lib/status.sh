@@ -295,7 +295,7 @@ dxb_status_graywolf() {
     | {active: $a, sub: $s, result: $r, version: $v, web_port: $port, api_ok: $ok, api_error: $e,
        igate: (if $i then $i | {connected: (.connected // false), server: (.server // ""), rf_to_is_gated, is_to_rf_gated} else null end),
        channels: [range($c | length) as $n | $c[$n] as $x | (($ARGS.positional[$n] // "") | object // {}) as $y
-         | {id: $x.id, name: ($x.name // ""), enabled: ($x.enabled // true), rx_frames: $y.rx_frames, tx_frames: $y.tx_frames, rx_bad_fcs: $y.rx_bad_fcs}],
+         | {id: $x.id, name: ($x.name // ""), enabled: (if $x.enabled == null then true else $x.enabled end), rx_frames: $y.rx_frames, tx_frames: $y.tx_frames, rx_bad_fcs: $y.rx_bad_fcs}],
        position_log: (if $l then {enabled: ($l.enabled // false), path: ($l.db_path // ""), bytes: $b} else null end)}' --args -- "${stats[@]}"
 }
 

@@ -162,7 +162,7 @@ function dashLocator(grid) {
   return plate;
 }
 
-function dashStrip(s) {
+function dashStrip(s, channels = 0) {
   const st = s.station && s.station.ok ? s.station : null;
   const call = st ? st.callsign : "";
   const radios = s.radios && s.radios.ok ? Object.keys(s.radios.radios || {}).length : null;
@@ -178,7 +178,8 @@ function dashStrip(s) {
       el("div", { class: "dash-call-label" }, el("span", { class: "dash-caption" }, "Station callsign")),
       el("h2", { id: "dashboard-title" }, call || "Station overview"),
       st && !call ? el("p", { class: "muted hint" }, "Set CALLSIGN in dxberry.txt to see it here.") : null,
-      el("div", { class: "dash-facts" }, health, radios === null ? null : dashPlural(radios, "radio", "radios")),
+      el("div", { class: "dash-facts" }, health, radios === null ? null : dashPlural(radios, "radio", "radios"),
+        channels ? dashPlural(channels, "APRS channel", "APRS channels") : null),
       problems.length ? el("p", { class: "muted hint" }, "Some station details could not be read.") : null),
     dashLocator(grid),
     el("div", { class: "dash-grid-readout" }, el("span", { class: "dash-caption" }, "Maidenhead locator"),
@@ -191,10 +192,38 @@ function dashStrip(s) {
 }
 
 // ---- one card per radio -----------------------------------------------------------------------
-function dashGraywolfLine(g, n) {
+function dashGraywolfChannels(radios, channels) {
+  const owners = Object.keys(radios).filter(n => radios[n].owner === "graywolf");
+  const byRadio = new Map();
+  const remaining = new Set(channels);
+  // Exact registry names take priority over display labels. Ambiguous channels stay visible.
+  for (const nameOf of [n => n, n => radios[n].label]) {
+    const available = owners.filter(n => !byRadio.has(n));
+    for (const n of available) {
+      const name = nameOf(n);
+      if (!name || available.filter(other => nameOf(other) === name).length !== 1) continue;
+      const matches = [...remaining].filter(ch => ch.name === name);
+      if (matches.length === 1) {
+        byRadio.set(n, matches[0]);
+        remaining.delete(matches[0]);
+      }
+    }
+  }
+  return { byRadio, remaining };
+}
+
+function dashChannelCard(s, ch) {
+  const name = ch.name || `Channel ${ch.id}`;
+  return el("section", { class: "card dash-radio", "aria-label": `APRS channel ${name}` },
+    el("h3", {}, name), kv([["Program", "Graywolf APRS"], ["Channel", ch.enabled === false ? "Disabled" : "Enabled"],
+      ["Frames heard", num(ch.rx_frames)], ["Frames sent", num(ch.tx_frames)]]),
+    el("div", { class: "actions" }, dashOpenLink(s, `channel-${ch.id}`, {owner: "graywolf"})));
+}
+
+function dashGraywolfLine(g, c) {
   if (!g || !g.ok || !g.api_ok) return (g && g.api_error) || DASH;
-  const c = (g.channels || []).find(ch => ch.name === n);
   const bits = [];
+  if (c && c.enabled === false) bits.push("Disabled");
   if (c) bits.push(`Heard ${num(c.rx_frames)}`, `sent ${num(c.tx_frames)}`);
   if (g.igate) bits.push(`${num(g.igate.rf_to_is_gated)} gated to APRS-IS`);
   return bits.join(" · ") || DASH;
@@ -283,7 +312,7 @@ function dashPower(n, label, action, markBusy) {
   else run();
 }
 
-function dashRadioCard(s, n, x) {
+function dashRadioCard(s, n, x, channel) {
   const r = s.radios;
   const label = x.owner ? appLabel(r, x.owner) : "";
   const job = x.owner ? dashJobFor(x.owner) : null;
@@ -302,7 +331,7 @@ function dashRadioCard(s, n, x) {
   }
   rows.push(["Program", x.owner ? [label, " ", badge(stText, stKind)] : "No program"]);
   rows.push(["Interface", parts(x)]);
-  if (x.owner === "graywolf") rows.push(["APRS", dashGraywolfLine(s.graywolf, n)]);
+  if (x.owner === "graywolf") rows.push(["APRS", dashGraywolfLine(s.graywolf, channel)]);
   const acts = [];
   const options = [];
   // no Open while a job installs, updates or removes the program
@@ -476,10 +505,13 @@ function dashRender(s) {
   }
   const radios = s.radios && s.radios.ok ? s.radios.radios || {} : {};
   const names = Object.keys(radios);
-  document.getElementById("dash-identity").replaceChildren(dashStrip(s));
-  document.getElementById("dash-instruments").replaceChildren(...(names.length
-    ? names.map(n => dashRadioCard(s, n, radios[n]))
-    : [el("p", { class: "card muted" }, s.radios && s.radios.ok ? "No radios configured. Add one under Radios." : "Radio status unavailable.")]));
+  const channels = dashGraywolfChannels(radios, s.graywolf?.api_ok ? s.graywolf.channels || [] : []);
+  document.getElementById("dash-identity").replaceChildren(dashStrip(s, channels.remaining.size));
+  const cards = names.map(n => dashRadioCard(s, n, radios[n], channels.byRadio.get(n)));
+  for (const ch of channels.remaining) cards.push(dashChannelCard(s, ch));
+  if (!cards.length) cards.push(el("p", { class: "card muted" },
+    s.radios && s.radios.ok ? "No radios configured. Add one under Radios." : "Radio status unavailable."));
+  document.getElementById("dash-instruments").replaceChildren(...cards);
   document.getElementById("dash-summary").replaceChildren(dashRecent(s), dashStationBox(s));
   dashPreviewUpdate(s, radios);
   dashTick();
