@@ -11,6 +11,7 @@ mkdir -p "$HOME/.config"
 printf '[Configuration]\nMyCall=N0CALL\nMyGrid=AA00aa\nRig=None\nSoundInName=fixture.monitor\nSoundOutName=fixture\nAcceptUDPRequests=false\n' > "$HOME/.config/WSJT-Z - fixture.ini"
 startup=()
 [[ $1 == manual ]] || startup+=("--startup-mode=$1")
+[[ $1 != auto-call ]] || startup+=(--digital-mode=FT4 --band=20m)
 wsjtz --rig-name=fixture "${startup[@]}" >/tmp/wsjtz-gui.log 2>&1 &
 pid=$!
 welcomed=false
@@ -36,6 +37,9 @@ for ((i=0; i<120; i++)); do
             ! grep -q 'WSJT-Z startup mode selected:' /tmp/wsjtz-gui.log || exit 1
         else
             grep -Fxq "WSJT-Z startup mode selected: $1" /tmp/wsjtz-gui.log
+        fi
+        if [[ $1 == auto-call ]]; then
+            grep -Eq '^WSJT-Z operating profile selected: FT4 20m 14[0-9]{6}$' /tmp/wsjtz-gui.log
         fi
         exit 0
     fi
