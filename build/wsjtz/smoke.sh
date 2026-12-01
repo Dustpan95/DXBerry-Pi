@@ -12,6 +12,10 @@ printf '[Configuration]\nMyCall=N0CALL\nMyGrid=AA00aa\nRig=None\nSoundInName=fix
 startup=()
 [[ $1 == manual ]] || startup+=("--startup-mode=$1")
 [[ $1 != auto-call ]] || startup+=(--digital-mode=FT4 --band=20m)
+if [[ $1 == manual ]]; then
+    export RIGCTLD=127.0.0.1:24532
+    startup+=(--radio-levels=RFPOWER=25,RF=60,AF=45,SQL=12)
+fi
 wsjtz --rig-name=fixture "${startup[@]}" >/tmp/wsjtz-gui.log 2>&1 &
 pid=$!
 welcomed=false
@@ -26,6 +30,7 @@ for ((i=0; i<120; i++)); do
         fi
     fi
     window=$(wmctrl -lp | awk -v pid="$pid" '$3==pid && $5=="WSJT-Z" && $7=="fixture" && $8~/^v[0-9]/ {print $1; exit}')
+    if [[ $1 == manual ]] && ! grep -q 'SQL confirmed at 12%' /tmp/wsjtz-gui.log; then window=''; fi
     if [[ -n $window ]]; then
         wmctrl -ic "$window"
         for ((j=0; j<40; j++)); do kill -0 "$pid" 2>/dev/null || break; sleep 0.25; done
