@@ -927,6 +927,14 @@ const programsPath = sibling("programs.js");
   st.generated = new Date().toISOString();
   await redraw();
 
+  ok(!!dkey("dash:channel-3:open") && !dkey("dash:channel-4:open"), "Graywolf-only channel appears once alongside registered radios");
+  ok(vm.runInContext(`(() => {
+    const channels = [{name:"VHF APRS"}, {name:"Portable"}];
+    const desk = dashGraywolfChannels({codec:{owner:"graywolf",label:"VHF APRS"}}, channels);
+    const ambiguous = dashGraywolfChannels({a:{owner:"graywolf",label:"Portable"},b:{owner:"graywolf",label:"Portable"}}, channels);
+    return desk.byRadio.get("codec") === channels[0] && desk.remaining.size === 1 && ambiguous.remaining.size === 2 &&
+      dashGraywolfChannels({}, channels).remaining.size === 2;
+  })()`, ctx), "unique labels match and ambiguous channels remain visible on the desk");
   const r2 = radioCard("radio2"), r1 = radioCard("radio1");
   ok(!!r2 && r2.textContent.includes("IC-7300") && r2.textContent.includes("radio2"), "radio2's card has its label and name");
   ok(r2 && r2.textContent.includes("WSJT-X") && r2.textContent.includes("Running"), "radio2's card names its program and its state: " + (r2 && r2.textContent));

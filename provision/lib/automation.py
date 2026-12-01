@@ -18,6 +18,10 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError, available_timezones
 
 STATE = Path(os.environ.get("DXB_STATE_DIR", "/var/lib/dxberry"))
 STARTUP_CAPABILITY = Path("/opt/wsjtz/share/wsjtx/startup-modes")
+PROFILE_CAPABILITY = STARTUP_CAPABILITY.with_name("operating-profile")
+DIGITAL_MODES = ("FT8", "FT4", "FT2")
+BANDS = "2200m 630m 160m 80m 60m 40m 30m 20m 17m 15m 12m 10m 6m 4m 2m 1.25m 70cm 33cm 23cm".split()
+LEVELS = {"RFPOWER": "RF output power", "RF": "RF gain", "AF": "AF gain", "SQL": "Squelch"}
 STARTUP_MODES = ("manual", "auto-call", "auto-cq")
 RADIO = "/opt/dxberry/bin/dxberry-radio"
 ACTIONS = {"start", "stop", "power_on_start", "stop_power_off", "radio_on", "radio_off"}
@@ -30,7 +34,7 @@ def defaults():
         tz = str(Path("/etc/localtime").resolve().relative_to("/usr/share/zoneinfo"))
     except ValueError:
         tz = "UTC"
-    return dict(revision=0, startup_mode="manual", timezone=tz, start="", stop="", start_date="", stop_date="",
+    return dict(revision=0, startup_mode="manual", digital_mode="", band="", levels={}, timezone=tz, start="", stop="", start_date="", stop_date="",
                 power_on=False, power_off=False, mqtt=False, mqtt_program=True, mqtt_power=False, host="", port=8883, tls=True,
                 username="", password="", prefix="dxberry/" + socket.gethostname())
 
@@ -52,6 +56,11 @@ def checked(data, old):
         raise ValueError("Choose an IANA time zone such as America/Chicago")
     if cfg["startup_mode"] not in STARTUP_MODES:
         raise ValueError("Choose Manual, Auto Call or Auto CQ")
+    if cfg["digital_mode"] not in ("", *DIGITAL_MODES) or cfg["band"] not in ("", *BANDS):
+        raise ValueError("Choose a listed digital mode and band")
+    for key, value in cfg["levels"].items():
+        if key not in LEVELS or type(value) is not int or not 0 <= value <= 100:
+            raise ValueError("Radio levels must be whole percentages between 0 and 100")
     for event in ("start", "stop"):
         if cfg[event] and not re.fullmatch(CLOCK, cfg[event]):
             raise ValueError("Enter a 24-hour time for " + event)
@@ -112,6 +121,35 @@ def require_startup_mode(mode):
     return mode
 
 
+def radio_levels(record):
+    rig = record.get("rig") or {}
+    if not record.get("cat") or rig.get("control", "hamlib") != "hamlib" or rig.get("model", 1) == 1:
+        return {}
+    try:
+        out = subprocess.run(["rigctl", "-m", str(rig["model"]), "-u"], capture_output=True,
+                             text=True, timeout=4, check=True, env={**os.environ, "LC_ALL": "C"}).stdout
+    except (OSError, subprocess.SubprocessError):
+        return {}
+    lines = dict(line.split(": ", 1) for line in out.splitlines() if line.startswith(("Set level: ", "Get level: ")))
+    caps = {}
+    for key, label in LEVELS.items():
+        pattern = rf"(?:^| ){key}\(([0-9.]+)\.\.([0-9.]+)/[0-9.]+\)"
+        limits = re.search(pattern, lines.get("Set level", ""))
+        if limits and re.search(pattern, lines.get("Get level", "")):
+            low, high = map(float, limits.groups())
+            if 0 <= low < high <= 1:
+                caps[key] = dict(label=label, min=round(low * 100), max=round(high * 100))
+    return caps
+
+
+def check_profile(cfg, caps):
+    if (cfg["digital_mode"] or cfg["band"] or cfg["levels"]) and not PROFILE_CAPABILITY.is_file():
+        raise ValueError("Update WSJT-Z from Programs to use a startup operating profile")
+    for key, value in cfg["levels"].items():
+        if key not in caps or not caps[key]["min"] <= value <= caps[key]["max"]:
+            raise ValueError("Unsupported radio level or percentage for " + key)
+
+
 def public(radio):
     record = json.loads((STATE / "radios.json").read_text())["radios"].get(radio)
     if record is None:
@@ -120,7 +158,8 @@ def public(radio):
         cfg = configuration(db)
         saved = bool(cfg.pop("password"))
         return dict(config=cfg, password_saved=saved, owner=record.get("owner"),
-                    startup_supported=STARTUP_CAPABILITY.is_file(),
+                    profile_supported=PROFILE_CAPABILITY.is_file(), digital_modes=DIGITAL_MODES, bands=BANDS,
+                    level_controls=radio_levels(record), startup_supported=STARTUP_CAPABILITY.is_file(),
                     power_capable=bool(record.get("cat") and record["rig"]["model"] == 1035 and
                                        record["rig"].get("control", "hamlib") == "hamlib"),
                     zones=sorted(available_timezones()), topic=cfg["prefix"] + "/" + radio, broker=get(db, "broker", "Off"),
@@ -132,6 +171,7 @@ def save(radio, data):
     with database(radio) as db:
         db.execute("BEGIN IMMEDIATE")
         cfg = checked(data, configuration(db))
+        check_profile(cfg, view["level_controls"])
         if "startup_mode" in data:
             require_startup_mode(cfg["startup_mode"])
         if not view["power_capable"] and ((cfg["power_on"] and cfg["start"]) or (cfg["power_off"] and cfg["stop"])):
@@ -301,6 +341,15 @@ def main():
     cmd, radio = args[:2]
     if args == ["serve", radio]:
         serve(radio)
+    elif args == ["launch-profile", radio]:
+        with database(radio) as db:
+            cfg = configuration(db)
+        record = json.loads((STATE / "radios.json").read_text())["radios"][radio]
+        check_profile(cfg, radio_levels(record) if cfg["levels"] else {})
+        print("WSJTZ_STARTUP_MODE=" + require_startup_mode(cfg["startup_mode"]))
+        print("WSJTZ_DIGITAL_MODE=" + cfg["digital_mode"])
+        print("WSJTZ_BAND=" + cfg["band"])
+        print("WSJTZ_LEVELS=" + ",".join(f"{k}={v}" for k, v in cfg["levels"].items()))
     elif args == ["startup-mode", radio]:
         with database(radio) as db:
             print(require_startup_mode(configuration(db)["startup_mode"]))

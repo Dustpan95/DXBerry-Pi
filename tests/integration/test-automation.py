@@ -56,9 +56,28 @@ def main(root):
     # A station upgraded from an older release keeps its broker and timers.
     with a.database("test") as db:
         legacy = dict(cfg, stop="16:00")
-        del legacy["startup_mode"]
+        for field in ("startup_mode", "band", "digital_mode", "levels"):
+            del legacy[field]
         a.put(db, "config", legacy)
     assert a.public("test")["config"]["startup_mode"] == "manual"
+    assert a.public("test")["config"]["levels"] == {}
+    a.PROFILE_CAPABILITY = root / "operating-profile"
+    a.PROFILE_CAPABILITY.touch()
+    caps = {"RFPOWER": {"min": 5, "max": 100, "label": "RF output power"}}
+    with patch.object(a, "radio_levels", return_value=caps), patch.object(a.subprocess, "run"):
+        profile = dict(revision=1, digital_mode="FT4", band="20m", levels={"RFPOWER": 25})
+        for bad in ({"band": "unknown"}, {"digital_mode": "unknown"}, {"levels": {"SQL": 4}},
+                    {"levels": {"RFPOWER": True}}, {"levels": {"RFPOWER": 1}}):
+            try:
+                a.save("test", {**profile, **bad})
+            except ValueError:
+                pass
+            else:
+                raise AssertionError("Accepted invalid profile")
+        assert a.save("test", profile)["config"]["levels"] == {"RFPOWER": 25}
+        assert a.public("test")["config"]["band"] == "20m"
+        with a.database("test") as db:
+            a.put(db, "config", legacy)
     a.STARTUP_CAPABILITY = root / "startup-modes"
     with patch.object(a.subprocess, "run"):
         try:

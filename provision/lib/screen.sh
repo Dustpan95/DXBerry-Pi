@@ -40,7 +40,7 @@
 # seconds the session waits for Xvnc's X socket
 : "${DXB_XVNC_WAIT_S:=30}"
 # the env file's keys, in the order they are written
-DXB_SCREEN_KEYS='APP RADIO LABEL RADIO_LABEL INDEX DEVICE CARD RIGCTLD AUDIO SCREEN GEOMETRY DISPLAY_NUM WSJTZ_STARTUP_MODE'
+DXB_SCREEN_KEYS='APP RADIO LABEL RADIO_LABEL INDEX DEVICE CARD RIGCTLD AUDIO SCREEN GEOMETRY DISPLAY_NUM WSJTZ_STARTUP_MODE WSJTZ_DIGITAL_MODE WSJTZ_BAND WSJTZ_LEVELS'
 
 # dxb_screen_split S: "APP RADIO". 2 when S is not a session name.
 dxb_screen_split() {
@@ -406,9 +406,9 @@ dxb_screen_prepare() {
   fi
   env=$(dxb_screen_env "$s") || return 3
   if [[ $a == wsjtz && -f $DXB_STATE_DIR/automation/$r.db ]]; then
-    local mode
-    mode=$(DXB_STATE_DIR="$DXB_STATE_DIR" python3 "$DXB_LIB/automation.py" startup-mode "$r") || return 7
-    env+=$'\n'"WSJTZ_STARTUP_MODE=$mode"
+    local profile
+    profile=$(DXB_STATE_DIR="$DXB_STATE_DIR" python3 "$DXB_LIB/automation.py" launch-profile "$r") || return 7
+    env+=$'\n'"$profile"
   fi
   dir=$(dxb_screen_dir "$s")
   _dxb_sessions_ensure || { dxb_error "could not create $(_dxb_sessions_dir)"; return 6; }

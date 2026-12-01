@@ -28,6 +28,9 @@ app_wsjtz_command() {
   case ${DXB_SCREEN_ENV[WSJTZ_STARTUP_MODE]:-manual} in
     auto-call|auto-cq) printf '%s\n' "--startup-mode=${DXB_SCREEN_ENV[WSJTZ_STARTUP_MODE]}" ;;
   esac
+  if [[ -n ${DXB_SCREEN_ENV[WSJTZ_DIGITAL_MODE]:-} ]]; then printf '%s\n' "--digital-mode=${DXB_SCREEN_ENV[WSJTZ_DIGITAL_MODE]}"; fi
+  if [[ -n ${DXB_SCREEN_ENV[WSJTZ_BAND]:-} ]]; then printf '%s\n' "--band=${DXB_SCREEN_ENV[WSJTZ_BAND]}"; fi
+  if [[ -n ${DXB_SCREEN_ENV[WSJTZ_LEVELS]:-} ]]; then printf '%s\n' "--radio-levels=${DXB_SCREEN_ENV[WSJTZ_LEVELS]}"; fi
 }
 
 # WSJT-Z packages have a dedicated feed alongside the station image releases.

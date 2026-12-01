@@ -30,6 +30,9 @@ Suggestions are welcome.
    your password.
 6. In Graywolf, use **Detect Devices** to pick your sound card and PTT. Everything else is already seeded
    from `dxberry.txt` (callsign, iGate, position beacon) when `CALLSIGN` is set.
+   The radio desk shows the channels reported by Graywolf, including their receive and transmit
+   counts. For a registered radio assigned to Graywolf, matching its radio ID or unique display
+   label to the channel name puts those counts on the radio card.
 
 The console displays the station-wide `CALLSIGN` from `dxberry.txt`, with the
 APRS SSID removed. For example, `N0CALL-10` appears as `N0CALL`. Configured
@@ -346,6 +349,12 @@ Supported FT-991 USB power control checks PTT before switching off.
 
 **When WSJT-Z opens** selects the operating mode for the next fresh launch,
 including dashboard, timer, MQTT and boot starts. **Manual** is the default.
+Under **Operating profile**, choose FT8, FT4 or FT2 and a band. WSJT-Z uses its working
+frequency table for the current region and mode. The Hamlib model determines which radio levels
+are offered, including RF output power, RF gain, AF gain and squelch. Values are percentages.
+Leave any field empty to retain its current setting. These per-radio choices apply on the next
+manual, timer or MQTT launch. WSJT-Z checks requested radio levels before enabling automatic calling.
+
 **Auto Call** listens for eligible stations and answers them using the program's
 filters. **Auto CQ** enables transmit and starts calling CQ. Save the choice
 while a session is running to apply it the next time that session starts.

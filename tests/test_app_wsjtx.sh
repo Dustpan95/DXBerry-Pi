@@ -93,4 +93,8 @@ test_wsjtz_wires_a_separate_persistent_profile() {
     assert_eq "$(app_wsjtz_command radio2 | tr '\n' ' ')" "wsjtz --rig-name=radio2 --startup-mode=$mode "
     assert_eq "$(app_wsjtx_command radio2 | tr '\n' ' ')" "wsjtx --rig-name=radio2 "
   done
+  DXB_SCREEN_ENV[WSJTZ_BAND]=20m
+  DXB_SCREEN_ENV[WSJTZ_DIGITAL_MODE]=FT4
+  DXB_SCREEN_ENV[WSJTZ_LEVELS]='RFPOWER=20,RF=70'
+  assert_eq "$(app_wsjtz_command radio2 | tr '\n' ' ')" "wsjtz --rig-name=radio2 --startup-mode=auto-cq --digital-mode=FT4 --band=20m --radio-levels=RFPOWER=20,RF=70 "
 }

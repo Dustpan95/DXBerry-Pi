@@ -32,12 +32,48 @@
       last.source.toUpperCase() + " · " + last.action + " · " + last.message : "No automated actions yet.";
     by("last").className = last && !last.ok ? "error" : "muted";
   }
+  function operatingProfile(view) {
+    const supported = view.profile_supported;
+    for (const [key, values] of [["digital_mode", view.digital_modes], ["band", view.bands]]) {
+      const select = by(key);
+      select.replaceChildren(new Option("Keep current", ""), ...(values || []).map(v => new Option(v, v)));
+      select.value = view.config[key] || "";
+      select.disabled = !supported;
+    }
+    const controls = by("level-controls");
+    controls.replaceChildren();
+    const saved = view.config.levels || {};
+    const capabilities = view.level_controls || {};
+    for (const key of new Set([...Object.keys(capabilities), ...Object.keys(saved)])) {
+      const cap = capabilities[key];
+      const field = document.createElement("div");
+      field.className = "field";
+      const label = document.createElement("label");
+      label.htmlFor = "level-" + key;
+      label.textContent = (cap?.label || key + " (unavailable)") + " (%)";
+      const input = document.createElement("input");
+      input.id = label.htmlFor;
+      input.dataset.level = key;
+      input.type = "number";
+      input.min = cap?.min ?? 0;
+      input.max = cap?.max ?? 100;
+      input.placeholder = "Keep current";
+      input.value = saved[key] ?? "";
+      input.disabled = !supported && !(key in saved);
+      field.append(label, input);
+      controls.append(field);
+    }
+    by("profile-note").textContent = supported ?
+      "On launch, WSJT-Z uses the working frequency for the selected band and mode. Empty levels keep the radio’s settings." :
+      "Update WSJT-Z in Programs to enable these launch settings.";
+  }
   function render(view) {
     const cfg = view.config;
     revision = cfg.revision;
     by("timezone").replaceChildren(...view.zones.map(zone => new Option(zone, zone)));
     for (const k of fields) by(k).value = cfg[k];
     for (const k of switches) by(k).checked = cfg[k];
+    operatingProfile(view);
     startupSupported = view.startup_supported;
     for (const option of by("startup_mode").options) option.disabled = option.value !== "manual" && !startupSupported;
     startupHint();
@@ -64,6 +100,12 @@
   by("settings-form").onsubmit = async e => {
     e.preventDefault();
     const payload = { revision, port: Number(by("port").value) };
+    payload.digital_mode = by("digital_mode").value;
+    payload.band = by("band").value;
+    payload.levels = {};
+    for (const input of by("level-controls").querySelectorAll("input")) {
+      if (input.value !== "") payload.levels[input.dataset.level] = Number(input.value);
+    }
     for (const k of fields) payload[k] = by(k).value;
     for (const k of switches) payload[k] = by(k).checked;
     if (by("clear").checked || by("password").value) payload.password = by("clear").checked ? "" : by("password").value;
