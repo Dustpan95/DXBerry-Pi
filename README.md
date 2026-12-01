@@ -349,7 +349,7 @@ Supported FT-991 USB power control checks PTT before switching off.
 
 **When WSJT-Z opens** selects the operating mode for the next fresh launch,
 including dashboard, timer, MQTT and boot starts. **Manual** is the default.
-Under **Operating profile**, choose FT8, FT4 or FT2 and a band. WSJT-Z uses its working
+Under **Operating profile**, choose a digital mode and band. WSJT-Z uses its working
 frequency table for the current region and mode. The Hamlib model determines which radio levels
 are offered, including RF output power, RF gain, AF gain and squelch. Values are percentages.
 Leave any field empty to retain its current setting. These per-radio choices apply on the next

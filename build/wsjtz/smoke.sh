@@ -14,7 +14,7 @@ startup=()
 [[ $1 != auto-call ]] || startup+=(--digital-mode=FT4 --band=20m)
 if [[ $1 == manual ]]; then
     export RIGCTLD=127.0.0.1:24532
-    startup+=(--radio-levels=RFPOWER=25,RF=60,AF=45,SQL=12)
+    startup+=("--radio-levels=RFPOWER=25,RF=60,AF=45,SQL=12")
 fi
 wsjtz --rig-name=fixture "${startup[@]}" >/tmp/wsjtz-gui.log 2>&1 &
 pid=$!

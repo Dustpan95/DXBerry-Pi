@@ -19,7 +19,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError, available_timezones
 STATE = Path(os.environ.get("DXB_STATE_DIR", "/var/lib/dxberry"))
 STARTUP_CAPABILITY = Path("/opt/wsjtz/share/wsjtx/startup-modes")
 PROFILE_CAPABILITY = STARTUP_CAPABILITY.with_name("operating-profile")
-DIGITAL_MODES = ("FT8", "FT4", "FT2")
+DIGITAL_MODES = ("FT8", "FT4", "FT2", "Q65", "MSK144", "JT4", "JT9", "JT65", "WSPR")
 BANDS = "2200m 630m 160m 80m 60m 40m 30m 20m 17m 15m 12m 10m 6m 4m 2m 1.25m 70cm 33cm 23cm".split()
 LEVELS = {"RFPOWER": "RF output power", "RF": "RF gain", "AF": "AF gain", "SQL": "Squelch"}
 STARTUP_MODES = ("manual", "auto-call", "auto-cq")
