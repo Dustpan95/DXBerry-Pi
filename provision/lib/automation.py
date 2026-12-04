@@ -22,6 +22,7 @@ PROFILE_CAPABILITY = STARTUP_CAPABILITY.with_name("operating-profile")
 DIGITAL_MODES = ("FT8", "FT4", "FT2", "Q65", "MSK144", "JT4", "JT9", "JT65", "WSPR")
 BANDS = "2200m 630m 160m 80m 60m 40m 30m 20m 17m 15m 12m 10m 6m 4m 2m 1.25m 70cm 33cm 23cm".split()
 LEVELS = {"RFPOWER": "RF output power", "RF": "RF gain", "AF": "AF gain", "SQL": "Squelch"}
+DB_LEVELS = {"PREAMP": ("Preamp", "RF preamplifier"), "ATT": ("Attenuator", "RF attenuator")}
 STARTUP_MODES = ("manual", "auto-call", "auto-cq")
 RADIO = "/opt/dxberry/bin/dxberry-radio"
 ACTIONS = {"start", "stop", "power_on_start", "stop_power_off", "radio_on", "radio_off"}
@@ -59,8 +60,8 @@ def checked(data, old):
     if cfg["digital_mode"] not in ("", *DIGITAL_MODES) or cfg["band"] not in ("", *BANDS):
         raise ValueError("Choose a listed digital mode and band")
     for key, value in cfg["levels"].items():
-        if key not in LEVELS or type(value) is not int or not 0 <= value <= 100:
-            raise ValueError("Radio levels must be whole percentages between 0 and 100")
+        if key not in (*LEVELS, *DB_LEVELS) or type(value) is not int or not 0 <= value <= 100:
+            raise ValueError("Choose a supported radio level and whole-number value")
     for event in ("start", "stop"):
         if cfg[event] and not re.fullmatch(CLOCK, cfg[event]):
             raise ValueError("Enter a 24-hour time for " + event)
@@ -139,6 +140,13 @@ def radio_levels(record):
             low, high = map(float, limits.groups())
             if 0 <= low < high <= 1:
                 caps[key] = dict(label=label, min=round(low * 100), max=round(high * 100))
+    if PROFILE_CAPABILITY.with_name("db-levels").is_file():
+        for key, (header, label) in DB_LEVELS.items():
+            row = re.search(rf"^{header}:([^\n]*)", out, re.MULTILINE)
+            if row and all(re.search(rf"\b{key}\(", lines.get(side, "")) for side in ("Get level", "Set level")):
+                stages = sorted({0, *(int(n) for n in re.findall(r"(\d+)dB", row[1]))})
+                if len(stages) > 1:
+                    caps[key] = dict(label=label, min=0, max=max(stages), choices=stages, unit="dB")
     return caps
 
 
@@ -146,7 +154,8 @@ def check_profile(cfg, caps):
     if (cfg["digital_mode"] or cfg["band"] or cfg["levels"]) and not PROFILE_CAPABILITY.is_file():
         raise ValueError("Update WSJT-Z from Programs to use a startup operating profile")
     for key, value in cfg["levels"].items():
-        if key not in caps or not caps[key]["min"] <= value <= caps[key]["max"]:
+        if (key not in caps or not caps[key]["min"] <= value <= caps[key]["max"] or
+                ("choices" in caps[key] and value not in caps[key]["choices"])):
             raise ValueError("Unsupported radio level or percentage for " + key)
 
 

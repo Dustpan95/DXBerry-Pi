@@ -22,7 +22,8 @@ type Result struct {
 	Reason string `json:"reason,omitempty"`
 	Fix    string `json:"fix,omitempty"`
 	// Window is the PTT window an accepted "ptt on" opened (its notices carry the same number).
-	Window uint64 `json:"window,omitempty"`
+	Reading string `json:"reading,omitempty"`
+	Window  uint64 `json:"window,omitempty"`
 }
 
 // Writer is a radio's poller as the intents use it: its state, and writes that show their
@@ -325,7 +326,11 @@ func (in *Intents) Level(ctx context.Context, name string, value float64) Result
 	if !slices.Contains(caps.SettableLevels, name) {
 		return in.refuse("level", fmt.Sprintf("%s is not a level this radio sets", name), "levels: "+strings.Join(caps.SettableLevels, " "))
 	}
-	if math.IsNaN(value) || value < 0 || value > 1 {
+	if c := caps.Controls["level/"+name]; c != nil {
+		if !c.Write || !c.accepts(strconv.FormatFloat(value, 'f', -1, 64)) {
+			return in.refuse("level", fmt.Sprintf("%g is outside this radio's range", value), "choose a supported value for "+name)
+		}
+	} else if math.IsNaN(value) || value < 0 || value > 1 {
 		return in.refuse("level", fmt.Sprintf("%g is outside this radio's range", value), "levels run from 0 to 1")
 	}
 	v := strconv.FormatFloat(value, 'f', -1, 64)

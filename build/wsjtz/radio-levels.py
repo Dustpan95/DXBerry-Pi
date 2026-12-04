@@ -11,10 +11,10 @@ def apply(settings, target, endpoint):
         raise ValueError("Missing per-radio rigctld endpoint")
     levels = []
     for field in settings.split(","):
-        match = re.fullmatch(r"(RFPOWER|RF|AF|SQL)=(\d{1,3})", field)
+        match = re.fullmatch(r"(RFPOWER|RF|AF|SQL|PREAMP|ATT)=(\d{1,3})", field)
         if not match or int(match[2]) > 100:
             raise ValueError("Invalid radio level")
-        levels.append((match[1], int(match[2]) / 100))
+        levels.append((match[1], int(match[2]) if match[1] in ('PREAMP', 'ATT') else int(match[2]) / 100))
 
     port = int(endpoint.rsplit(":", 1)[1])
     with socket.create_connection(("127.0.0.1", port), timeout=3) as sock, sock.makefile("rb") as replies:
@@ -38,6 +38,11 @@ def apply(settings, target, endpoint):
                 raise ValueError("Radio must be receiving to apply startup levels")
             rig("L", key, str(value))
             reading = float(rig("l", key))
+            if key in ("PREAMP", "ATT"):
+                if reading != value:
+                    raise ValueError(f"{key} requested {value} dB, radio reported {reading:g} dB")
+                print(f"{key} confirmed at {reading:g} dB", flush=True)
+                continue
             if not abs(reading - value) <= 0.011:
                 raise ValueError(f"{key} requested {value:.0%}, radio reported {reading:.0%}")
             print(f"{key} confirmed at {reading:.0%}", flush=True)

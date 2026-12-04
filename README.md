@@ -349,9 +349,19 @@ Supported FT-991 USB power control checks PTT before switching off.
 
 **When WSJT-Z opens** selects the operating mode for the next fresh launch,
 including dashboard, timer, MQTT and boot starts. **Manual** is the default.
+On **Radio desk → Open VFO → Radio controls**, RF preamplifier and attenuator stages use the
+dB choices reported by the connected driver. Choose a stage and press **Apply** to see the radio's
+readback. **Other radio features** lists the model's levels, meters, functions, parameters,
+numeric extensions and supported tuning controls. **Read** refreshes a value without changing it.
+The same signed-in API accepts `POST /api/radio/{radio}/control` with
+`{"name":"level/PREAMP"}` to read, or an additional `"setting":"10"` to request 10 dB
+when supported. The radio's GET response lists the control IDs and valid choices under `caps.Controls`.
+For specialized commands, **Hamlib command access → Open Hamlib console** opens rigctl connected to that
+radio as the signed-in user. Enter `?` for its command list. Radios using flrig can also open its native front panel.
+
 Under **Operating profile**, choose a digital mode and band. WSJT-Z uses its working
 frequency table for the current region and mode. The Hamlib model determines which radio levels
-are offered, including RF output power, RF gain, AF gain and squelch. Values are percentages.
+are offered, including RF output power, RF gain, AF gain and squelch in percent. Compatible WSJT-Z packages also offer RF preamp and attenuator stages in dB.
 Leave any field empty to retain its current setting. These per-radio choices apply on the next
 manual, timer or MQTT launch. WSJT-Z checks requested radio levels before enabling automatic calling.
 

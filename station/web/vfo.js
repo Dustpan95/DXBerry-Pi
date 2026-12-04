@@ -43,6 +43,7 @@
   function normCaps(c) {
     if (!c || typeof c !== "object") return null;
     return {
+      controls: pick(c, "Controls", "controls", {}),
       modelName: String(pick(c, "ModelName", "model_name", "")),
       modes: pick(c, "Modes", "modes", []),
       vfos: pick(c, "VFOs", "vfos", []),
@@ -164,6 +165,7 @@
     if (!hid.has("VFO") || !hid.has("SPLIT")) out.push("vfo");
     out.push("filter");
     if (LEVEL_ORDER.some((n) => nc.settableLevels.includes(n))) out.push("levels");
+    if (Object.keys(nc.controls).length) out.push("controls");
     if (!hid.has("STRENGTH")) out.push("smeter");
     if (nc.settableFuncs.includes("TUNER")) out.push("atu");
     out.push("tune");
@@ -640,7 +642,8 @@
     for (const n of LEVEL_ORDER) {
       if (!S.nc.settableLevels.includes(n)) continue;
       const val = h("span", { class: "vfo-val" });
-      const slider = ctl(h("input", { type: "range", min: "0", max: "100", step: "1", "aria-label": LEVEL_LABEL[n] }));
+      const spec = S.nc.controls["level/" + n];
+      const slider = ctl(h("input", { type: "range", min: String(Math.ceil(100 * (spec?.Min ?? 0))), max: String(Math.floor(100 * (spec?.Max ?? 1))), step: "1", "aria-label": LEVEL_LABEL[n] }));
       let busy = false;
       let timer = null;
       const send = () => { timer = null; intent("level", { name: n, value: Number(slider.value) / 100 }, "lvl:" + n, Number(slider.value) / 100); };
@@ -672,6 +675,74 @@
     });
     return box;
   };
+
+  const controlLabels = {
+    PREAMP: "RF preamplifier", ATT: "RF attenuator", RF: "RF gain", AF: "AF gain",
+    AGC: "Automatic gain control", RFPOWER: "RF output power", MICGAIN: "Microphone gain",
+    SQL: "Squelch", NB: "Noise blanker", NR: "Noise reduction", IF: "IF shift",
+    CWPITCH: "CW pitch", KEYSPD: "CW keyer speed", COMP: "Speech compressor",
+    RIT: "Receive incremental tuning", XIT: "Transmit incremental tuning", MON: "Monitor"
+  };
+  function controlEditor(id) {
+    const c = S.nc.controls[id];
+    const label = controlLabels[c.Name] || c.Label;
+    const status = h("span", {class: "muted", role: "status"}, "Reading…");
+    const opts = c.Options || [];
+    const input = opts.length ? h("select", {"aria-label": label},
+      h("option", {value: ""}, "Choose…"), opts.map(o => h("option", {value: o.Value}, o.Label))) :
+      h("input", {type: "number", "aria-label": label, min: c.Min, max: c.Max, step: c.Integer ? 1 : "any"});
+    let busy = false;
+    const apply = h("button", {type:"button", class:"btn small", onclick: () => run(true)}, "Apply");
+    const read = h("button", {type:"button", class:"btn small", onclick: () => run(false)}, "Read");
+    async function run(write) {
+      if (busy || (write && (!input.value || !input.checkValidity()))) return;
+      busy = true;
+      input.disabled = apply.disabled = read.disabled = true;
+      status.textContent = write ? "Applying…" : "Reading…";
+      try {
+        const body = {name:id};
+        if (write) body.setting = input.value;
+        const res = await dxb.api("POST", `/api/radio/${name}/control`, body);
+        if (!res?.ok) throw new Error(failText(res || {}));
+        if (res.reading !== undefined) {
+          const opt = opts.find(o => o.Value === res.reading);
+          input.value = res.reading;
+          status.textContent = "Radio reports " + (opt ? opt.Label : res.reading);
+        } else status.textContent = "Radio accepted the setting.";
+      } catch (err) { status.textContent = err.message || "Radio unavailable"; }
+      finally { busy = false; input.disabled = apply.disabled = read.disabled = false; }
+    }
+    const editor = h("div", {class:"rig-editor"}, h("strong", {}, label),
+      h("div", {class:"actions"}, c.Write ? input : null, c.Write ? apply : null, c.Read ? read : null), status);
+    if (c.Read) run(false);
+    else status.textContent = "Write-only control";
+    return editor;
+  }
+
+  sectionBuilders.controls = () => {
+    const box = h("section", {class:"card vfo-box"}, h("h3", {}, "Radio controls"));
+    const controls = S.nc.controls;
+    const front = ["level/PREAMP", "level/ATT"].filter(id => controls[id]);
+    for (const id of front) box.append(controlEditor(id));
+    const picker = h("select", {"aria-label":"Radio feature"}, h("option", {value:""}, "Choose a feature…"));
+    const editor = h("div", {});
+    const groups = {level:"Levels and meters", func:"Functions", parm:"Parameters", command:"Tuning and memory"};
+    for (const [family,title] of Object.entries(groups)) {
+      const entries = Object.entries(controls).filter(([id,c]) => c.Family === family && !front.includes(id))
+        .sort(([,a],[,b]) => (controlLabels[a.Name] || a.Label).localeCompare(controlLabels[b.Name] || b.Label));
+      if (!entries.length) continue;
+      picker.append(h("optgroup", {label:title}, entries.map(([id,c]) =>
+        h("option", {value:id}, controlLabels[c.Name] || c.Label))));
+    }
+    picker.addEventListener("change", () => editor.replaceChildren(...(picker.value ? [controlEditor(picker.value)] : [])));
+    box.append(h("label", {class:"rig-picker"}, "Other radio features", picker), editor);
+    if (S.rec?.control === "flrig") box.append(h("a", {class:"btn small", href:"/screen#flrig-"+name, target:"_blank", rel:"noopener"}, "Open flrig front panel"));
+    if (S.rec?.port) box.append(h("details", {class:"rig-shell"}, h("summary", {}, "Hamlib command access"),
+      h("p", {}, "Send native commands to this radio. Enter ? to list commands."),
+      h("a", {class:"btn small", href:"/terminal?radio="+encodeURIComponent(name), target:"_blank", rel:"noopener"}, "Open Hamlib console")));
+    return box;
+  };
+
 
   sectionBuilders.smeter = () => {
     const hid = hiddenNames(S.nc);
@@ -1204,7 +1275,7 @@
   function build() {
     const lay = layoutFor(S.caps, S.rec, S.owner);
     const power = typeof dashHasPower === "function" && S.rec && dashHasPower(S.rec.has_cat, S.rec.model, S.rec.control);
-    const key = [!!power, S.rec && S.rec.label, lay.join(",")].join("|") + "|" + (S.nc ? S.nc.modes.join(",") + S.nc.ranges.length : "");
+    const key = [!!power, S.rec && S.rec.label, lay.join(",")].join("|") + "|" + (S.nc ? S.nc.modes.join(",") + S.nc.ranges.length + JSON.stringify(S.nc.controls) : "");
     if (key === S.layout) return;
     S.layout = key;
     // the PTT button is about to be replaced: a hold on it ends now (its release would never come)

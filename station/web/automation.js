@@ -50,11 +50,15 @@
       field.className = "field";
       const label = document.createElement("label");
       label.htmlFor = "level-" + key;
-      label.textContent = (cap?.label || key + " (unavailable)") + " (%)";
-      const input = document.createElement("input");
+      label.textContent = (cap?.label || key + " (unavailable)") + " (" + (cap?.unit || "%") + ")";
+      const input = document.createElement(cap?.choices ? "select" : "input");
+      if (cap?.choices) {
+        input.append(new Option("Keep current", ""), ...cap.choices.map(v => new Option(v === 0 ? "Off" : v + " dB", v)));
+      } else {
+        input.type = "number";
+      }
       input.id = label.htmlFor;
       input.dataset.level = key;
-      input.type = "number";
       input.min = cap?.min ?? 0;
       input.max = cap?.max ?? 100;
       input.placeholder = "Keep current";
@@ -103,7 +107,7 @@
     payload.digital_mode = by("digital_mode").value;
     payload.band = by("band").value;
     payload.levels = {};
-    for (const input of by("level-controls").querySelectorAll("input")) {
+    for (const input of by("level-controls").querySelectorAll("[data-level]")) {
       if (input.value !== "") payload.levels[input.dataset.level] = Number(input.value);
     }
     for (const k of fields) payload[k] = by(k).value;
