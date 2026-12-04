@@ -90,3 +90,10 @@
 .vfo-audio > .vfo-audio-why { margin: 10px 0 0; padding: 8px 10px; border-radius: 6px; font-weight: 600; color: var(--warn); background: var(--warn-bg); }
 /* audio.js's "audio lost, tap to reconnect" chip is a button */
 button.chip.audio-lost { font: inherit; font-size: 13px; cursor: pointer; color: var(--warn); background: var(--warn-bg); border: 1px solid var(--warn); }
+
+.rig-editor, .rig-picker { display: grid; gap: .4rem; margin: .75rem 0; }
+.rig-editor .actions { align-items: center; flex-wrap: wrap; gap: .4rem; }
+.rig-editor input { width: 9rem; max-width: 100%; }
+.rig-picker select, .rig-editor select { max-width: 100%; }
+.rig-shell { margin-top: .75rem; }
+.rig-shell code { overflow-wrap: anywhere; }

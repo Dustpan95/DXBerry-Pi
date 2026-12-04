@@ -37,6 +37,7 @@ type FreqRange struct{ Lo, Hi int64 }
 
 // Caps is what one radio model can do over CAT.
 type Caps struct {
+	Controls                                       map[string]*Control
 	ModelName                                      string
 	Modes                                          []string
 	VFOs                                           []string
@@ -134,6 +135,9 @@ func parseCaps(lines []string) Caps {
 	slices.SortFunc(c.FreqRanges, func(a, b FreqRange) int {
 		return cmp.Or(cmp.Compare(a.Lo, b.Lo), cmp.Compare(a.Hi, b.Hi))
 	})
+	if c.ModelName != "Dummy" {
+		c.Controls = catalog(lines)
+	}
 	return c
 }
 
@@ -252,7 +256,7 @@ func (cc CapsCache) Load(model string) (Caps, bool) {
 		return Caps{}, false
 	}
 	var c cachedCaps
-	if json.Unmarshal(b, &c) != nil || c.MeterSchema != 1 || c.Probed.IsZero() || time.Since(c.Probed) > capsMaxAge || time.Until(c.Probed) > 10*time.Minute {
+	if json.Unmarshal(b, &c) != nil || c.MeterSchema != 2 || c.Probed.IsZero() || time.Since(c.Probed) > capsMaxAge || time.Until(c.Probed) > 10*time.Minute {
 		return Caps{}, false
 	}
 	return c.Caps, true
@@ -267,7 +271,7 @@ func (cc CapsCache) Store(model string, c Caps) error {
 	if err := os.MkdirAll(cc.Dir, 0o755); err != nil {
 		return err
 	}
-	b, err := json.Marshal(cachedCaps{Caps: c, MeterSchema: 1})
+	b, err := json.Marshal(cachedCaps{Caps: c, MeterSchema: 2})
 	if err != nil {
 		return err
 	}

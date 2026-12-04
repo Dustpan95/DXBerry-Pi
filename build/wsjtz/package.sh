@@ -2,7 +2,7 @@
 # Build the native decoder and GUI together under a private prefix.
 set -euo pipefail
 version=2.0.21
-revision=3
+revision=4
 sum=4c48403ff0d3981f14a3182c2c3ce16d37c43338a18aa26b3ea16ce657053b2c
 [[ $(dpkg --print-architecture) == arm64 ]]
 mkdir -p src out /out
@@ -36,7 +36,7 @@ ln -s /opt/wsjtz/bin/wsjtx pkg/usr/bin/wsjtz
 install -m644 src/{AUTHORS,COPYING} /recipe/{startup-mode,operating-profile}.patch pkg/usr/share/doc/wsjtz/
 printf '%s\n' auto-call auto-cq > "$prefix/share/wsjtx/startup-modes"
 install -Dm644 /recipe/radio-levels.py "$prefix/lib/radio-levels.py"
-touch "$prefix/share/wsjtx/operating-profile"
+touch "$prefix/share/wsjtx/operating-profile" "$prefix/share/wsjtx/db-levels"
 printf 'Source: wsjtz\nMaintainer: DXBerry-Pi project\n\nPackage: wsjtz\nArchitecture: arm64\nDescription: WSJT-Z for DXBerry-Pi\n' > debian/control
 deps=$(dpkg-shlibdeps -O "$prefix"/bin/{wsjtx,jt9,wsprd,fmtave,fcal,fmeasure})
 cat > pkg/DEBIAN/control <<CONTROL
