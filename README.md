@@ -356,8 +356,8 @@ numeric extensions and supported tuning controls. **Read** refreshes a value wit
 The same signed-in API accepts `POST /api/radio/{radio}/control` with
 `{"name":"level/PREAMP"}` to read, or an additional `"setting":"10"` to request 10 dB
 when supported. The radio's GET response lists the control IDs and valid choices under `caps.Controls`.
-For specialized commands, **Hamlib command access** shows the station terminal connection for that
-radio. Radios using flrig can also open its native front panel.
+For specialized commands, **Hamlib command access → Open Hamlib console** opens rigctl connected to that
+radio as the signed-in user. Enter `?` for its command list. Radios using flrig can also open its native front panel.
 
 Under **Operating profile**, choose a digital mode and band. WSJT-Z uses its working
 frequency table for the current region and mode. The Hamlib model determines which radio levels

@@ -245,7 +245,16 @@ func main() {
 			return s
 		}
 		mux.Handle("GET /api/term", term.Handler(
-			func(user string) []string { return []string{"/bin/login", "-f", user} },
+			func(user string, r *http.Request) []string {
+				if !r.URL.Query().Has("radio") {
+					return []string{"/bin/login", "-f", user}
+				}
+				rec, ok := rw.Get(r.URL.Query().Get("radio"))
+				if !ok || !rec.HasCAT || rec.Port < 1 || rec.Port > 65535 {
+					return nil
+				}
+				return []string{"/usr/sbin/runuser", "-u", user, "--", "/usr/bin/rigctl", "-m", "2", "-r", fmt.Sprintf("127.0.0.1:%d", rec.Port)}
+			},
 			func(r *http.Request) string {
 				if s := sessionOf(r); s != nil {
 					return s.User

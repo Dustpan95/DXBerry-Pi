@@ -36,7 +36,7 @@ func rig(t *testing.T, loggedIn bool, pidfile string, every time.Duration) rigT 
 	t.Helper()
 	alive := &atomic.Bool{}
 	alive.Store(true)
-	cmd := func(string) []string {
+	cmd := func(string, *http.Request) []string {
 		return []string{"/bin/sh", "-c", "echo $$ > " + pidfile + "; echo hello; cat"}
 	}
 	h, running := newHandler(cmd,
@@ -249,7 +249,9 @@ func TestTermAcceptsLargePaste(t *testing.T) {
 }
 
 func TestTermRefusesEmptyUser(t *testing.T) {
-	h, running := newHandler(func(u string) []string { return []string{"/bin/sh", "-c", "echo ran > " + t.TempDir() + "/x"} },
+	h, running := newHandler(func(u string, _ *http.Request) []string {
+		return []string{"/bin/sh", "-c", "echo ran > " + t.TempDir() + "/x"}
+	},
 		func(*http.Request) string { return "" }, func(*http.Request) string { return "s1" },
 		func(*http.Request) bool { return true }, time.Hour)
 	defer running.Wait()

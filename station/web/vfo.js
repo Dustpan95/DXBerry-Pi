@@ -642,7 +642,8 @@
     for (const n of LEVEL_ORDER) {
       if (!S.nc.settableLevels.includes(n)) continue;
       const val = h("span", { class: "vfo-val" });
-      const slider = ctl(h("input", { type: "range", min: "0", max: "100", step: "1", "aria-label": LEVEL_LABEL[n] }));
+      const spec = S.nc.controls["level/" + n];
+      const slider = ctl(h("input", { type: "range", min: String(Math.ceil(100 * (spec?.Min ?? 0))), max: String(Math.floor(100 * (spec?.Max ?? 1))), step: "1", "aria-label": LEVEL_LABEL[n] }));
       let busy = false;
       let timer = null;
       const send = () => { timer = null; intent("level", { name: n, value: Number(slider.value) / 100 }, "lvl:" + n, Number(slider.value) / 100); };
@@ -737,9 +738,8 @@
     box.append(h("label", {class:"rig-picker"}, "Other radio features", picker), editor);
     if (S.rec?.control === "flrig") box.append(h("a", {class:"btn small", href:"/screen#flrig-"+name, target:"_blank", rel:"noopener"}, "Open flrig front panel"));
     if (S.rec?.port) box.append(h("details", {class:"rig-shell"}, h("summary", {}, "Hamlib command access"),
-      h("p", {}, "In the station terminal, connect to this radio and enter ? for command help."),
-      h("code", {}, `rigctl -m 2 -r 127.0.0.1:${S.rec.port}`), " ",
-      h("a", {href:"/terminal", target:"_blank", rel:"noopener"}, "Open terminal")));
+      h("p", {}, "Send native commands to this radio. Enter ? to list commands."),
+      h("a", {class:"btn small", href:"/terminal?radio="+encodeURIComponent(name), target:"_blank", rel:"noopener"}, "Open Hamlib console")));
     return box;
   };
 

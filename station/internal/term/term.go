@@ -41,14 +41,14 @@ type resizeMsg struct {
 // Handler serves GET /api/term. cmd gives the command line to run for a user, user names the
 // logged-in user of a request, id names the request's session (one terminal per session; a second
 // request closes the first) and alive re-checks that session, polled while the terminal is open.
-func Handler(cmd func(user string) []string, user, id func(*http.Request) string, alive func(*http.Request) bool) http.Handler {
+func Handler(cmd func(string, *http.Request) []string, user, id func(*http.Request) string, alive func(*http.Request) bool) http.Handler {
 	h, _ := newHandler(cmd, user, id, alive, pollEvery)
 	return h
 }
 
 // newHandler is Handler with its own poll interval; the WaitGroup counts the requests still being
 // served, so a test can wait for every handler goroutine to finish.
-func newHandler(cmd func(user string) []string, user, id func(*http.Request) string, alive func(*http.Request) bool, every time.Duration) (http.Handler, *sync.WaitGroup) {
+func newHandler(cmd func(string, *http.Request) []string, user, id func(*http.Request) string, alive func(*http.Request) bool, every time.Duration) (http.Handler, *sync.WaitGroup) {
 	var running sync.WaitGroup
 	var mu sync.Mutex
 	type held struct{ close func() }
@@ -61,9 +61,9 @@ func newHandler(cmd func(user string) []string, user, id func(*http.Request) str
 			http.Error(w, "login required", http.StatusUnauthorized)
 			return
 		}
-		argv := cmd(u)
+		argv := cmd(u, r)
 		if len(argv) == 0 {
-			http.Error(w, "no command", http.StatusInternalServerError)
+			http.Error(w, "terminal target unavailable", http.StatusNotFound)
 			return
 		}
 		ws, err := websocket.Accept(w, r, nil) // writes its own refusal, a foreign Origin among them

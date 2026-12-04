@@ -10,6 +10,14 @@
   const fit = new FitAddon.FitAddon();
   term.loadAddon(fit);
   term.open(el("term"));
+  const radio = new URLSearchParams(location.search).get("radio");
+  if (radio) {
+    document.title = "Hamlib · " + radio;
+    el("term-title").textContent = document.title;
+    el("back").href = "/radio/" + encodeURIComponent(radio);
+    el("back").textContent = "Back to radio";
+    term.writeln("Enter ? for Hamlib commands.");
+  }
   let ws = null;
   let live = false;
 
@@ -35,7 +43,7 @@
   function connect() {
     refit();
     el("state").textContent = "Connecting";
-    ws = dxb.ws("/api/term");
+    ws = dxb.ws(radio ? "/api/term?radio=" + encodeURIComponent(radio) : "/api/term");
     ws.binaryType = "arraybuffer";
     ws.addEventListener("open", () => {
       live = true;

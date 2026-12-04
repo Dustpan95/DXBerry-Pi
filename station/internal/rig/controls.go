@@ -224,7 +224,12 @@ func (in *Intents) ControlValue(ctx context.Context, id string, value *string) R
 			args = nil
 		}
 		if value != nil {
-			if _, err := link.Do(ctx, "set_"+cmd, append(args, *value)...); err != nil {
+			setting := *value
+			if len(c.Options) == 0 {
+				v, _ := strconv.ParseFloat(setting, 64)
+				setting = strconv.FormatFloat(v, 'f', -1, 64)
+			}
+			if _, err := link.Do(ctx, "set_"+cmd, append(args, setting)...); err != nil {
 				return err
 			}
 			written = true
