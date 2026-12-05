@@ -1,4 +1,4 @@
-"""FT-991 power control for dxberry-radio after validation of the USB CAT pin."""
+"""FT-891/FT-991 power control for dxberry-radio after validation of the USB CAT pin."""
 import json
 import os
 from pathlib import Path
@@ -69,7 +69,9 @@ def holds_device(pid, device):
     return False
 
 
-def power(name, action, device, port, baud):
+def power(name, action, device, port, baud, model="1035"):
+    if model not in ("1035", "1036"):
+        raise ValueError("Unsupported Yaesu power control model")
     unit = f"rigctld@{name}.service"
     pid = int(ctl("show", unit, "-p", "MainPID", "--value"))
     if pid:
@@ -94,11 +96,11 @@ def power(name, action, device, port, baud):
         if any(holds_device(int(p.name), device) for p in Path("/proc").iterdir()
                if p.name.isdigit() and (p / "fd").is_dir()):
             raise ValueError("USB CAT port is in use")
-        result = subprocess.run(["rigctl", "-m", "1035", "-r", device, "-s", baud,
+        result = subprocess.run(["rigctl", "-m", model, "-r", device, "-s", baud,
                                  "-C", "auto_power_on=1", "get_powerstat"],
                                 capture_output=True, text=True, timeout=25)
         if result.returncode or result.stdout.strip().splitlines()[-1:] != ["1"]:
-            raise ValueError("FT-991 did not confirm power on. Check its DC supply and USB CAT cable")
+            raise ValueError("Radio did not confirm power on. Check its DC supply and USB CAT cable")
         return "on"
     finally:
         ctl("--no-block", "start", unit)

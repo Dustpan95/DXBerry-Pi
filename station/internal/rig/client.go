@@ -504,6 +504,15 @@ func (c *Client) exec(conn net.Conn, br *bufio.Reader, r *request) (Reply, error
 			}
 			continue
 		}
+		// Hamlib 4.6 packs the native CAT reply and RPRT on one line.
+		if r.cmd == "send_cmd" {
+			if pos := strings.LastIndexByte(l, 0); pos >= 0 && strings.HasPrefix(l, "Reply: ") {
+				if _, valid := parseRPRT(l[pos+1:]); valid {
+					lines = append(lines, strings.Split(l[:pos], "\x00")...)
+					l = l[pos+1:]
+				}
+			}
+		}
 		if n, ok := parseRPRT(l); ok {
 			rep := Reply{Lines: lines, RPRT: n}
 			if n != 0 {

@@ -169,7 +169,7 @@ def public(radio):
         return dict(config=cfg, password_saved=saved, owner=record.get("owner"),
                     profile_supported=PROFILE_CAPABILITY.is_file(), digital_modes=DIGITAL_MODES, bands=BANDS,
                     level_controls=radio_levels(record), startup_supported=STARTUP_CAPABILITY.is_file(),
-                    power_capable=bool(record.get("cat") and record["rig"]["model"] == 1035 and
+                    power_capable=bool(record.get("cat") and record["rig"]["model"] in (1035, 1036) and
                                        record["rig"].get("control", "hamlib") == "hamlib"),
                     zones=sorted(available_timezones()), topic=cfg["prefix"] + "/" + radio, broker=get(db, "broker", "Off"),
                     last=get(db, "last"))

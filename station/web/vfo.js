@@ -44,6 +44,7 @@
     if (!c || typeof c !== "object") return null;
     return {
       controls: pick(c, "Controls", "controls", {}),
+      native: pick(c, "NativeCAT", "native_cat", {}),
       modelName: String(pick(c, "ModelName", "model_name", "")),
       modes: pick(c, "Modes", "modes", []),
       vfos: pick(c, "VFOs", "vfos", []),
@@ -686,11 +687,12 @@
   function controlEditor(id) {
     const c = S.nc.controls[id];
     const label = controlLabels[c.Name] || c.Label;
+    if (id === "menu/1701") return h("p", {}, "Reset erases radio settings. Use the FT-891 CAT console for this action.");
     const status = h("span", {class: "muted", role: "status"}, "Reading…");
     const opts = c.Options || [];
     const input = opts.length ? h("select", {"aria-label": label},
       h("option", {value: ""}, "Choose…"), opts.map(o => h("option", {value: o.Value}, o.Label))) :
-      h("input", {type: "number", "aria-label": label, min: c.Min, max: c.Max, step: c.Integer ? 1 : "any"});
+      h("input", {type: "number", "aria-label": label, min: c.Min, max: c.Max, step: c.Step || (c.Integer ? 1 : "any")});
     let busy = false;
     const apply = h("button", {type:"button", class:"btn small", onclick: () => run(true)}, "Apply");
     const read = h("button", {type:"button", class:"btn small", onclick: () => run(false)}, "Read");
@@ -719,6 +721,54 @@
     return editor;
   }
 
+  function nativeCATEditor(commands) {
+    const picker = h("select", {"aria-label":"CAT command"},
+      ...Object.entries(commands).sort(([a],[b]) => a.localeCompare(b)).map(([op,c]) =>
+        h("option", {value:op}, op + " · " + c.Label)));
+    picker.value = "ID";
+    const body = h("div", {});
+    const manual = "https://www.yaesu.com/Files/4CB893D7-1018-01AF-FA97E9E9AD48B50C/FT-891_CAT_OM_ENG_1909-C.pdf";
+    function draw() {
+      const op = picker.value, c = commands[op];
+      if (!c) return;
+      const content = [h("a", {href:manual+"#page="+c.Page, target:"_blank", rel:"noopener"}, "Yaesu parameter reference ↗")];
+      function operation(write, min, max) {
+        if (min < 0) return;
+        const action = write ? "Write" : "Read";
+        if (c.Route === "menu" || (write && c.Route)) {
+          content.push(h("p", {}, c.Route === "menu" ? "Choose a numbered setup menu above." :
+            "Use the " + c.Route + " control or the Hamlib console for this action."));
+          return;
+        }
+        const field = h("input",{type:"text",maxlength:max, "aria-label":action+" parameters", autocapitalize:"off", spellcheck:"false"});
+        const result = h("span",{role:"status", class:"muted"});
+        const button = h("button",{type:"button", class:"btn small"},action);
+        const frame = () => op+field.value+";";
+        button.addEventListener("click",async () => {
+          const n = field.value.length;
+          if (n < min || n > max) { result.textContent = "Check the parameter length."; return; }
+          if (write && !window.confirm("Send " + frame() + " to this radio?")) return;
+          button.disabled = true;
+          try {
+            const res = await dxb.api("POST", "/api/radio/"+name+"/cat",{name:op, setting:field.value, write});
+            result.textContent = res?.ok ? (res.reading || "Command sent.") : failText(res || {});
+          } catch (e) { result.textContent = e.message || "Radio unavailable"; }
+          finally { button.disabled = false; }
+        });
+        const length = min === max ? String(min) : min+"–"+max;
+        content.push(h("div",{class:"rig-editor"},max ? h("label",{},action+" parameters ("+length+" characters)",field) : null,
+          button,result));
+      }
+      operation(false,c.ReadBytes,c.ReadBytes);
+      if (c.Route !== "menu") operation(true,c.WriteMin,c.WriteMax);
+      body.replaceChildren(...content);
+    }
+    picker.addEventListener("change",draw);
+    draw();
+    return h("details",{class:"rig-shell"},h("summary",{},"FT-891 native CAT commands"),
+      h("label",{class:"rig-picker"},"Command",picker),body);
+  }
+
   sectionBuilders.controls = () => {
     const box = h("section", {class:"card vfo-box"}, h("h3", {}, "Radio controls"));
     const controls = S.nc.controls;
@@ -726,7 +776,7 @@
     for (const id of front) box.append(controlEditor(id));
     const picker = h("select", {"aria-label":"Radio feature"}, h("option", {value:""}, "Choose a feature…"));
     const editor = h("div", {});
-    const groups = {level:"Levels and meters", func:"Functions", parm:"Parameters", command:"Tuning and memory"};
+    const groups = {level:"Levels and meters", func:"Functions", parm:"Parameters", command:"Tuning and memory", menu:"FT-891 setup menu"};
     for (const [family,title] of Object.entries(groups)) {
       const entries = Object.entries(controls).filter(([id,c]) => c.Family === family && !front.includes(id))
         .sort(([,a],[,b]) => (controlLabels[a.Name] || a.Label).localeCompare(controlLabels[b.Name] || b.Label));
@@ -736,6 +786,7 @@
     }
     picker.addEventListener("change", () => editor.replaceChildren(...(picker.value ? [controlEditor(picker.value)] : [])));
     box.append(h("label", {class:"rig-picker"}, "Other radio features", picker), editor);
+    if (Object.keys(S.nc.native).length) box.append(nativeCATEditor(S.nc.native));
     if (S.rec?.control === "flrig") box.append(h("a", {class:"btn small", href:"/screen#flrig-"+name, target:"_blank", rel:"noopener"}, "Open flrig front panel"));
     if (S.rec?.port) box.append(h("details", {class:"rig-shell"}, h("summary", {}, "Hamlib command access"),
       h("p", {}, "Send native commands to this radio. Enter ? to list commands."),

@@ -154,7 +154,11 @@ dxb_rigctld_stop_all_except() {
 dxb_rigctld_query() {
   local out
   if out=$(timeout 1 "$DXB_RIGCTL" -m 2 -r "127.0.0.1:$1" f m 2> /dev/null) && [[ -n $out ]]; then
-    awk 'NR == 1 { f = $1 } NR == 2 { m = $1 } END { print f, m }' <<< "$out"
+    awk '
+      NF == 1 && $1 ~ /^[0-9]+([.][0-9]+)?$/ && !freq { freq = $1; next }
+      freq && NF == 1 && $1 ~ /^[[:alpha:]][[:alnum:]_-]*$/ { print freq, $1; found = 1; exit }
+      END { if (!found) print "? ?" }
+    ' <<< "$out"
   else
     echo '? ?'
   fi
