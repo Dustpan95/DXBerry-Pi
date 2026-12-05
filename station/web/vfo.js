@@ -744,10 +744,19 @@
         const result = h("span",{role:"status", class:"muted"});
         const button = h("button",{type:"button", class:"btn small"},action);
         const frame = () => op+field.value+";";
+        let reviewed = null;
+        field.addEventListener("input", () => { reviewed = null; button.textContent = action; result.textContent = ""; });
         button.addEventListener("click",async () => {
           const n = field.value.length;
           if (n < min || n > max) { result.textContent = "Check the parameter length."; return; }
-          if (write && !window.confirm("Send " + frame() + " to this radio?")) return;
+          if (write && reviewed !== frame()) {
+            reviewed = frame();
+            result.textContent = "Review the command: " + reviewed;
+            button.textContent = "Confirm write";
+            return;
+          }
+          reviewed = null;
+          button.textContent = action;
           button.disabled = true;
           try {
             const res = await dxb.api("POST", "/api/radio/"+name+"/cat",{name:op, setting:field.value, write});
