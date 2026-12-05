@@ -439,12 +439,18 @@ driver and radio support.
 - **Mercury HF** opens Rhizomatica’s modem and chat client. Use its client window
   for direct ARQ chat or a broadcast. Both ends need Mercury. Automatic wiring
   uses the selected radio’s audio server and its rigctld endpoint for CAT PTT.
-- **HF APRS / Packet** opens a Dire Wolf terminal configured for 300-baud HF AX.25.
-  Use the FT-991 in SSB data mode on the dial frequency appropriate to the network. Listen for APRS positions and messages. Use `/msg CALL text` for an unacknowledged APRS message or `/status text` for a status packet. You can also enter an unconnected UI frame such as
-  `YOURCALL>DEST:hello` using your own callsign. A cooperating digipeater can be
-  included as `YOURCALL>DEST,RELAY:hello`. The local KISS port is 8311 while
-  the program is running. The supplied profile sends no beacons and enables no
-  digipeater. With PTT set to None the profile discards playback.
+- **HF APRS / Packet** opens a graphical 300-baud Dire Wolf packet monitor.
+  In **Programs**, start it on the HF radio and open its screen in the browser or VNC.
+  Tune the radio to the network’s SSB data dial frequency. The activity list shows
+  UTC, callsigns, packet types and content. Select a row to see the complete frame.
+  Choose **Compose** to send an unacknowledged APRS message, a status report or a
+  raw frame such as `YOURCALL>DEST,RELAY:hello`. A queued row means the frame was
+  handed to the modem. The supplied profile sends no automatic beacons and enables
+  no digipeater. Setting PTT to **None** disables playback and the composer.
+  The local KISS port is 8311 while the program runs.
+
+  ![HF packet activity with simulated message, position, and status frames](docs/screenshots/hf-packet.png)
+
 - **JS8Call** supports directed relays for weak-signal messaging. For a first
   two-hop test, arrange a relay and destination on the same dial frequency.
   With one FT-991 you can listen and operate one end of that path.

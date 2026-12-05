@@ -535,6 +535,7 @@ test_apps_hf_packet_uses_the_selected_radio_and_disables_playback_without_ptt() 
     dxb_apps_wiring() { jq -nc --arg p "$ptt_mode" '{device:"plughw:CARD=HF,DEV=0",rigctld:"127.0.0.1:4536",ptt:$p}'; }
     local ptt_mode=cat f
     f=$(app_hfpacket_settings_file hf)
+    assert_eq "$(app_hfpacket_command hf)" "$(printf '%s\n' python3 "$DXB_LIB/hfpacket_panel.py" "$f")"
     app_hfpacket_wire hf || _fail "HF wiring failed"
     assert_file_contains "$f" "MODEM 300"
     assert_file_contains "$f" "PTT RIG 2 127.0.0.1:4536"

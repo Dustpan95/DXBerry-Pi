@@ -85,7 +85,7 @@ REQUIRED_FILES=(
   provision/bin/dxberry-app provision/lib/screen.sh provision/lib/apps.sh provision/lib/wsjtx.sh provision/lib/wsjtx-close.sh provision/share/apps.tsv provision/share/wsjtx-native-protocol
   provision/lib/apps/fldigi.sh provision/lib/apps/flrig.sh provision/lib/apps/js8call.sh provision/lib/apps/qsstv.sh provision/lib/apps/wsjtx.sh provision/lib/apps/wsjtz.sh
   provision/lib/apps/varac.sh provision/lib/native-archive.py provision/lib/apps/xara.sh provision/bin/dxberry-varac
-  provision/lib/apps/mercury.sh provision/lib/apps/hfpacket.sh provision/share/hermes-archive.asc provision/bin/dxberry-hfpacket-terminal
+  provision/lib/apps/mercury.sh provision/lib/apps/hfpacket.sh provision/lib/hfpacket_panel.py provision/share/hermes-archive.asc provision/bin/dxberry-hfpacket-terminal
   provision/templates/dxberry-screen@.service provision/templates/dxberry-apps.tmpfiles
   provision/bin/dxberry-audio provision/templates/dxberry-audio@.service
   station/web/dashboard.js station/web/programs.js station/web/screen.html station/web/screen.js

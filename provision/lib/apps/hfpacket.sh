@@ -33,5 +33,5 @@ app_hfpacket_firstfill() {
 }
 
 app_hfpacket_command() {
-  printf '%s\n' xterm -title "HF APRS / Packet · $1" -e /opt/dxberry/bin/dxberry-hfpacket-terminal "$(app_hfpacket_settings_file "$1")"
+  printf '%s\n' python3 "$DXB_LIB/hfpacket_panel.py" "$(app_hfpacket_settings_file "$1")"
 }
