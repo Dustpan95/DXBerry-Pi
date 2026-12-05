@@ -446,14 +446,9 @@ _dxb_radio_report_alsa_id() {
   [[ -z $id || $id == "${1^^}" ]] || dxb_info "radio $1: audio id takes effect on replug or reboot"
 }
 
-# dxb_radio_alsa_levels NAME: every playback control on NAME's sound card at 0 dB (full scale
-# when the card reports no dB range) and unmuted, then saved with alsactl so the level survives
-# a reboot. The rc2 Pi's codec enumerated with PCM at 69 % under Graywolf's own -12 dB, and test
-# transmit never keyed the radio. Capture controls are the operator's: they set the RX level.
-# Runs on every wire (claim, re-wire) and on every apply for a present, owned radio - so at every
-# boot, which also re-saves the levels under the card's final id (the udev rename only applies
-# at registration, so the first claim's store may be under the old id). TX drive is Graywolf's
-# output gain, never the mixer.
+# Legacy service programs set TX drive in software and need unity PCM playback.
+# Session programs own their mixer settings. A hardware monitor can key an
+# audio-triggered PTT circuit if it routes received audio back to an output.
 dxb_radio_alsa_levels() {
   local name=$1 kernel num ctl caps
   kernel=$(jq -r '.audio // empty' <<< "$(dxb_radio_kernel_names "$name")")
@@ -462,7 +457,7 @@ dxb_radio_alsa_levels() {
   command -v "$DXB_AMIXER" > /dev/null 2>&1 || { dxb_warn "radio $name: amixer is not installed; playback levels left as they are"; return 0; }
   # "NAME,INDEX" is how amixer names a control with a non-zero index ('PCM',1 -> PCM,1)
   while IFS= read -r ctl; do
-    [[ -n $ctl ]] || continue
+    [[ ${ctl%,*} == PCM ]] || continue
     caps=$("$DXB_AMIXER" -c "$num" sget "$ctl" 2> /dev/null | sed -n 's/^ *Capabilities: //p')
     if [[ " $caps " == *" pvolume "* ]]; then
       "$DXB_AMIXER" -q -c "$num" sset "$ctl" playback 0dB unmute > /dev/null 2>&1 \
@@ -782,7 +777,6 @@ _dxb_radio_apply_session() {
     fi
     return 0
   fi
-  dxb_radio_alsa_levels "$n"
   [[ -e $marker ]] && waiting=1
   rm -f "$marker"
   (( waiting )) || return 0
@@ -1014,7 +1008,6 @@ _dxb_radio_claim_session() {
     _dxb_radio_claim_present "$name" || return 4
   fi
   _dxb_radio_set_owner "$name" "$app" || return 6
-  dxb_radio_alsa_levels "$name"
   _dxb_radio_rigctld_for "$name" session
   if ! dxb_app_session_start "$app" "$name" || ! _dxb_radio_claim_present "$name"; then
     dxb_app_session_stop "$app" "$name"

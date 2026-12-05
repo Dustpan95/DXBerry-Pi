@@ -467,14 +467,14 @@ test_claim_starts_wires_and_records_owner() {
 }
 
 # The rc2 Pi's codec came up with PCM playback at 69 % (-20 dB) on top of Graywolf's default
-# -12 dB, so test transmit never keyed the radio. Wiring puts every playback control at 0 dB,
+# -12 dB, so test transmit never keyed the radio. Wiring puts PCM at 0 dB,
 # unmuted, and saves it so the level survives a reboot. Capture controls belong to the operator.
 test_wire_sets_playback_levels_and_saves_them() {
   radio_env; fake_apps; two_radios
   assert_ok dxb_radio_claim r1 alpha
   assert_contains "$(cat "$TEST_TMP/calls")" "amixer -q -c 1 sset PCM,0 playback 0dB unmute"
   assert_contains "$(cat "$TEST_TMP/calls")" "amixer -q -c 1 sset PCM,1 playback 0dB unmute"
-  assert_contains "$(cat "$TEST_TMP/calls")" "amixer -q -c 1 sset Auto Gain Control,0 playback unmute"
+  assert_not_contains "$(cat "$TEST_TMP/calls")" "sset Auto Gain Control"
   assert_not_contains "$(cat "$TEST_TMP/calls")" "sset Mic"
   assert_not_contains "$(cat "$TEST_TMP/calls")" "sset Auto Gain Control,0 playback 0dB"
   assert_contains "$(cat "$TEST_TMP/calls")" "alsactl store 1"
@@ -779,6 +779,14 @@ test_claim_session_app_enables_and_starts_its_radio_unit() {
   assert_contains "$(cat "$TEST_TMP/calls")" "systemctl --no-block start dxberry-screen@gamma-r1.service"
   assert_not_contains "$(appcalls)" "gamma wire"   # a session is wired by its own prepare step
   assert_eq "$(jq -r '.owner' <<< "$(dxb_radio_get r1)")" "gamma"
+}
+
+test_session_claim_and_hotplug_preserve_operator_mixer_levels() {
+  radio_env; fake_apps; two_radios
+  assert_ok dxb_radio_claim r1 gamma
+  assert_ok dxb_radio_apply hotplug
+  assert_not_contains "$(cat "$TEST_TMP/calls")" "sset "
+  assert_not_contains "$(cat "$TEST_TMP/calls")" "alsactl store"
 }
 
 test_handover_from_session_app_stops_only_that_radios_unit() {
