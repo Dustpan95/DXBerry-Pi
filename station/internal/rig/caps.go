@@ -37,6 +37,7 @@ type FreqRange struct{ Lo, Hi int64 }
 
 // Caps is what one radio model can do over CAT.
 type Caps struct {
+	NativeCAT                                      map[string]CATCommand `json:",omitempty"`
 	Controls                                       map[string]*Control
 	ModelName                                      string
 	Modes                                          []string
@@ -137,6 +138,7 @@ func parseCaps(lines []string) Caps {
 	})
 	if c.ModelName != "Dummy" {
 		c.Controls = catalog(lines)
+		addFT891Menus(&c)
 	}
 	return c
 }
@@ -259,6 +261,7 @@ func (cc CapsCache) Load(model string) (Caps, bool) {
 	if json.Unmarshal(b, &c) != nil || c.MeterSchema != 2 || c.Probed.IsZero() || time.Since(c.Probed) > capsMaxAge || time.Until(c.Probed) > 10*time.Minute {
 		return Caps{}, false
 	}
+	addFT891Menus(&c.Caps)
 	return c.Caps, true
 }
 

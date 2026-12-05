@@ -968,6 +968,9 @@ const programsPath = sibling("programs.js");
   ok(r1 && r1.textContent.includes("Heard 0") && r1.textContent.includes("10 gated to APRS-IS"), "Graywolf's radio has the heard/sent/gated line: " + (r1 && r1.textContent));
 
   ok(!dkey("dash:radio2:power-off"), "other CAT models do not offer FT-991 power controls");
+  st.radios.radios.radio2.rig.model = 1036;
+  await redraw();
+  ok(dkey("dash:radio2:power-on") && dkey("dash:radio2:power-off"), "FT-891 supports USB power");
   st.radios.radios.radio2.rig.model = 1035;
   await redraw();
   for (const action of ["on", "off"]) {

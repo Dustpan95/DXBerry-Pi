@@ -274,7 +274,7 @@ function dashAppAction(n, verb, label) {
 }
 
 function dashHasPower(cat, model, control) {
-  return !!cat && model === 1035 && (!control || control === "hamlib");
+  return !!cat && [1035, 1036].includes(model) && (!control || control === "hamlib");
 }
 
 function dashPowerControls(n, label, view, busy = false, why = "") {

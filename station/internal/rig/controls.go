@@ -17,6 +17,7 @@ type Control struct {
 	Read, Write         bool
 	Min, Max            *float64
 	Integer             bool
+	Step                int `json:",omitempty"`
 	Options             []ControlOption
 }
 type ControlOption struct{ Value, Label string }
@@ -213,6 +214,12 @@ func (in *Intents) ControlValue(ctx context.Context, id string, value *string) R
 	}
 	if value == nil && !c.Read || value != nil && (!c.Write || !c.accepts(*value)) {
 		return in.refuse("control", "Unsupported operation or value for "+c.Label, "Choose a value supported by this radio")
+	}
+	if c.Family == "menu" {
+		if caps.ModelName != "FT-891" {
+			return in.refuse("menu", "Radio model changed", "Refresh the VFO page")
+		}
+		return in.menuValue(ctx, c.Name, value)
 	}
 	var reading string
 	written := false

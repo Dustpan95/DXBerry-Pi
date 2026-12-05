@@ -345,7 +345,7 @@ unless you give it a one-time date. Clear its time and date to disable it.
 **Power on the radio first** and **Power off after WSJT-Z stops** are independent.
 Choose **Save automation** to apply changes. Assign WSJT-Z to the radio before
 running a program action. Automation keeps that assignment even when WSJT-Z stops.
-Supported FT-991 USB power control checks PTT before switching off.
+Supported FT-891 and FT-991 USB power control checks PTT before switching off.
 
 **When WSJT-Z opens** selects the operating mode for the next fresh launch,
 including dashboard, timer, MQTT and boot starts. **Manual** is the default.
@@ -358,6 +358,21 @@ The same signed-in API accepts `POST /api/radio/{radio}/control` with
 when supported. The radio's GET response lists the control IDs and valid choices under `caps.Controls`.
 For specialized commands, **Hamlib command access → Open Hamlib console** opens rigctl connected to that
 radio as the signed-in user. Enter `?` for its command list. Radios using flrig can also open its native front panel.
+
+On a Yaesu FT-891, **Other radio features → FT-891 setup menu** lists individual settings by
+their front-panel number. For example, read DATA IN SELECT (08-09) with
+`POST /api/radio/{radio}/control` and `{"name":"menu/0809"}`. Supplying `"setting":"1"`
+selects the rear input and returns the radio's readback. Firmware versions are read-only.
+The reset action is available in the Hamlib console. Changing the CAT baud rate can require
+updating the radio's connection settings before readback succeeds.
+
+**FT-891 native CAT commands** lists the operating commands with their read and write directions
+and links to the corresponding parameter tables. Select **Read** to query the radio.
+The authenticated `POST /api/radio/{radio}/cat` API takes `{"name":"PA","setting":"0","write":false}`
+to read the preamp. For an operating command with a silent setter, use its read operation to
+check the result. PTT, tuner and power actions have dedicated controls. For keyer playback,
+panel key events and other manual operations, the Hamlib console accepts Yaesu frames, such as
+`w ID;` for the model identifier. [Yaesu FT-891 CAT reference](https://www.yaesu.com/Files/4CB893D7-1018-01AF-FA97E9E9AD48B50C/FT-891_CAT_OM_ENG_1909-C.pdf)
 
 Under **Operating profile**, choose a digital mode and band. WSJT-Z uses its working
 frequency table for the current region and mode. The Hamlib model determines which radio levels
