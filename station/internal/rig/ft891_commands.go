@@ -36,9 +36,9 @@ var ft891Commands = map[string]CATCommand{
 	"CT": {"CTCSS", 1, 2, 2, 7, ""},
 	"DA": {"DIMMER", 0, 8, 8, 7, ""},
 	"DN": {"DOWN", -1, 0, 0, 8, ""},
-	"ED": {"ENCODER DOWN", -1, 3, 3, 8, "console"},
-	"EK": {"ENT KEY", -1, 0, 0, 8, "console"},
-	"EU": {"ENCODER UP", -1, 3, 3, 8, "console"},
+	"ED": {"ENCODER DOWN", -1, 3, 3, 8, "panel"},
+	"EK": {"ENT KEY", -1, 0, 0, 8, "panel"},
+	"EU": {"ENCODER UP", -1, 3, 3, 8, "panel"},
 	"EX": {"MENU", 4, 5, 9, 8, "menu"},
 	"FA": {"FREQUENCY VFO-A", 0, 9, 9, 10, ""},
 	"FB": {"FREQUENCY VFO-B", 0, 9, 9, 10, ""},
@@ -121,13 +121,13 @@ func (in *Intents) NativeCAT(ctx context.Context, op, params string, write bool)
 	}
 	n := len(params)
 	if (!write && n != spec.ReadBytes) || (write && (spec.WriteMin < 0 || n < spec.WriteMin || n > spec.WriteMax)) {
-		return in.refuse("cat", "Parameter length is invalid", "Check the command reference")
+		return in.refuse("cat", "The value has an invalid length", "Check the selected setting")
 	}
 	// rigctld accepts escape sequences as well as literal bytes. Restrict the
 	// packet alphabet so a parameter cannot encode a second CAT or Hamlib command.
 	for _, ch := range params {
 		if !(ch >= '0' && ch <= '9' || ch >= 'A' && ch <= 'Z' || ch >= 'a' && ch <= 'z' || ch == '+' || ch == '-' || write && (op == "KM" || op == "MT") && strings.ContainsRune(" ./,?!:_@", ch)) {
-			return in.refuse("cat", "Invalid parameter character", "Use the CAT reference or the Hamlib console for literal message text")
+			return in.refuse("cat", "The radio cannot accept a character in this value", "Use letters, numbers or supported punctuation")
 		}
 	}
 	frame := op + params + ";"

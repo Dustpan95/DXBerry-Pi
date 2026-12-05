@@ -151,8 +151,8 @@ test_station_dashboard_opens_programs_on_the_screen_page() {
 
 test_station_index_loads_the_page_scripts_in_order() {
   local got
-  got=$(grep -oE '<script src="[^"]+"' "$SP_WEB/index.html" | grep -oE '/[a-z.]+' | tr '\n' ' ')
-  assert_eq "$got" "/app.js /dxberry.js /settings.js /updates.js /dashboard.js /programs.js /audio.js /wsjtx.js /vfo.js /radiosettings.js "
+  got=$(grep -oE '<script src="[^"]+"' "$SP_WEB/index.html" | grep -oE '/[a-z0-9.-]+' | tr '\n' ' ')
+  assert_eq "$got" "/app.js /dxberry.js /settings.js /updates.js /dashboard.js /programs.js /audio.js /wsjtx.js /ft891-controls.js /radio-controls.js /vfo.js /radiosettings.js "
 }
 
 test_station_pages_parse_together() {
@@ -1073,4 +1073,9 @@ test_station_audio_ui_files_are_plain() {
     node --check "$SP_WEB/$f" 2> "$TEST_TMP/node.err" || _fail "$f does not parse: $(cat "$TEST_TMP/node.err")"
   done
   node --check "$DXB_ROOT/tests/station_audio_ui.js" 2> "$TEST_TMP/node.err" || _fail "station_audio_ui.js does not parse: $(cat "$TEST_TMP/node.err")"
+}
+
+test_radio_settings_format_operator_values_and_confirm_memory_layout() {
+  command -v node > /dev/null 2>&1 || return 0
+  assert_ok node "$DXB_ROOT/tests/station_radio_controls.js"
 }

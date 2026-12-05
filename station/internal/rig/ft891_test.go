@@ -72,3 +72,12 @@ func TestFT891Wire(t *testing.T) {
 		t.Fatal("other radio received FT-891 controls")
 	}
 }
+
+func TestPanelActionRefusesUnknownInputBeforeWriting(t *testing.T) {
+	h := newIxHarness(parseCaps(fixture(t, "1036")))
+	for _, pair := range [][2]string{{"TX", "1"}, {"reset", "3"}, {"EK", "1"}, {"EU", "000"}, {"ED", "101"}, {"ED", "0+1"}} {
+		if got := h.in.PanelAction(context.Background(), pair[0], pair[1]); got.OK || h.rig.has("send_cmd ID;") {
+			t.Fatalf("invalid panel action reached radio: %v", pair)
+		}
+	}
+}

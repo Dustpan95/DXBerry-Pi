@@ -677,132 +677,166 @@
     return box;
   };
 
-  const controlLabels = {
-    PREAMP: "RF preamplifier", ATT: "RF attenuator", RF: "RF gain", AF: "AF gain",
-    AGC: "Automatic gain control", RFPOWER: "RF output power", MICGAIN: "Microphone gain",
-    SQL: "Squelch", NB: "Noise blanker", NR: "Noise reduction", IF: "IF shift",
-    CWPITCH: "CW pitch", KEYSPD: "CW keyer speed", COMP: "Speech compressor",
-    RIT: "Receive incremental tuning", XIT: "Transmit incremental tuning", MON: "Monitor"
-  };
-  function controlEditor(id) {
-    const c = S.nc.controls[id];
-    const label = controlLabels[c.Name] || c.Label;
-    if (id === "menu/1701") return h("p", {}, "Reset erases radio settings. Use the FT-891 CAT console for this action.");
-    const status = h("span", {class: "muted", role: "status"}, "Reading…");
-    const opts = c.Options || [];
-    const input = opts.length ? h("select", {"aria-label": label},
-      h("option", {value: ""}, "Choose…"), opts.map(o => h("option", {value: o.Value}, o.Label))) :
-      h("input", {type: "number", "aria-label": label, min: c.Min, max: c.Max, step: c.Step || (c.Integer ? 1 : "any")});
-    let busy = false;
-    const apply = h("button", {type:"button", class:"btn small", onclick: () => run(true)}, "Apply");
-    const read = h("button", {type:"button", class:"btn small", onclick: () => run(false)}, "Read");
-    async function run(write) {
-      if (busy || (write && (!input.value || !input.checkValidity()))) return;
-      busy = true;
-      input.disabled = apply.disabled = read.disabled = true;
-      status.textContent = write ? "Applying…" : "Reading…";
-      try {
-        const body = {name:id};
-        if (write) body.setting = input.value;
-        const res = await dxb.api("POST", `/api/radio/${name}/control`, body);
-        if (!res?.ok) throw new Error(failText(res || {}));
-        if (res.reading !== undefined) {
-          const opt = opts.find(o => o.Value === res.reading);
-          input.value = res.reading;
-          status.textContent = "Radio reports " + (opt ? opt.Label : res.reading);
-        } else status.textContent = "Radio accepted the setting.";
-      } catch (err) { status.textContent = err.message || "Radio unavailable"; }
-      finally { busy = false; input.disabled = apply.disabled = read.disabled = false; }
+  function inputField(f) {
+    if (f.options) return h("select", {"aria-label":f.label, required:true},
+      h("option", {value:""}, "Choose…"), f.options.map(([value,label])=>h("option",{value,disabled:f.readOnly?.includes(value)},label)));
+    return h("input", {type:f.clock?"time":f.text?"text":"number", "aria-label":f.label, required:!f.optional,
+      maxlength:f.text?f.width:null, min:f.clock?null:f.min, max:f.clock?null:f.max, step:f.clock?1:f.step || "any", inputmode:f.text?"text":"decimal"});
+  }
+  function displayValue(f, value) {
+    if (f.options) return f.options.find(([k])=>k===value)?.[1] || "Unrecognized choice";
+    return value + (f.unit === "%" ? "%" : f.unit ? " "+f.unit : "");
+  }
+  const rounded = n=>Number(n.toFixed(8));
+  function operatorEditor(item) {
+    const {c, label}=item;
+    const native=!!item.op, readable=native?item.read:c.Read, writable=native?item.write:c.Write;
+    const scaled=v=>v==null?undefined:rounded(v*item.scale);
+    const fields=native ? item.fields : [{label,unit:item.unit,min:scaled(c.Min),max:scaled(c.Max),
+      clock:item.clock, step:scaled(c.Step || (c.Integer ? 1 : 0)) || "any", options:item.options}];
+    const pick=native && typeof item.selector==="object" ? inputField(item.selector) : null;
+    const inputs=fields.filter(f=>typeof f!=="string").map(inputField);
+    const status=h("div",{role:"status",class:"rig-reading"});
+    const read=h("button",{type:"button",class:"btn small",onclick:()=>run(false)},"Refresh");
+    const action=writable && !readable && inputs.length===0;
+    const apply=h("button",{type:"button",class:"btn small",onclick:()=>run(true)},action?label:"Apply");
+    const editor=h("div",{class:"rig-editor"},h("strong",{},label));
+    if (pick) editor.append(h("label",{class:"rig-picker"},item.selector.label,pick));
+    let pos=0;
+    for (const f of fields) {
+      if (typeof f==="string") continue;
+      const input=inputs[pos++];
+      if (writable) editor.append(h("label",{class:"rig-field"}, f.label + (f.unit?" ("+f.unit+")":""),
+        input, !f.clock && !f.options && f.min!=null && f.max!=null ? h("small", {class:"muted"},
+          f.min+" to "+f.max+(f.unit?" "+f.unit:"")) : null));
     }
-    const editor = h("div", {class:"rig-editor"}, h("strong", {}, label),
-      h("div", {class:"actions"}, c.Write ? input : null, c.Write ? apply : null, c.Read ? read : null), status);
-    if (c.Read) run(false);
-    else status.textContent = "Write-only control";
+    editor.append(h("div",{class:"actions"},writable?apply:null,readable?read:null),status);
+    let busy=false, review="";
+    function resetReview() { review=""; apply.textContent=action?label:"Apply"; }
+    for(const input of inputs) input.addEventListener("input",resetReview);
+    function lock(on) {
+      busy=on;
+      for (const input of [...inputs,pick,read,apply]) if (input) input.disabled=on;
+    }
+    async function call(path,body) {
+      const res=await dxb.api("POST","/api/radio/"+name+"/"+path,body);
+      if (!res?.ok) throw Error(failText(res || {}));
+      return res.reading;
+    }
+    async function run(write) {
+      if (busy) return;
+      const selector=pick?pick.value:item.selector;
+      if (pick && !selector) {status.textContent="Choose "+item.selector.label.toLowerCase()+".";return;}
+      if (write && inputs.some(input=>!input.reportValidity())) return;
+      lock(true);
+      let sent=false;
+      try {
+        let values;
+        if (native) {
+          if (write) {
+            let i=0;
+            const setting=selector+fields.map(f=>typeof f==="string"?f:window.dxbFT891.encode(f,inputs[i++].value)).join("");
+            if ((!readable || ["MT","LM","AI"].includes(item.op)) && review!==label+setting) {
+              review=label+setting;
+              status.textContent=item.op==="reset" ? "Erase "+inputs[0].selectedOptions[0].textContent.toLowerCase()+"? This cannot be undone." :
+                "Confirm “"+label+"”"+(pick?" for "+pick.selectedOptions[0].textContent:"")+".";
+              apply.textContent="Confirm";return;
+            }
+            resetReview();
+            status.textContent="Applying…";
+            if(item.panel) await call("panel",{name:item.op,setting,confirm:true});
+            else await call("cat",{name:item.op,setting,write:true});
+            sent=true;
+          }
+          if (readable) {
+            status.textContent="Reading…";
+            const frame=await call("cat",{name:item.op,setting:selector,write:false});
+            values=window.dxbFT891.decode(item,selector,frame);
+          }
+        } else {
+          const body={name:item.id};
+          if (write) {
+            const v=inputs[0].value;
+            if(item.clock) {
+              const [h,m,s=0]=v.split(":").map(Number);
+              body.setting=String(h*3600+m*60+s);
+            } else body.setting=fields[0].options || item.scale===1 ? v : String(rounded(Number(v)/item.scale));
+          }
+          status.textContent=write?"Applying…":"Reading…";
+          const value=await call("control",body);
+          if (readable && value!=null && value!=="") {
+            if(item.clock) {
+              const sec=Number(value);
+              if(!Number.isInteger(sec) || sec<0 || sec>86399) throw Error("The radio returned an invalid time.");
+              values=[[Math.floor(sec/3600),Math.floor(sec/60)%60,sec%60].map(n=>String(n).padStart(2,"0")).join(":")];
+            } else values=[fields[0].options || item.scale===1 ? String(value) : String(scaled(Number(value)))];
+          }
+        }
+        if (!values) {status.textContent="Sent to the radio. This action has no readback.";return;}
+        let i=0;
+        const readings=[];
+        for (const f of fields) {
+          if (typeof f==="string") continue;
+          const value=values[i]; inputs[i++].value=value;
+          readings.push((values.length>1?f.label+" · ":"")+displayValue(f,value));
+        }
+        status.textContent="Radio reports "+readings.join(" · ");
+      } catch (err) {status.textContent=(sent?"Sent. Readback unavailable. ":"")+(err.message || "Radio unavailable");}
+      finally {lock(false);}
+    }
+    if (pick) pick.addEventListener("change",()=>{
+      resetReview(); for(const input of inputs) input.value="";
+      if(readable) run(false); else status.textContent="";
+    });
+    if (readable && !pick) run(false);
+    else if (pick) status.textContent="Choose "+item.selector.label.toLowerCase()+".";
+    else status.textContent="This action has no readback.";
     return editor;
   }
 
-  function nativeCATEditor(commands) {
-    const picker = h("select", {"aria-label":"CAT command"},
-      ...Object.entries(commands).sort(([a],[b]) => a.localeCompare(b)).map(([op,c]) =>
-        h("option", {value:op}, op + " · " + c.Label)));
-    picker.value = "ID";
-    const body = h("div", {});
-    const manual = "https://www.yaesu.com/Files/4CB893D7-1018-01AF-FA97E9E9AD48B50C/FT-891_CAT_OM_ENG_1909-C.pdf";
-    function draw() {
-      const op = picker.value, c = commands[op];
-      if (!c) return;
-      const content = [h("a", {href:manual+"#page="+c.Page, target:"_blank", rel:"noopener"}, "Yaesu parameter reference ↗")];
-      function operation(write, min, max) {
-        if (min < 0) return;
-        const action = write ? "Write" : "Read";
-        if (c.Route === "menu" || (write && c.Route)) {
-          content.push(h("p", {}, c.Route === "menu" ? "Choose a numbered setup menu above." :
-            "Use the " + c.Route + " control or the Hamlib console for this action."));
-          return;
-        }
-        const field = h("input",{type:"text",maxlength:max, "aria-label":action+" parameters", autocapitalize:"off", spellcheck:"false"});
-        const result = h("span",{role:"status", class:"muted"});
-        const button = h("button",{type:"button", class:"btn small"},action);
-        const frame = () => op+field.value+";";
-        let reviewed = null;
-        field.addEventListener("input", () => { reviewed = null; button.textContent = action; result.textContent = ""; });
-        button.addEventListener("click",async () => {
-          const n = field.value.length;
-          if (n < min || n > max) { result.textContent = "Check the parameter length."; return; }
-          if (write && reviewed !== frame()) {
-            reviewed = frame();
-            result.textContent = "Review the command: " + reviewed;
-            button.textContent = "Confirm write";
-            return;
-          }
-          reviewed = null;
-          button.textContent = action;
-          button.disabled = true;
-          try {
-            const res = await dxb.api("POST", "/api/radio/"+name+"/cat",{name:op, setting:field.value, write});
-            result.textContent = res?.ok ? (res.reading || "Command sent.") : failText(res || {});
-          } catch (e) { result.textContent = e.message || "Radio unavailable"; }
-          finally { button.disabled = false; }
-        });
-        const length = min === max ? String(min) : min+"–"+max;
-        content.push(h("div",{class:"rig-editor"},max ? h("label",{},action+" parameters ("+length+" characters)",field) : null,
-          button,result));
-      }
-      operation(false,c.ReadBytes,c.ReadBytes);
-      if (c.Route !== "menu") operation(true,c.WriteMin,c.WriteMax);
-      body.replaceChildren(...content);
-    }
-    picker.addEventListener("change",draw);
-    draw();
-    return h("details",{class:"rig-shell"},h("summary",{},"FT-891 native CAT commands"),
-      h("label",{class:"rig-picker"},"Command",picker),body);
-  }
-
   sectionBuilders.controls = () => {
-    const box = h("section", {class:"card vfo-box"}, h("h3", {}, "Radio controls"));
-    const controls = S.nc.controls;
-    const front = ["level/PREAMP", "level/ATT"].filter(id => controls[id]);
-    for (const id of front) box.append(controlEditor(id));
-    const picker = h("select", {"aria-label":"Radio feature"}, h("option", {value:""}, "Choose a feature…"));
-    const editor = h("div", {});
-    const groups = {level:"Levels and meters", func:"Functions", parm:"Parameters", command:"Tuning and memory", menu:"FT-891 setup menu"};
-    for (const [family,title] of Object.entries(groups)) {
-      const entries = Object.entries(controls).filter(([id,c]) => c.Family === family && !front.includes(id))
-        .sort(([,a],[,b]) => (controlLabels[a.Name] || a.Label).localeCompare(controlLabels[b.Name] || b.Label));
-      if (!entries.length) continue;
-      picker.append(h("optgroup", {label:title}, entries.map(([id,c]) =>
-        h("option", {value:id}, controlLabels[c.Name] || c.Label))));
+    const box=h("section",{class:"card vfo-box"},h("h3",{},"Radio controls"));
+    const entries=Object.entries(S.nc.controls).filter(([id,c])=>(c.Read || c.Write) &&
+      !(id==="level/BAND_SELECT" && S.nc.controls["parm/BANDSELECT"]) &&
+      !(id==="level/METER" && S.nc.native.MS))
+      .map(([id,c])=>window.dxbRadioControls.setting(id,c));
+    if(S.nc.modelName==="FT-891") entries.push(...window.dxbFT891.catalogue(S.nc.native,S.st?.mode));
+    const front=["level/PREAMP","level/ATT"];
+    for(const id of front) {
+      const item=entries.find(e=>e.id===id);
+      if(item) box.append(operatorEditor(item));
     }
-    picker.addEventListener("change", () => editor.replaceChildren(...(picker.value ? [controlEditor(picker.value)] : [])));
-    box.append(h("label", {class:"rig-picker"}, "Other radio features", picker), editor);
-    if (Object.keys(S.nc.native).length) box.append(nativeCATEditor(S.nc.native));
-    if (S.rec?.control === "flrig") box.append(h("a", {class:"btn small", href:"/screen#flrig-"+name, target:"_blank", rel:"noopener"}, "Open flrig front panel"));
-    if (S.rec?.port) box.append(h("details", {class:"rig-shell"}, h("summary", {}, "Hamlib command access"),
-      h("p", {}, "Send native commands to this radio. Enter ? to list commands."),
-      h("a", {class:"btn small", href:"/terminal?radio="+encodeURIComponent(name), target:"_blank", rel:"noopener"}, "Open Hamlib console")));
+    const search=h("input",{type:"search","aria-label":"Find a radio setting",placeholder:"Search radio settings"});
+    const picker=h("select",{"aria-label":"Radio feature"});
+    const editor=h("div",{}), count=h("small",{class:"muted",role:"status"});
+    const sorted=entries.sort((a,b)=>a.group.localeCompare(b.group) || a.label.localeCompare(b.label));
+    function filter() {
+      const query=search.value.toLowerCase().trim().split(/\s+/);
+      const matched=sorted.filter(e=>query.every(q=>(e.label+" "+e.group+" "+e.search).toLowerCase().includes(q)));
+      const previous=picker.value;
+      picker.replaceChildren(h("option",{value:""},"Choose a setting…"));
+      let last="", group;
+      for(const item of matched) {
+        if(item.group!==last) { last=item.group; group=h("optgroup",{label:last}); picker.append(group); }
+        group.append(h("option",{value:item.id},item.label));
+      }
+      count.textContent=matched.length===1?"1 setting":matched.length+" settings";
+      if(matched.some(e=>e.id===previous)) picker.value=previous;
+      else editor.replaceChildren();
+    }
+    picker.addEventListener("change",()=>{
+      const entry=entries.find(e=>e.id===picker.value);
+      editor.replaceChildren(...(entry?[operatorEditor(entry)]:[]));
+    });
+    search.addEventListener("input",filter);
+    filter();
+    box.append(h("label",{class:"rig-picker"},"Find a setting",search),
+      h("label",{class:"rig-picker"},"Radio feature",picker),count,editor);
+    if(S.rec?.control==="flrig") box.append(h("a",{class:"btn small",href:"/screen#flrig-"+name,target:"_blank",rel:"noopener"},"Open flrig front panel"));
+    if(S.rec?.port) box.append(h("details",{class:"rig-shell"},h("summary",{},"Connection diagnostics"),
+      h("a",{href:"/terminal?radio="+encodeURIComponent(name),target:"_blank",rel:"noopener"},"Open Hamlib console")));
     return box;
   };
-
 
   sectionBuilders.smeter = () => {
     const hid = hiddenNames(S.nc);
@@ -1335,7 +1369,7 @@
   function build() {
     const lay = layoutFor(S.caps, S.rec, S.owner);
     const power = typeof dashHasPower === "function" && S.rec && dashHasPower(S.rec.has_cat, S.rec.model, S.rec.control);
-    const key = [!!power, S.rec && S.rec.label, lay.join(",")].join("|") + "|" + (S.nc ? S.nc.modes.join(",") + S.nc.ranges.length + JSON.stringify(S.nc.controls) : "");
+    const key = [S.nc?.modelName==="FT-891" ? S.st?.mode : "", !!power, S.rec && S.rec.label, lay.join(",")].join("|") + "|" + (S.nc ? S.nc.modes.join(",") + S.nc.ranges.length + JSON.stringify(S.nc.controls) : "");
     if (key === S.layout) return;
     S.layout = key;
     // the PTT button is about to be replaced: a hold on it ends now (its release would never come)
@@ -1472,7 +1506,9 @@
 
   function onRig(m) {
     if (m.radio !== name || !m.data) return;
+    const previousMode=S.st?.mode;
     S.st = m.data;
+    if (S.nc?.modelName==="FT-891" && previousMode!==S.st.mode && S.layout) build();
     const opt = m.data.optimistic || {};
     for (const k of Object.keys(S.pend)) {
       const f = k === "passband" ? "mode" : k.startsWith("lvl:") ? k.slice(4) : OPT_KEY[k] || k;

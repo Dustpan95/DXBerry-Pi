@@ -43,3 +43,15 @@ func TestModelSpecificControls(t *testing.T) {
 		t.Fatal("must use guarded tuner action")
 	}
 }
+
+func TestDeskChoicesFollowConnectedModel(t *testing.T) {
+	for _, tc := range []struct {
+		model, preamp string
+		tone          bool
+	}{{"1036", "10 dB", true}, {"2031", "12 dB", false}, {"3073", "Preamp 1", true}} {
+		c := parseCaps(fixture(t, tc.model)).Controls
+		if c["level/PREAMP"].Options[1].Label != tc.preamp || c["command/ctcss_tone"].accepts("693") != tc.tone {
+			t.Errorf("incorrect stage or tone choices on %s", tc.model)
+		}
+	}
+}

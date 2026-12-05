@@ -66,7 +66,8 @@ func catalog(lines []string) map[string]*Control {
 	}
 	families := map[string]string{"level": "level", "functions": "func", "parameters": "parm", "levels": "level"}
 	choices := map[string][]ControlOption{}
-	var extra string
+	tones := map[string][]ControlOption{}
+	var extra, model string
 	var item *Control
 	for _, line := range lines {
 		if strings.HasPrefix(line, "\t") && extra != "" {
@@ -125,6 +126,18 @@ func catalog(lines []string) map[string]*Control {
 			}
 		}
 		switch key {
+		case "Model name":
+			model = val
+		case "Spectrum modes":
+			choices["SPECTRUM_MODE"] = optionValues(val)
+		case "Spectrum averaging modes":
+			choices["SPECTRUM_AVG"] = optionValues(val)
+		case "Spectrum spans":
+			for _, hz := range strings.Fields(val) {
+				if n, err := strconv.Atoi(hz); err == nil && n > 0 {
+					choices["SPECTRUM_SPAN"] = append(choices["SPECTRUM_SPAN"], ControlOption{hz, fmt.Sprintf("%g kHz", float64(n)/1000)})
+				}
+			}
 		case "Preamp", "Attenuator":
 			n := "PREAMP"
 			if key == "Attenuator" {
@@ -134,11 +147,28 @@ func catalog(lines []string) map[string]*Control {
 			for _, db := range strings.Fields(val) {
 				v := strings.TrimSuffix(db, "dB")
 				if num, e := strconv.Atoi(v); e == nil && num != 0 {
-					opts = append(opts, ControlOption{v, v + " dB"})
+					label := v + " dB"
+					if model == "IC-7300" && n == "PREAMP" {
+						label = "Preamp " + v
+					}
+					opts = append(opts, ControlOption{v, label})
 				}
 			}
 			if len(opts) > 1 {
 				choices[n] = opts
+			}
+		case "CTCSS", "DCS":
+			for _, token := range strings.Fields(val) {
+				v, err := strconv.ParseFloat(token, 64)
+				if err != nil || v <= 0 {
+					break
+				}
+				label := token
+				if key == "CTCSS" {
+					v = math.Round(v * 10)
+					label += " Hz"
+				}
+				tones[key] = append(tones[key], ControlOption{strconv.Itoa(int(v)), label})
 			}
 		case "AGC levels":
 			choices["AGC"] = optionValues(val)
@@ -184,6 +214,17 @@ func catalog(lines []string) map[string]*Control {
 	for k, opts := range choices {
 		if c := out["level/"+k]; c != nil && len(opts) > 0 {
 			c.Options = opts
+		}
+	}
+	for _, key := range []string{"CTCSS", "DCS"} {
+		names := []string{"ctcss_tone", "ctcss_sql"}
+		if key == "DCS" {
+			names = []string{"dcs_code", "dcs_sql"}
+		}
+		for _, name := range names {
+			if c := out["command/"+name]; c != nil && len(tones[key]) > 0 {
+				c.Options = append([]ControlOption{{"0", "Off"}}, tones[key]...)
+			}
 		}
 	}
 	// Tuning has its own transmitter ownership, timeout and SWR handling.

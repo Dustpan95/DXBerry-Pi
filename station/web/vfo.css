@@ -97,3 +97,6 @@ button.chip.audio-lost { font: inherit; font-size: 13px; cursor: pointer; color:
 .rig-picker select, .rig-editor select { max-width: 100%; }
 .rig-shell { margin-top: .75rem; }
 .rig-shell code { overflow-wrap: anywhere; }
+.rig-field { display: grid; gap: .25rem; }
+.rig-reading { overflow-wrap: anywhere; }
+.rig-picker, .rig-field, .rig-picker > *, .rig-field > * { min-width: 0; max-width: 100%; }
