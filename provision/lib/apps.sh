@@ -719,6 +719,10 @@ provision_apps() {
     _dxb_apps_apt install -y --no-install-recommends wmctrl ||
       { dxb_step_failed apps "could not install wmctrl for saving WSJT-X preferences"; return 1; }
   fi
+  if dxb_apps_installed hfpacket && [[ -z $(_dxb_apps_dpkg_version python3-tk) ]]; then
+    _dxb_apps_apt install -y --no-install-recommends python3-tk ||
+      { dxb_step_failed apps "could not install the HF packet window dependency"; return 1; }
+  fi
   _dxb_logbook_install_units || return 1
   (( DXB_LB_UNITS_CHANGED )) && changed=1
   if (( changed )); then

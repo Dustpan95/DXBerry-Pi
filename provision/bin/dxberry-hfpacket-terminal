@@ -1,7 +1,8 @@
 #!/bin/bash
 # Run inside the selected radio's screen session as dxbapps.
 set -uo pipefail
-[[ $# == 1 && -r $1 ]] || exit 2
+[[ -r ${1:-} && ( $# == 1 || ( $# == 2 && $2 == --stream ) ) ]] || exit 2
+stream=${2:-}
 if (exec 3<>/dev/tcp/127.0.0.1/8311) 2>/dev/null; then
   echo 'Another service is using the HF packet KISS port.' >&2
   exit 1
@@ -28,13 +29,32 @@ aprs_input() {
 }
 call=$(awk '$1 == "MYCALL" {print $2; exit}' "$1")
 [[ -n $call ]] || { echo 'The radio profile has no callsign.' >&2; exit 2; }
-direwolf -t 0 -c "$1" &
+direwolf -t 0 -c "$1" >&2 &
 modem=$!
-trap 'kill "$modem" 2>/dev/null || true; wait "$modem" 2>/dev/null || true' EXIT
+client=
+# Invoked by the EXIT trap.
+# shellcheck disable=SC2317
+cleanup() {
+  if [[ -n $client ]]; then
+    kill "$client" 2>/dev/null || true
+    wait "$client" 2>/dev/null || true
+  fi
+  kill "$modem" 2>/dev/null || true
+  wait "$modem" 2>/dev/null || true
+}
+trap cleanup EXIT
 trap 'exit 0' TERM HUP
 for ((i=0; i<80; i++)); do
   kill -0 "$modem" 2>/dev/null || { wait "$modem"; exit 1; }
   if (exec 3<>/dev/tcp/127.0.0.1/8311) 2>/dev/null; then
+    if [[ $stream == --stream ]]; then
+      exec 3<&0
+      kissutil -h 127.0.0.1 -p 8311 <&3 3<&- &
+      client=$!
+      printf 'MODEM_READY\n'
+      wait -n "$client" "$modem"
+      exit $?
+    fi
     printf '\nHF APRS · 300 baud · 1600/1800 Hz AFSK\n'
     printf 'Received positions and messages appear here. Type /status text for a status or /msg CALL text for an unacknowledged message.\n'
     printf '\nType a UI frame as YOURCALL>DEST:message and press Enter. Ctrl-D closes the terminal.\n'
