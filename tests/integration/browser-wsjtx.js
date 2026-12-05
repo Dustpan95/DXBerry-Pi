@@ -50,6 +50,30 @@ function contrast(a, b) {
     if (process.env.DXB_BROWSER_ENGINE === "webkit") {
       browser = await webkit.launch();
       const phone = await browser.newContext(devices["iPhone 13"]);
+      const desk = await phone.newPage();
+      await desk.addInitScript(() => {
+        const Socket = window.WebSocket;
+        window.eventSockets = 0;
+        window.WebSocket = class extends Socket {
+          constructor(url, ...args) {
+            super(url, ...args);
+            if (String(url).includes("/api/events")) window.eventSockets++;
+          }
+          send(data) {
+            if (window.simulateFrozenSocket && data === '{"type":"resume"}') return;
+            super.send(data);
+          }
+        };
+      });
+      await desk.goto(base + "/radio/radio1");
+      await desk.waitForFunction(() => window.dxb?.events.open && window.eventSockets === 1);
+      await desk.evaluate(() => {
+        window.simulateFrozenSocket = true;
+        window.dispatchEvent(new PageTransitionEvent("pageshow",{persisted:true}));
+      });
+      await desk.waitForFunction(() => window.eventSockets === 2 && window.dxb.events.open);
+      assert.equal(new URL(desk.url()).pathname, "/radio/radio1");
+      await desk.close();
       await require("./browser-radio-monitor").mobileViewer(phone, base);
       console.log("ok: mobile WebKit zoom, pan, keyboard events and shared desktop reconnect");
       return;

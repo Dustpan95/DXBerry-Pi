@@ -349,6 +349,10 @@ Supported FT-891 and FT-991 USB power control checks PTT before switching off.
 
 **When WSJT-Z opens** selects the operating mode for the next fresh launch,
 including dashboard, timer, MQTT and boot starts. **Manual** is the default.
+On a personal phone or computer, select **Keep me signed in on this device for 30 days**
+at login. Returning to Safari restores the live radio connection. Signing out ends that
+device's session immediately. A shared browser can leave the box unchecked.
+
 Open **Radio desk → Open VFO → Radio controls** and search for the setting you want.
 For example, search **preamp**, choose a gain stage, and press **Apply**. The desk shows
 the stages supported by the connected radio. **Refresh** reads the value again.

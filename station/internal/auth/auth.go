@@ -1,5 +1,5 @@
 // Package auth is dxberryd's login: PAM checks the password, a sudo-group check decides who may
-// administer the Pi, and sessions live in memory.
+// administer the Pi, and the operator can remember a device.
 package auth
 
 import (
@@ -146,10 +146,12 @@ type Manager struct {
 	groups GroupLookup
 	now    func() time.Time
 
-	mu       sync.Mutex
-	sessions map[string]*Session
-	addrs    map[string]*bucket
-	all      bucket
+	mu         sync.Mutex
+	sessions   map[string]*Session
+	trustedDir string
+	remembered map[string]bool
+	addrs      map[string]*bucket
+	all        bucket
 }
 
 // New builds a Manager. now is time.Now outside tests.
@@ -158,7 +160,7 @@ func New(a Authenticator, groups GroupLookup, now func() time.Time) *Manager {
 		now = time.Now
 	}
 	return &Manager{auth: a, groups: groups, now: now,
-		sessions: map[string]*Session{}, addrs: map[string]*bucket{}}
+		sessions: map[string]*Session{}, remembered: map[string]bool{}, addrs: map[string]*bucket{}}
 }
 
 // sourceAddr is the client address: nginx on this host passes it in X-Forwarded-For.
@@ -224,7 +226,7 @@ func newID() string {
 	return base64.RawURLEncoding.EncodeToString(b)
 }
 
-func (m *Manager) create(user, addr string) *Session {
+func (m *Manager) create(user, addr string, remember bool) (*Session, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	now := m.now()
@@ -235,11 +237,20 @@ func (m *Manager) create(user, addr string) *Session {
 				oldest = id
 			}
 		}
-		delete(m.sessions, oldest)
+		if err := m.removeLocked(oldest); err != nil {
+			return nil, err
+		}
 	}
 	s := &Session{ID: newID(), User: user, Addr: addr, Created: now, LastUsed: now}
-	m.sessions[s.ID] = s
-	return s
+	key := sessionKey(s.ID)
+	if remember {
+		if err := m.saveDevice(key, s); err != nil {
+			return nil, err
+		}
+		m.remembered[key] = true
+	}
+	m.sessions[key] = s
+	return s, nil
 }
 
 // lookup finds the request's live session; renew moves its idle timer.
@@ -250,29 +261,31 @@ func (m *Manager) lookup(r *http.Request, renew bool) (*Session, bool) {
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	s, ok := m.sessions[c.Value]
+	key := sessionKey(c.Value)
+	s, ok := m.sessions[key]
 	if !ok {
 		return nil, false
 	}
 	now := m.now()
-	if now.Sub(s.LastUsed) >= idleExpiry {
-		delete(m.sessions, c.Value)
+	if (m.remembered[key] && !now.Before(s.Created.Add(deviceLifetime))) || (!m.remembered[key] && now.Sub(s.LastUsed) >= idleExpiry) {
+		_ = m.removeLocked(key)
 		return nil, false
 	}
 	if renew {
 		s.LastUsed = now
 	}
 	cp := *s
+	cp.ID = c.Value
 	return &cp, true
 }
 
 // Session resolves the request's session and renews its idle timer.
 func (m *Manager) Session(r *http.Request) (*Session, bool) { return m.lookup(r, true) }
 
-func (m *Manager) drop(id string) {
+func (m *Manager) drop(id string) error {
 	m.mu.Lock()
-	delete(m.sessions, id)
-	m.mu.Unlock()
+	defer m.mu.Unlock()
+	return m.removeLocked(sessionKey(id))
 }
 
 // Alive says whether the request's session is still logged in, without renewing its idle timer:

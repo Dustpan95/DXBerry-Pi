@@ -145,6 +145,27 @@ func (s *ServerControl) missing(radio string) string {
 // Available reports whether browser audio can run for radio: the socket exists and the server
 // lists both <CARD> and <CARD>.tx. When not, reason says why.
 func (s *ServerControl) Available(radio string) (bool, string) {
+	if s.ReceiveOnly(radio) {
+		return false, "Browser audio is receive-only on this radio"
+	}
+	return s.availablePorts(radio, "sinks", []string{"", ".tx"})
+}
+
+func (s *ServerControl) ReceiveOnly(radio string) bool {
+	_, err := os.Stat(filepath.Join(s.runDir, radio, "receive-only"))
+	return err == nil
+}
+
+// ListenAvailable checks the capture source for a receive-only server. Available
+// remains the separate gate used by PTT before any keying operation.
+func (s *ServerControl) ListenAvailable(radio string) (bool, string) {
+	if s.ReceiveOnly(radio) {
+		return s.availablePorts(radio, "sources", []string{".in"})
+	}
+	return s.Available(radio)
+}
+
+func (s *ServerControl) availablePorts(radio, kind string, suffixes []string) (bool, string) {
 	if _, err := os.Stat(s.Socket(radio)); err != nil {
 		return false, s.missing(radio)
 	}
@@ -170,7 +191,7 @@ func (s *ServerControl) Available(radio string) (bool, string) {
 	}
 	pctx, pcancel := context.WithTimeout(context.Background(), pactlTimeout)
 	defer pcancel()
-	out, err := s.pactlFor(pctx, radio, "list", "short", "sinks")
+	out, err := s.pactlFor(pctx, radio, "list", "short", kind)
 	if err != nil {
 		return false, fmt.Sprintf("no sound server for %s: %v", radio, err)
 	}
@@ -180,9 +201,10 @@ func (s *ServerControl) Available(radio string) (bool, string) {
 			have[strings.TrimSpace(f[1])] = true
 		}
 	}
-	for _, want := range []string{card, card + ".tx"} {
+	for _, suffix := range suffixes {
+		want := card + suffix
 		if !have[want] {
-			return false, fmt.Sprintf("no sound server for %s: sink %s is missing", radio, want)
+			return false, fmt.Sprintf("no sound server for %s: %s %s is missing", radio, strings.TrimSuffix(kind, "s"), want)
 		}
 	}
 	return true, ""

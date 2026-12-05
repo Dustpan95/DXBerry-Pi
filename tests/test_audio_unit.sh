@@ -186,3 +186,13 @@ test_flrig_session_leaves_the_sound_server_alone() (
   dxb_screen_audio_stopped flrig radio2
   assert_not_contains "$(cat "$TEST_TMP/calls")" "dxberry-audio"
 )
+
+test_receive_only_server_opens_capture_without_playback() (
+  au_env
+  mkdir -p "$DXB_AUDIO_DIR/codec"
+  DXB_AUDIO_RECEIVE_ONLY=1 "$AU_BIN" run codec
+  assert_contains "$(cat "$TEST_TMP/pulse-argv")" "source_name=CODEC.in"
+  assert_not_contains "$(cat "$TEST_TMP/pulse-argv")" "module-alsa-sink"
+  assert_not_contains "$(cat "$TEST_TMP/pulse-argv")" "sink_name=CODEC.tx"
+  [[ -f $DXB_AUDIO_DIR/codec/receive-only ]] || _fail "missing receive-only marker"
+)

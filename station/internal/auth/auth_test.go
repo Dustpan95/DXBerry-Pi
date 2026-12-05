@@ -429,3 +429,53 @@ func TestLoginAcceptsSudoersAdmin(t *testing.T) {
 		t.Fatalf("bob: %d %s", rec.Code, rec.Body)
 	}
 }
+
+func TestRememberedDeviceRestartsExpiresAndSignsOut(t *testing.T) {
+	clk := &clock{t: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)}
+	dir := filepath.Join(t.TempDir(), "devices")
+	open := func() *rig {
+		m := auth.New(fakeAuth{}, fakeGroups{"dietpi": true}, clk.now)
+		if err := m.OpenDevices(dir); err != nil {
+			t.Fatal(err)
+		}
+		return &rig{h: httpapi.New(httpapi.Config{Auth: m, Routes: m.Register}).Handler, clk: clk}
+	}
+	r := open()
+	login := func() *http.Cookie {
+		rec := r.do("POST", "/api/auth/login", `{"user":"dietpi","password":"right","remember":true}`, "local", nil)
+		c := cookieOf(t, rec)
+		if c.MaxAge != 30*86400 || !c.Secure || !c.HttpOnly {
+			t.Fatal("missing persistent cookie settings")
+		}
+		return c
+	}
+	check := func(c *http.Cookie) int { return r.do("GET", "/api/auth/check", "", "local", withCookie(c)).Code }
+	first, second := login(), login()
+	plain := cookieOf(t, r.login("dietpi", "right"))
+	files, err := os.ReadDir(dir)
+	if err != nil || len(files) != 2 {
+		t.Fatal("expected two device records")
+	}
+	for _, f := range files {
+		b, err := os.ReadFile(filepath.Join(dir, f.Name()))
+		if err != nil || strings.Contains(f.Name()+string(b), first.Value) || strings.Contains(f.Name()+string(b), second.Value) {
+			t.Fatal("unexpected bearer token in storage")
+		}
+	}
+	clk.t = clk.t.Add(24 * time.Hour)
+	r = open()
+	if check(first) != 200 || check(plain) != 401 {
+		t.Fatal("wrong session restored")
+	}
+	if rec := r.do("POST", "/api/auth/logout", "", "local", withCookie(first)); rec.Code != 200 {
+		t.Fatal(rec.Code)
+	}
+	r = open()
+	if check(first) != 401 || check(second) != 200 {
+		t.Fatal("device logout failed")
+	}
+	clk.t = clk.t.Add(29 * 24 * time.Hour)
+	if check(second) != 401 {
+		t.Fatal("device lifetime exceeded")
+	}
+}

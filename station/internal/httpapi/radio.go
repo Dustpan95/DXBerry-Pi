@@ -67,7 +67,8 @@ type RadioAPI struct {
 	Audio func(radio string) PTTAudio
 	// Available says whether a radio's sound server can carry browser audio, and why not (the GET
 	// answer's audio field; nil: no browser audio).
-	Available func(radio string) (bool, string)
+	Available   func(radio string) (bool, string)
+	ReceiveOnly func(radio string) bool
 	// Settings is a radio's station settings, for its PTT timeout (nil: the defaults).
 	Settings func(radio string) settings.RadioSettings
 	// Notify sends a notice to every tab (nil: none are sent).
@@ -610,8 +611,9 @@ func (a *RadioAPI) post(fn func(r *http.Request, in *rig.Intents, b *radioBody, 
 
 // audioView is whether the radio's sound server can carry browser audio, and why not.
 type audioView struct {
-	Available bool   `json:"available"`
-	Reason    string `json:"reason"`
+	ReceiveOnly bool   `json:"receive_only,omitempty"`
+	Available   bool   `json:"available"`
+	Reason      string `json:"reason"`
 }
 
 // pttView is the radio's PTT window as the page shows it.
@@ -659,6 +661,7 @@ func (a *RadioAPI) get(w http.ResponseWriter, r *http.Request) {
 		out.Guard.Active, out.Guard.Latched, out.Guard.Reason = g.View()
 	}
 	out.Audio.Available, out.Audio.Reason = a.available(rec.Name)
+	out.Audio.ReceiveOnly = a.ReceiveOnly != nil && a.ReceiveOnly(rec.Name)
 	on, pttTab, timeout, method := a.pttFor(rec).State()
 	out.PTT = pttView{On: on, TimeoutS: int(timeout / time.Second), Method: method}
 	if tab, ok := tabToken(r, nil); ok && on && pttTab == session.TabID(sess.ID, tab) {

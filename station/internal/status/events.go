@@ -315,6 +315,7 @@ func (s *Status) events(w http.ResponseWriter, r *http.Request, alive func(*http
 	if s.onSock != nil {
 		onClosed = s.onSock(r)
 	}
+	resume := make(chan struct{}, 1)
 	watched := make(chan string, 16) // radios whose level just went up: send their state now
 	defer func() {
 		cancel()
@@ -333,6 +334,13 @@ func (s *Status) events(w http.ResponseWriter, r *http.Request, alive func(*http
 			if err != nil {
 				cancel()
 				return
+			}
+			if string(data) == `{"type":"resume"}` {
+				select {
+				case resume <- struct{}{}:
+				default:
+				}
+				continue
 			}
 			if radio := s.handleFrame(sk, data); radio != "" {
 				select {
@@ -407,6 +415,10 @@ func (s *Status) events(w http.ResponseWriter, r *http.Request, alive func(*http
 		select {
 		case <-ctx.Done():
 			return
+		case <-resume:
+			if !send([]byte(`{"type":"resumed"}`)) {
+				return
+			}
 		case <-updates:
 			if !send(s.message()) {
 				return
