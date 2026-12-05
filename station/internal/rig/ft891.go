@@ -105,3 +105,54 @@ func (in *Intents) menuValue(ctx context.Context, id string, value *string) Resu
 	}
 	return Result{OK: true, Reading: reading}
 }
+
+// PanelAction runs an explicitly confirmed front-panel gesture with a fresh model
+// and receive-state check on the same serialized connection as the gesture.
+func (in *Intents) PanelAction(ctx context.Context, op, value string) Result {
+	_, caps, bad := in.check("panel")
+	if bad != nil {
+		return *bad
+	}
+	if caps.ModelName != "FT-891" {
+		return in.refuse("panel", "This radio has no FT-891 front panel", "Refresh the radio desk")
+	}
+	switch op {
+	case "reset":
+		if value != "0" && value != "1" && value != "2" {
+			return Result{Reason: "Choose a reset scope"}
+		}
+		op = "EX1701"
+	case "EU", "ED":
+		if len(value) != 3 || (value[0] != '0' && value[0] != '8') || value[1] < '0' || value[1] > '9' || value[2] < '0' || value[2] > '9' || value[1:] == "00" {
+			return Result{Reason: "Choose a knob and between 1 and 99 steps"}
+		}
+	case "EK":
+		if value != "" {
+			return Result{Reason: "Unexpected button value"}
+		}
+	default:
+		return Result{Reason: "Unknown panel action"}
+	}
+	if in.Owners != nil {
+		if _, held := in.Owners.Holder(in.Radio); held {
+			return Result{Reason: "Release the transmitter before using front-panel actions"}
+		}
+	}
+	err := in.Poller.Write(ctx, func(link Commander) error {
+		id, err := catReply(ctx, link, "ID;", "ID")
+		if err != nil || id != "0650" {
+			return fmt.Errorf("radio identity unconfirmed")
+		}
+		tx, err := catReply(ctx, link, "TX;", "TX")
+		if err != nil || tx != "0" {
+			return fmt.Errorf("radio must confirm it is receiving")
+		}
+		// A reset may immediately restart the radio. Never replay a silent setter.
+		_, err = catReply(ctx, link, op+value+";ID;", "ID")
+		return err
+	}, nil)
+	if err != nil {
+		return Result{Reason: "Front-panel action unconfirmed", Fix: "Check the radio before retrying"}
+	}
+	return Result{OK: true}
+}

@@ -349,30 +349,21 @@ Supported FT-891 and FT-991 USB power control checks PTT before switching off.
 
 **When WSJT-Z opens** selects the operating mode for the next fresh launch,
 including dashboard, timer, MQTT and boot starts. **Manual** is the default.
-On **Radio desk → Open VFO → Radio controls**, RF preamplifier and attenuator stages use the
-dB choices reported by the connected driver. Choose a stage and press **Apply** to see the radio's
-readback. **Other radio features** lists the model's levels, meters, functions, parameters,
-numeric extensions and supported tuning controls. **Read** refreshes a value without changing it.
-The same signed-in API accepts `POST /api/radio/{radio}/control` with
-`{"name":"level/PREAMP"}` to read, or an additional `"setting":"10"` to request 10 dB
-when supported. The radio's GET response lists the control IDs and valid choices under `caps.Controls`.
-For specialized commands, **Hamlib command access → Open Hamlib console** opens rigctl connected to that
-radio as the signed-in user. Enter `?` for its command list. Radios using flrig can also open its native front panel.
+Open **Radio desk → Open VFO → Radio controls** and search for the setting you want.
+For example, search **preamp**, choose a gain stage, and press **Apply**. The desk shows
+the stages supported by the connected radio. **Refresh** reads the value again.
+Meter readings have no Apply button. Radios using flrig can also open its front panel.
 
-On a Yaesu FT-891, **Other radio features → FT-891 setup menu** lists individual settings by
-their front-panel number. For example, read DATA IN SELECT (08-09) with
-`POST /api/radio/{radio}/control` and `{"name":"menu/0809"}`. Supplying `"setting":"1"`
-selects the rear input and returns the radio's readback. Firmware versions are read-only.
-The reset action is available in the Hamlib console. Changing the CAT baud rate can require
-updating the radio's connection settings before readback succeeds.
+On the FT-891, search **Digital audio input** to choose **Front microphone** or
+**Rear DATA jack**. Search **Digital push-to-talk input** to choose the keying line separately.
+You can also search by front-panel menu number. The same picker includes VFO, clarifier,
+filter, memory, meter, display and keyer settings. Memory forms accept frequencies in MHz and
+channel names as text. Copy, store and reset actions require confirmation. Changing the radio
+connection speed can require reconnecting the station at the new speed.
 
-**FT-891 native CAT commands** lists the operating commands with their read and write directions
-and links to the corresponding parameter tables. Select **Read** to query the radio.
-The authenticated `POST /api/radio/{radio}/cat` API takes `{"name":"PA","setting":"0","write":false}`
-to read the preamp. For an operating command with a silent setter, use its read operation to
-check the result. PTT, tuner and power actions have dedicated controls. For keyer playback,
-panel key events and other manual operations, the Hamlib console accepts Yaesu frames, such as
-`w ID;` for the model identifier. [Yaesu FT-891 CAT reference](https://www.yaesu.com/Files/4CB893D7-1018-01AF-FA97E9E9AD48B50C/FT-891_CAT_OM_ENG_1909-C.pdf)
+Use the desk's transmitter and antenna tuner controls for PTT and tuning. Start on-air CW
+and voice memory playback at the radio. Available settings on other models depend on what
+their driver exposes.
 
 Under **Operating profile**, choose a digital mode and band. WSJT-Z uses its working
 frequency table for the current region and mode. The Hamlib model determines which radio levels

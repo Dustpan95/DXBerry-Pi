@@ -273,6 +273,12 @@ func (a *RadioAPI) Register(mux *http.ServeMux) {
 		}
 		return in.NativeCAT(r.Context(), *b.Name, *b.Setting, *b.Write)
 	})
+	post("panel", func(r *http.Request, in *rig.Intents, b *radioBody, _ *Session) rig.Result {
+		if b.Name == nil || b.Setting == nil || b.Confirm == nil || !*b.Confirm {
+			return badBody()
+		}
+		return in.PanelAction(r.Context(), *b.Name, *b.Setting)
+	})
 	post("control", func(r *http.Request, in *rig.Intents, b *radioBody, _ *Session) rig.Result {
 		if b.Name == nil {
 			return badBody()
@@ -359,6 +365,7 @@ func (a *RadioAPI) Register(mux *http.ServeMux) {
 // radioBody is every intent's JSON body; a field a route needs is a pointer so a missing one is
 // told from a zero.
 type radioBody struct {
+	Confirm  *bool    `json:"confirm"`
 	Write    *bool    `json:"write"`
 	Setting  *string  `json:"setting"`
 	HZ       *int64   `json:"hz"`
