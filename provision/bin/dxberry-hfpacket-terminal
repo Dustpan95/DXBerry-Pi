@@ -32,6 +32,8 @@ call=$(awk '$1 == "MYCALL" {print $2; exit}' "$1")
 direwolf -t 0 -c "$1" >&2 &
 modem=$!
 client=
+# Invoked by the EXIT trap.
+# shellcheck disable=SC2317
 cleanup() {
   if [[ -n $client ]]; then
     kill "$client" 2>/dev/null || true
