@@ -174,6 +174,7 @@
   let evTimer = null;
   let evDelay = EV_MIN;
   let evOnStatus = null;
+  let resumeTimer = null;
   let evWatching = false;  // the visibility listener is in place
   const evKeep = [];       // functions that say the socket must stay open while hidden
   const evHandlers = {};   // message type -> functions, for the types besides "status"
@@ -207,6 +208,7 @@
     evSock = s;
     s.onopen = () => {
       if (evSock !== s) return;
+      clearTimeout(resumeTimer); resumeTimer = null;
       evOpen = true;
       evDelay = EV_MIN;
       showLink(false);
@@ -216,6 +218,7 @@
       if (evSock !== s) return;
       let m = null;
       try { m = JSON.parse(e.data); } catch (x) { m = null; }
+      if (m?.type === "resumed") { clearTimeout(resumeTimer); resumeTimer = null; return; }
       if (m && m.type === "status" && m.data && evOnStatus) evOnStatus(m.data);
       else if (m && typeof m.type === "string" && evHandlers[m.type]) for (const f of evHandlers[m.type]) f(m);
     };
@@ -243,7 +246,13 @@
     if (dxb.hidden && !evRest()) return;
     if (evTimer !== null) { clearTimeout(evTimer); evTimer = null; }
     evDelay = EV_MIN;
-    if (!dxb.hidden) { evConnect(); return; }
+    if (!dxb.hidden) { evResume(); return; }
+    evDetach();
+  }
+
+  function evDetach() {
+    clearTimeout(resumeTimer);
+    resumeTimer = null;
     const s = evSock;
     const was = evOpen;
     evSock = null;
@@ -251,6 +260,24 @@
     if (s) { try { s.close(); } catch (e) { /* already gone */ } }
     showLink(false);
     if (was) for (const f of evCloseFns) f();
+  }
+
+  // Safari can thaw a socket that still reports OPEN but carries no frames.
+  // Keep a healthy transmitter claim. Replace only the unresponsive connection.
+  function evResume() {
+    if (!evWant || dxb.hidden) return;
+    if (!evSock) { evConnect(); return; }
+    const old = evSock;
+    clearTimeout(resumeTimer);
+    resumeTimer = setTimeout(() => {
+      resumeTimer = null;
+      if (evSock !== old || dxb.hidden) return;
+      evDetach();
+      evConnect();
+    }, 5000);
+    if (evOpen) {
+      try { old.send(JSON.stringify({type:"resume"})); } catch (_) { evDetach(); evConnect(); }
+    }
   }
 
   const events = {
@@ -273,6 +300,8 @@
       if (!evWatching) {
         evWatching = true;
         document.addEventListener("visibilitychange", evVisibility);
+        window.addEventListener("pageshow", (e) => { if (e.persisted) evResume(); });
+        window.addEventListener("online", evResume);
       }
       evConnect();
     },
@@ -293,10 +322,16 @@
     runJSON: (args, input) => run(args, input).then(JSON.parse),
     ws: (path) => new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + path),
     get hidden() { return document.hidden; },
-    onVisible(fn) { document.addEventListener("visibilitychange", () => { if (!document.hidden) fn(); }); },
+    onVisible(fn) {
+      document.addEventListener("visibilitychange", () => { if (!document.hidden) fn(); });
+      window.addEventListener("pageshow", (e) => { if (e.persisted && !document.hidden) fn(); });
+    },
     logout() {
       const done = () => location.assign("/login");
-      return fetch("/api/auth/logout", { method: "POST", credentials: "same-origin" }).then(done, done);
+      return fetch("/api/auth/logout", { method: "POST", credentials: "same-origin" }).then((r) => {
+        if (!r.ok) throw new Error();
+        done();
+      }).catch(() => { window.alert("Sign-out could not be confirmed. Reconnect to the station and try again."); });
     },
     openLog,
     toLogin,

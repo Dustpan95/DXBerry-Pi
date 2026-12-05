@@ -201,6 +201,7 @@
   function pttWhy(owner, audio, hasAudio) {
     if (!hasAudio) return "This page has no browser audio.";
     if (!audio || !audio.available) return capitalize(String((audio && audio.reason) || "no browser audio on this radio")) + ".";
+    if (audio.receive_only) return "Browser audio is receive-only on this radio.";
     if (!owner || owner.kind !== "tab" || !owner.mine) return "Take the transmitter first.";
     return "";
   }
@@ -937,7 +938,7 @@
   // window losing focus, the page being hidden) sends "ptt off" exactly once, after the "on" has
   // been answered so the two cannot cross. The station drops PTT by itself when the heartbeat
   // stops, at the radio's timeout, on STOP or when the owner's socket closes, and says so.
-  const talkable = () => !!(S.audio && S.audio.available);
+  const talkable = () => !!(S.audio && S.audio.available && !S.audio.receive_only);
   const audioReason = () => audioWhy(S.audio, S.rec, S.owner, !!window.dxbAudio);
   const guardLatched = () => !!(S.guard && S.guard.active && S.guard.latched);
   const pttReason = () => pttWhy(S.owner, S.audio, !!window.dxbAudio) || (guardLatched() ? "SWR guard is latched: see the banner above." : "");
@@ -1159,7 +1160,7 @@
   }
 
   function micOpen() {
-    if (S.micLabel !== null || S.micAsking || audioReason()) return;
+    if (S.micLabel !== null || S.micAsking || S.audio?.receive_only || audioReason()) return;
     S.micAsking = true;
     paint();
     window.dxbAudio.openMic().then((r) => {
@@ -1204,8 +1205,8 @@
       listen.classList.toggle("is-armed", S.armed && !S.listening && !reason);
       const micOn = S.micLabel !== null;
       setText(mic, micOn ? "Microphone ready" : S.micAsking ? "Asking for the microphone…" : "Microphone");
-      if (reason || micOn || S.micAsking) mic.setAttribute("disabled", ""); else mic.removeAttribute("disabled");
-      setText(micLine, micOn
+      if (reason || S.audio?.receive_only || micOn || S.micAsking) mic.setAttribute("disabled", ""); else mic.removeAttribute("disabled");
+      setText(micLine, S.audio?.receive_only ? "Browser audio is receive-only on this radio." : micOn
         ? `Microphone: ${S.micLabel || "the browser's default"}. It is used only while PTT is held.`
         : "The microphone is asked for once and used only while PTT is held.");
       why.hidden = !reason;
@@ -1449,6 +1450,7 @@
   // ---- data ----------------------------------------------------------------------------------
   function loadAll() {
     const seq = ++S.loadSeq;
+    const previousState = S.st;
     return dxb.api("GET", `/api/radio/${name}`).then((j) => {
       // a slow poll's older answer must not undo a newer one (a claim that just landed)
       if (seq < S.loadDone) return;
@@ -1473,7 +1475,7 @@
       S.audio = j.audio || null;
       S.ptt = j.ptt || null;
       S.guard = j.guard || null;
-      if (j.state && !S.st) S.st = j.state;
+      if (j.state && S.st === previousState) S.st = j.state;
       S.found = true;
       build();
       // the radio's audio went away under this tab (a program took the sound card, the sound

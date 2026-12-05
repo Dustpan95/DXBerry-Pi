@@ -30,6 +30,7 @@ cat > "$DXB_FAKE_DIR/pacat.stdin"
 		"pactl": `#!/bin/bash
 echo "$@" >> "$DXB_FAKE_DIR/pactl.argv"
 case "$*" in
+*"list short sources"*) printf '%b' "$DXB_FAKE_SOURCES" ;;
 *"list short sinks"*) printf '%b' "$DXB_FAKE_SINKS" ;;
 *load-module*) echo "${DXB_FAKE_MODULE:-7}" ;;
 esac

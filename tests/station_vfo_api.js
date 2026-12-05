@@ -27,7 +27,7 @@ const ctx = {
   document: { hidden: false, getElementById: stubEl, addEventListener() {}, createElement: stubEl },
   location: { pathname: process.argv[3] || "/radio/ic7300", search: "", hash: "", protocol: "https:", host: "pi.local", assign: (u) => assigned.push(u) },
   fetch, JSON, encodeURIComponent, Promise, setInterval() {}, setTimeout() { return 1; }, clearTimeout() {}, Date, Math, String,
-  WebSocket: FakeSocket, crypto: { randomUUID: () => "uuid-" + ++uuid },
+  addEventListener() {}, WebSocket: FakeSocket, crypto: { randomUUID: () => "uuid-" + ++uuid },
 };
 ctx.window = ctx;
 vm.createContext(ctx);

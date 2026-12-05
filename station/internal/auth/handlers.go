@@ -26,12 +26,10 @@ func logUser(u string) string {
 	return u
 }
 
-func setCookie(w http.ResponseWriter, value string, expire bool) {
+func setCookie(w http.ResponseWriter, value string, age int) {
 	c := &http.Cookie{Name: cookieName, Value: value, Path: "/", HttpOnly: true, Secure: true,
 		SameSite: http.SameSiteStrictMode}
-	if expire {
-		c.MaxAge = -1
-	}
+	c.MaxAge = age
 	http.SetCookie(w, c)
 }
 
@@ -54,6 +52,7 @@ func (m *Manager) Login(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		User     string `json:"user"`
 		Password string `json:"password"`
+		Remember bool   `json:"remember"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&body); err != nil {
 		writeError(w, http.StatusBadRequest, "bad request")
@@ -84,9 +83,17 @@ func (m *Manager) Login(w http.ResponseWriter, r *http.Request) {
 		refuse(http.StatusForbidden, "this account cannot administer the Pi", "not in sudo")
 		return
 	}
-	s := m.create(body.User, addr)
+	s, err := m.create(body.User, addr, body.Remember)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "could not save the session")
+		return
+	}
+	age := 0
+	if body.Remember {
+		age = int(deviceLifetime.Seconds())
+	}
 	slog.Info("login ok", "user", logUser(body.User), "from", addr)
-	setCookie(w, s.ID, false)
+	setCookie(w, s.ID, age)
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "user": s.User})
 }
 
@@ -96,9 +103,12 @@ func (m *Manager) Logout(w http.ResponseWriter, r *http.Request) {
 		if s, ok := m.lookup(r, false); ok {
 			slog.Info("logout", "user", logUser(s.User), "from", sourceAddr(r))
 		}
-		m.drop(c.Value)
+		if err := m.drop(c.Value); err != nil {
+			writeError(w, http.StatusInternalServerError, "could not sign out this device")
+			return
+		}
 	}
-	setCookie(w, "", true)
+	setCookie(w, "", -1)
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 

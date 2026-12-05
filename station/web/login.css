@@ -7,3 +7,6 @@ button { margin-top: 1.25rem; padding: 0.6rem 1.2rem; font-size: 1rem; }
 #error { color: #ff8a80; min-height: 1.4em; }
 .note { font-size: 0.85rem; color: #aab; margin-top: 2rem; }
 a { color: #8ab4f8; }
+
+.remember { display: flex; gap: .5rem; align-items: center; }
+.remember input { width: auto; margin: 0; }

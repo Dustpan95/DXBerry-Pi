@@ -114,6 +114,9 @@ func main() {
 
 	slog.SetDefault(slog.New(slog.NewTextHandler(os.Stderr, nil)))
 	mgr := auth.New(auth.PAM{Service: "dxberry"}, auth.DefaultGroups(), time.Now)
+	if err := mgr.OpenDevices(filepath.Join(*state, "trusted-devices")); err != nil {
+		slog.Error("remembered sign-in unavailable", "err", err)
+	}
 	runner := cli.New(*bin, nil)
 	if presetState, err := filepath.Abs(*state); err != nil {
 		log.Print("preset definitions unavailable: station state path cannot be resolved")
@@ -171,11 +174,12 @@ func main() {
 	audioCtl := audio.NewServerControl(runner, *audioRun)
 	audioCtl.Radios = rw
 	bridges := audio.NewBridges(audioCtl, audio.DefaultPorts, slog.Default())
-	audioAPI := &httpapi.AudioAPI{Auth: mgr, Radios: rw, Available: audioCtl.Available, Alive: mgr.Alive,
+	audioAPI := &httpapi.AudioAPI{Auth: mgr, Radios: rw, Available: audioCtl.ListenAvailable, Alive: mgr.Alive,
 		Bridge: func(radio string) (httpapi.AudioBridge, bool) { return audioBridge{bridges.Get(radio)}, true }}
 	// PTT: the radio's bridge lets the owner's microphone through, the sound server loops <CARD>.tx
 	// into the card, and a digirig_tone radio is keyed by a stereo tone into <CARD>.tx
-	radioAPI.Available = audioCtl.Available
+	radioAPI.Available = audioCtl.ListenAvailable
+	radioAPI.ReceiveOnly = audioCtl.ReceiveOnly
 	radioAPI.Audio = func(radio string) httpapi.PTTAudio {
 		return httpapi.PTTAudio{Bridge: bridges.Get(radio), Server: audioCtl, Tone: func() rig.TonePlayer {
 			p := audio.NewPlayback(audioCtl.Server(radio), audio.Card(radio)+".tx")

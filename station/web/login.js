@@ -35,6 +35,12 @@
     }).catch(function () {});
   });
 
+  // A restored or externally opened tab may have reached login before its
+  // same-origin cookie was available on the top-level navigation.
+  fetch("/api/auth/check", {credentials:"same-origin", cache:"no-store"}).then(function (res) {
+    if (res.status === 200) window.location.replace(nextPath());
+  }).catch(function () {});
+
   form.addEventListener("submit", function (ev) {
     ev.preventDefault();
     show("");
@@ -45,7 +51,8 @@
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         user: document.getElementById("user").value,
-        password: document.getElementById("password").value
+        password: document.getElementById("password").value,
+        remember: document.getElementById("remember").checked === true
       })
     }).then(function (res) {
       return res.json().catch(function () { return {}; }).then(function (body) {

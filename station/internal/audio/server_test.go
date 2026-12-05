@@ -209,3 +209,19 @@ func TestAvailableNamesGraywolfAsTheCardsHolder(t *testing.T) {
 		t.Fatalf("got %v %q", ok, why)
 	}
 }
+
+func TestReceiveOnlyCaptureDoesNotAuthorizePTT(t *testing.T) {
+	c, _ := fakeAudioCLI(t, `{"card":"RADIO1","present":true}`, 0)
+	s, _ := control(t, c, "radio1", "")
+	s.Env = append(s.Env, "DXB_FAKE_SOURCES=0\\tRADIO1.in\\tmodule-alsa-source.c\\ts16le\\n")
+	makeSocket(t, s, "radio1")
+	if err := os.WriteFile(filepath.Join(filepath.Dir(s.Socket("radio1")), "receive-only"), nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if ok, why := s.ListenAvailable("radio1"); !ok {
+		t.Fatal(why)
+	}
+	if ok, _ := s.Available("radio1"); ok {
+		t.Fatal("receive-only server allowed transmit")
+	}
+}

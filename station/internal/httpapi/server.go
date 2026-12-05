@@ -140,6 +140,7 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			case isAPI:
 				writeError(w, http.StatusUnauthorized, "login required")
 			case isPageRequest(r):
+				w.Header().Set("Cache-Control", "no-store")
 				http.Redirect(w, r, "/login?next="+url.QueryEscape(r.URL.RequestURI()), http.StatusSeeOther)
 			default:
 				writeError(w, http.StatusUnauthorized, "login required")
@@ -194,7 +195,7 @@ func (s *server) serveFile(w http.ResponseWriter, r *http.Request, name string) 
 		writeError(w, http.StatusNotFound, "not found")
 		return
 	}
-	if s.cfg.Dev {
+	if s.cfg.Dev || path.Ext(name) == ".html" {
 		w.Header().Set("Cache-Control", "no-store")
 	}
 	http.ServeContent(w, r, name, info.ModTime(), bytes.NewReader(data))

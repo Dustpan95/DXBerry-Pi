@@ -21,6 +21,7 @@ async function test() {
     assert.equal(await check(), 401);
     await page.getByLabel("User", { exact: true }).fill("fixtureadmin");
     await page.getByLabel("Password", { exact: true }).fill(password);
+    await page.getByRole("checkbox", {name: /Keep me signed in/}).check();
     await Promise.all([
       page.waitForURL(origin + "/"),
       page.getByRole("button", { name: "Log in" }).click(),
@@ -28,6 +29,7 @@ async function test() {
     assert.equal(await check(), 200);
     const session = (await context.cookies()).find(cookie => cookie.name === "dxb_session");
     assert.ok(session && session.secure && session.httpOnly && session.sameSite === "Strict");
+    assert.ok(session.expires > Date.now()/1000 + 29*86400);
     assert.equal(session.domain, "dxberry.local");
     assert.equal(session.path, "/");
     assert.equal(await page.evaluate(() => document.cookie.includes("dxb_session=")), false);
