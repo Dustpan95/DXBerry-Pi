@@ -680,8 +680,8 @@
   function inputField(f) {
     if (f.options) return h("select", {"aria-label":f.label, required:true},
       h("option", {value:""}, "Choose…"), f.options.map(([value,label])=>h("option",{value,disabled:f.readOnly?.includes(value)},label)));
-    return h("input", {type:f.text?"text":"number", "aria-label":f.label, required:!f.optional,
-      maxlength:f.text?f.width:null, min:f.min, max:f.max, step:f.step || "any", inputmode:f.text?"text":"decimal"});
+    return h("input", {type:f.clock?"time":f.text?"text":"number", "aria-label":f.label, required:!f.optional,
+      maxlength:f.text?f.width:null, min:f.clock?null:f.min, max:f.clock?null:f.max, step:f.clock?1:f.step || "any", inputmode:f.text?"text":"decimal"});
   }
   function displayValue(f, value) {
     if (f.options) return f.options.find(([k])=>k===value)?.[1] || "Unrecognized choice";
@@ -693,8 +693,7 @@
     const native=!!item.op, readable=native?item.read:c.Read, writable=native?item.write:c.Write;
     const scaled=v=>v==null?undefined:rounded(v*item.scale);
     const fields=native ? item.fields : [{label,unit:item.unit,min:scaled(c.Min),max:scaled(c.Max),
-      step:scaled(c.Step || (c.Integer ? 1 : 0)) || "any",
-      options:c.Options?.length ? c.Options.map(o=>[o.Value,window.dxbRadioControls.choice(o.Label)]) : null}];
+      clock:item.clock, step:scaled(c.Step || (c.Integer ? 1 : 0)) || "any", options:item.options}];
     const pick=native && typeof item.selector==="object" ? inputField(item.selector) : null;
     const inputs=fields.filter(f=>typeof f!=="string").map(inputField);
     const status=h("div",{role:"status",class:"rig-reading"});
@@ -708,7 +707,7 @@
       if (typeof f==="string") continue;
       const input=inputs[pos++];
       if (writable) editor.append(h("label",{class:"rig-field"}, f.label + (f.unit?" ("+f.unit+")":""),
-        input, !f.options && f.min!=null && f.max!=null ? h("small", {class:"muted"},
+        input, !f.clock && !f.options && f.min!=null && f.max!=null ? h("small", {class:"muted"},
           f.min+" to "+f.max+(f.unit?" "+f.unit:"")) : null));
     }
     editor.append(h("div",{class:"actions"},writable?apply:null,readable?read:null),status);
@@ -756,10 +755,22 @@
           }
         } else {
           const body={name:item.id};
-          if (write) body.setting=fields[0].options || item.scale===1 ? inputs[0].value : String(rounded(Number(inputs[0].value)/item.scale));
+          if (write) {
+            const v=inputs[0].value;
+            if(item.clock) {
+              const [h,m,s=0]=v.split(":").map(Number);
+              body.setting=String(h*3600+m*60+s);
+            } else body.setting=fields[0].options || item.scale===1 ? v : String(rounded(Number(v)/item.scale));
+          }
           status.textContent=write?"Applying…":"Reading…";
           const value=await call("control",body);
-          if (readable && value!=null && value!=="") values=[fields[0].options || item.scale===1 ? String(value) : String(scaled(Number(value)))];
+          if (readable && value!=null && value!=="") {
+            if(item.clock) {
+              const sec=Number(value);
+              if(!Number.isInteger(sec) || sec<0 || sec>86399) throw Error("The radio returned an invalid time.");
+              values=[[Math.floor(sec/3600),Math.floor(sec/60)%60,sec%60].map(n=>String(n).padStart(2,"0")).join(":")];
+            } else values=[fields[0].options || item.scale===1 ? String(value) : String(scaled(Number(value)))];
+          }
         }
         if (!values) {status.textContent="Sent to the radio. This action has no readback.";return;}
         let i=0;

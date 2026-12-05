@@ -97,7 +97,18 @@
     }
     const name = label || c.Label.replace(/_/g," ").replace(/^SPECTRUM /,"Spectrum ").replace(/\b[A-Z]{4,}\b/g,w=>w[0]+w.slice(1).toLowerCase());
     const groupName = menu ? groups[group] : {level:c.Write?"Levels":"Meters",func:"Switches",parm:"Station preferences",command:"Tuning and memory"}[c.Family];
-    return {id, label:name + (!menu && c.Family==="level" && ["NB","NR","COMP"].includes(c.Name) ? " level" : ""),
+    const named={
+      AFIF:{"0":"Receiver audio","1":"Intermediate frequency"},
+      AFIF_LAN:{"0":"Receiver audio","1":"Intermediate frequency"},
+      AFIF_WLAN:{"0":"Receiver audio","1":"Intermediate frequency"},
+      AFIF_ACC:{"0":"Receiver audio","1":"Intermediate frequency"},
+      METER:{"1":"Standing wave ratio","2":"Compression","4":"Automatic level control","8":"Final amplifier current",
+        "16":"Signal level","32":"Output power","64":"Final amplifier voltage","128":"Final amplifier temperature"}
+    };
+    let options=c.Options?.map(o=>[o.Value,choice(o.Label)]);
+    if (!options?.length && named[c.Name]) options=Object.entries(named[c.Name]);
+    if (!options?.length && c.Integer && c.Min===0 && c.Max===1) options=[["0","Off"],["1","On"]];
+    return {id, options, clock:c.Family==="parm" && c.Name==="TIME" && c.Max===86399, label:name + (!menu && c.Family==="level" && ["NB","NR","COMP"].includes(c.Name) ? " level" : ""),
       group:groupName, unit, scale, search:c.Label+" "+c.Name, c};
   }
   window.dxbRadioControls = {setting, choice};

@@ -151,7 +151,7 @@ test_station_dashboard_opens_programs_on_the_screen_page() {
 
 test_station_index_loads_the_page_scripts_in_order() {
   local got
-  got=$(grep -oE '<script src="[^"]+"' "$SP_WEB/index.html" | grep -oE '/[a-z.]+' | tr '\n' ' ')
+  got=$(grep -oE '<script src="[^"]+"' "$SP_WEB/index.html" | grep -oE '/[a-z0-9.-]+' | tr '\n' ' ')
   assert_eq "$got" "/app.js /dxberry.js /settings.js /updates.js /dashboard.js /programs.js /audio.js /wsjtx.js /ft891-controls.js /radio-controls.js /vfo.js /radiosettings.js "
 }
 
