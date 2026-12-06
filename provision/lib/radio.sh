@@ -102,8 +102,11 @@ dxb_radio_scan_cache() { DXB_RADIO_SCAN=$(dxb_radio_scan) || DXB_RADIO_SCAN='[]'
 # console lists as "plugged in, not set up". Needs DXB_RADIOS loaded and DXB_RADIO_SCAN filled.
 dxb_radio_unpinned() {
   jq -c --argjson r "$DXB_RADIOS" '
-    [$r.radios[] | (.audio, .cat, .hid, .ptt_serial) | select(. != null) | .path] as $pinned
-    | map(select(any(.functions[]; .path as $p | $pinned | any(. == $p)) | not))' <<< "$DXB_RADIO_SCAN"
+    [$r.radios[] | (.audio, .cat, .hid, .ptt_serial) | select(. != null)] as $pins
+    | map(select(any(.functions[]; . as $f | any($pins[];
+        .path == $f.path
+        and ((has("vidpid") | not) or .vidpid == $f.vidpid)
+        and ((has("serial") | not) or .serial == $f.serial))) | not))' <<< "$DXB_RADIO_SCAN"
 }
 
 # ---- record --------------------------------------------------------------------------------

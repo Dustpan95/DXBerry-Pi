@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Each test starts its own registry fixture.
+# shellcheck disable=SC2030,SC2031
 # shellcheck disable=SC1091,SC2034,SC2317
 source "$DXB_LIB/common.sh"
 source "$DXB_LIB/config.sh"
@@ -40,7 +42,7 @@ test_udev_rules_ptt_serial_and_no_audio() {
   dxb_radio_add cat1 '{"cat":"2","ptt_serial":"4","ptt_type":"RTS"}' > /dev/null
   local out; out=$(dxb_radio_udev_rules "$DXB_RADIOS")
   assert_contains "$out" 'SYMLINK+="dxberry/cat1-cat"'
-  assert_contains "$out" 'ENV{ID_PATH}=="*-usb-0:1.4:1.0", SYMLINK+="dxberry/cat1-ptt"'
+  assert_contains "$(grep -F 'SYMLINK+="dxberry/cat1-ptt"' <<< "$out")" 'ENV{ID_PATH}=="*-usb-0:1.4:1.0"'
   assert_not_contains "$out" 'ATTR{id}'
 }
 
@@ -88,6 +90,7 @@ test_modprobe_install_idempotent() {
 }
 
 test_aprs_buffer_is_scoped_to_each_opted_in_radio() (
+  local DXB_RADIOS
   udev_env
   DXB_APRS_PCM_FILE=$TEST_TMP/alsa/91-dxberry-aprs.conf
   DXB_RADIOS='{"radios":{"base":{"audio":{},"rigctld_port":4532,"aprs_capture":"buffered"},"field":{"audio":{},"rigctld_port":4540,"aprs_capture":"buffered"},"other":{"audio":{}}}}'
@@ -99,4 +102,31 @@ test_aprs_buffer_is_scoped_to_each_opted_in_radio() (
   DXB_RADIOS='{"radios":{}}'
   assert_ok dxb_radio_aprs_pcm_config
   [[ ! -e $DXB_APRS_PCM_FILE ]] || _fail "removed radio left a capture device"
+)
+
+test_swapped_usb_radios_keep_distinct_rules_and_discovery() (
+  local DXB_RADIOS
+  udev_env; digirig_record
+  DXB_RADIOS=$(jq '.radios.field = (.radios.radio1 | .cat.serial = "field-unit" | .audio.vidpid = "0c26:0036" | .hid = null)' <<< "$DXB_RADIOS")
+  local rules
+  rules=$(dxb_radio_udev_rules "$DXB_RADIOS")
+  assert_contains "$rules" 'ATTRS{serial}=="field-unit", SYMLINK+="dxberry/field-cat"'
+  assert_contains "$rules" 'ATTRS{serial}=="0001", SYMLINK+="dxberry/radio1-cat"'
+  # Replacing a saved interface at the same port must offer registration again.
+  DXB_RADIO_SCAN=$(jq 'map(.functions |= map(if .kind == "serial" then .serial = "new-unit" else . end))' <<< "$DXB_RADIO_SCAN")
+  assert_eq "$(dxb_radio_unpinned | jq -r '.[].functions[].serial')" new-unit
+  DXB_RADIOS=$(jq 'del(.radios.field) | del(.radios.radio1.cat.serial,.radios.radio1.cat.vidpid)' <<< "$DXB_RADIOS")
+  assert_eq "$(dxb_radio_unpinned)" '[]'
+)
+
+test_udev_serial_match_uses_nearest_device_and_literal_serial() (
+  udev_env
+  local dir=/devices/hub/adapter helper=$DXB_LIB/radio-usb-serial.sh
+  mkdir -p "$DXB_SYSFS_ROOT$dir/tty/ttyUSB1"
+  touch "$DXB_SYSFS_ROOT/devices/hub/idVendor" "$DXB_SYSFS_ROOT/devices/hub/idProduct" "$DXB_SYSFS_ROOT$dir/idVendor" "$DXB_SYSFS_ROOT$dir/idProduct"
+  echo parent > "$DXB_SYSFS_ROOT/devices/hub/serial"
+  assert_ok bash "$helper" "$dir/tty/ttyUSB1" s
+  printf '%s\n' 'unit[7]*|a b' > "$DXB_SYSFS_ROOT$dir/serial"
+  assert_ok bash "$helper" "$dir/tty/ttyUSB1" "s$(printf %s 'unit[7]*|a b' | base64 -w0)"
+  assert_fails bash "$helper" "$dir/tty/ttyUSB1" s
 )

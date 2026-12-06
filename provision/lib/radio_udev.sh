@@ -12,12 +12,27 @@ dxb_radio_udev_rules() {
   # Experimental until manager delivery and update/rollback integration pass.
   [[ ${DXB_RADIO_EVENT_QUEUE:-off} != on ]] || producer='/opt/dxberry/bin/dxberry-radio-event enqueue'
   head=$(< "$DXB_TEMPLATES/70-dxberry-radio.rules.head") || return 6
-  rules=$(jq -r '.radios | to_entries[] | .key as $n | .value as $r
+  rules=$(jq -r '
+    def pin:
+      if (.path | test("^usb-[0-9]+:[0-9.]+:[0-9]+[.][0-9]+$") | not) then error("invalid USB path") else . end
+      | "ENV{ID_PATH}==\"*-\(.path)\"" +
+        (if has("vidpid") then
+          if (.vidpid | test("^[0-9a-fA-F]{4}:[0-9a-fA-F]{4}$")) then
+            (.vidpid | ascii_downcase | split(":")) as $id |
+            ", ATTRS{idVendor}==\"\($id[0])\", ATTRS{idProduct}==\"\($id[1])\""
+          else error("invalid USB vendor/product ID") end
+        else "" end) +
+        (if has("serial") then
+          if (.serial | type) != "string" then error("invalid USB serial")
+          elif (.serial | test("^[A-Za-z0-9_.:-]+$")) then ", ATTRS{serial}==\"\(.serial)\""
+          else ", PROGRAM==\"/bin/bash /opt/dxberry/lib/radio-usb-serial.sh %p s\(.serial | @base64)\"" end
+        else "" end);
+    .radios | to_entries[] | .key as $n | .value as $r
     | "", "# \($n) - \($r.label // "" | gsub("[\r\n]"; " "))",
-      (if $r.audio then "SUBSYSTEM==\"sound\", KERNEL==\"card*\", ENV{ID_PATH}==\"*-\($r.audio.path)\", ATTR{id}=\"\($n | ascii_upcase)\", TAG+=\"dxberry-radio\"" else empty end),
-      (if $r.cat then "SUBSYSTEM==\"tty\", ENV{ID_PATH}==\"*-\($r.cat.path)\", SYMLINK+=\"dxberry/\($n)-cat\", TAG+=\"dxberry-radio\"" else empty end),
-      (if $r.ptt_serial then "SUBSYSTEM==\"tty\", ENV{ID_PATH}==\"*-\($r.ptt_serial.path)\", SYMLINK+=\"dxberry/\($n)-ptt\", TAG+=\"dxberry-radio\"" else empty end),
-      (if $r.hid then "SUBSYSTEM==\"hidraw\", ENV{ID_PATH}==\"*-\($r.hid.path)\", SYMLINK+=\"dxberry/\($n)-hid\", TAG+=\"dxberry-radio\"" else empty end)' <<< "$1") || return 6
+      (if $r.audio then "SUBSYSTEM==\"sound\", KERNEL==\"card*\", \($r.audio | pin), ATTR{id}=\"\($n | ascii_upcase)\", TAG+=\"dxberry-radio\"" else empty end),
+      (if $r.cat then "SUBSYSTEM==\"tty\", \($r.cat | pin), SYMLINK+=\"dxberry/\($n)-cat\", TAG+=\"dxberry-radio\"" else empty end),
+      (if $r.ptt_serial then "SUBSYSTEM==\"tty\", \($r.ptt_serial | pin), SYMLINK+=\"dxberry/\($n)-ptt\", TAG+=\"dxberry-radio\"" else empty end),
+      (if $r.hid then "SUBSYSTEM==\"hidraw\", \($r.hid | pin), SYMLINK+=\"dxberry/\($n)-hid\", TAG+=\"dxberry-radio\"" else empty end)' <<< "$1") || return 6
   printf '%s\n' "$head"
   [[ -z $rules ]] || printf '%s\n' "$rules"
   # Second rule: on remove, udev replays the tags from its database, which cannot be verified
