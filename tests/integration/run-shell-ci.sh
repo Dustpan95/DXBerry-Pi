@@ -14,6 +14,7 @@ shellcheck -x "${files[@]}"
 # Empty placeholders exercise packaging only; this image builds no deployable binary.
 for binary in dxberryd dxberry-preset dxberry-program-state dxberry-wsjtx-settings; do install -m 755 /dev/null "provision/bin/$binary"; done
 python3 tests/integration/test-automation.py
+python3 tests/integration/test-varac-profile.py
 xvfb-run -a python3 tests/integration/test-hfpacket-panel.py
 tests/run.sh
 build/build-image.sh --check

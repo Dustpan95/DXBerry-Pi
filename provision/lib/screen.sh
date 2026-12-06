@@ -40,7 +40,7 @@
 # seconds the session waits for Xvnc's X socket
 : "${DXB_XVNC_WAIT_S:=30}"
 # the env file's keys, in the order they are written
-DXB_SCREEN_KEYS='APP RADIO LABEL RADIO_LABEL INDEX DEVICE CARD RIGCTLD AUDIO SCREEN GEOMETRY DISPLAY_NUM WSJTZ_STARTUP_MODE WSJTZ_DIGITAL_MODE WSJTZ_BAND WSJTZ_LEVELS'
+DXB_SCREEN_KEYS='APP RADIO LABEL RADIO_LABEL INDEX DEVICE CARD RIGCTLD AUDIO SCREEN GEOMETRY DISPLAY_NUM VARAC_MODE VARAC_CALL VARAC_GRID VARAC_CAT WSJTZ_STARTUP_MODE WSJTZ_DIGITAL_MODE WSJTZ_BAND WSJTZ_LEVELS'
 
 # dxb_screen_split S: "APP RADIO". 2 when S is not a session name.
 dxb_screen_split() {
@@ -134,6 +134,23 @@ dxb_screen_env() {
     INDEX "$i" DEVICE "$(jq -r .device <<< "$w")" CARD "$(jq -r .card <<< "$w")" \
     RIGCTLD "$(jq -r .rigctld <<< "$w")" AUDIO "$(dxb_screen_audio "$a")" SCREEN "$(dxb_screen_wants_screen "$a")" \
     GEOMETRY "$DXB_SCREEN_GEOMETRY" DISPLAY_NUM "$(dxb_screen_display "$a" "$i")"
+  if [[ $a == varac ]]; then
+    local mode station cat_endpoint=
+    mode=$(jq -r --arg r "$r" '.radios[$r] | if .wiring == "names" then "manual" else (.varac_modem // "legacy") end' <<< "$DXB_RADIOS")
+    if [[ $mode == auto ]]; then
+      mode=$(jq -r --arg r "$r" '.radios[$r] |
+        if .ptt.method == "vox" then "vox"
+        elif (.ptt.method == "rigctld" and .rig.ptt_type != "NONE") or
+             (.ptt.method == "cm108" and .hid != null) or
+             (.ptt.method == "gpio" and .ptt.gpio_line != null) then "cat"
+        else "receive" end' <<< "$DXB_RADIOS")
+    fi
+    if jq -e --arg r "$r" '.radios[$r].cat != null' <<< "$DXB_RADIOS" > /dev/null; then
+      cat_endpoint=$(jq -r .rigctld <<< "$w")
+    fi
+    station=$(dxb_apps_station) || return 6
+    printf '%s=%q\n' VARAC_MODE "$mode" VARAC_CALL "$(jq -r .call <<< "$station")" VARAC_GRID "$(jq -r .grid <<< "$station")" VARAC_CAT "$cat_endpoint"
+  fi
 }
 
 # _dxb_screen_unq VALUE: a printf %q value read back as data (never evaluated): $'...' through

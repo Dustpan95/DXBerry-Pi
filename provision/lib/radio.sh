@@ -130,6 +130,7 @@ dxb_radio_validate() {
         (if ($n | test("^[a-z][a-z0-9]{0,11}$") | not) then bad("bad radio name " + $n) else empty end),
         (if ($r.ptt.method as $m | ["rigctld","cm108","gpio","vox","digirig_tone","none"] | index($m)) == null then bad($n + ": bad ptt method") else empty end),
         (if ($r.rig.ptt_type as $t | ["RIG","RTS","DTR","NONE"] | index($t)) == null then bad($n + ": bad ptt_type") else empty end),
+        (if (($r.varac_modem // "manual") as $m | ["auto","receive","manual"] | index($m)) == null then bad($n + ": bad VarAC modem") else empty end),
         (if ($r.wiring as $w | ["full","names"] | index($w)) == null then bad($n + ": bad wiring") else empty end),
         (if ($r.rig.control // "hamlib") as $c | ["hamlib","flrig"] | index($c) == null then bad($n + ": bad rig control") else empty end),
         (if ($r.rig.model | type) != "number" or $r.rig.model < 1 then bad($n + ": bad model") else empty end),
@@ -221,7 +222,7 @@ _dxb_radio_build() {
       ($d.defaults // {ptt: "vox", ptt_type: "NONE", model: 1, baud: 0}) as $df
       | {label: "", profile: ($d.profile // "generic"), audio: null, cat: null, hid: null, ptt_serial: null,
          ptt: {method: $df.ptt, gpio_line: null}, rig: {model: $df.model, baud: $df.baud, ptt_type: $df.ptt_type},
-         wiring: "full", owner: ""} + .' <<< "$r")
+         wiring: "full", varac_modem: "auto", owner: ""} + .' <<< "$r")
     # the DigiRig hid pin is implied by the audio candidate when the operator did not choose one
     if [[ $(jq -r '.hid' <<< "$r") == null ]]; then
       cand=$(jq -r '.audio // empty' <<< "$opts")
@@ -232,6 +233,7 @@ _dxb_radio_build() {
   fi
   r=$(jq -c --argjson o "$opts" '
     . + (if $o.label != null then {label: $o.label} else {} end)
+      + (if $o.varac_modem != null then {varac_modem: $o.varac_modem} else {} end)
       + (if $o.wiring != null then {wiring: $o.wiring} else {} end)
     | .ptt.method = ($o.ptt // .ptt.method) | .ptt.gpio_line = (if $o.gpio_line != null then $o.gpio_line else .ptt.gpio_line end)
     | .rig.model = ($o.model // .rig.model) | .rig.baud = ($o.baud // .rig.baud) | .rig.ptt_type = ($o.ptt_type // .rig.ptt_type)

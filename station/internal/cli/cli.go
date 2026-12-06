@@ -82,7 +82,7 @@ var (
 	reKeyValue = regexp.MustCompile(`^[A-Z][A-Z0-9_]*=[^\x00-\x1f\x7f]{0,256}$`)
 	// reLabel is the CLI's own rule for a radio label: printable ASCII, 40 at most, empty allowed.
 	reLabel  = regexp.MustCompile(`^[ -~]{0,40}$`)
-	reOption = regexp.MustCompile(`^--(audio|cat|hid|ptt-serial|ptt|ptt-type|wiring|label|rig-control|model|baud|gpio-line)$`)
+	reOption = regexp.MustCompile(`^--(audio|cat|hid|ptt-serial|ptt|ptt-type|wiring|varac-modem|label|rig-control|model|baud|gpio-line)$`)
 	reUnit   = regexp.MustCompile(`^(dxberry-[a-z0-9@._-]+|dxberryd|rigctld@[a-z0-9-]+|graywolf[a-z0-9-]*|gpsd|chrony|nginx|php[0-9.]*-fpm|mariadb)\.(service|timer|socket)$`)
 	reNumber = regexp.MustCompile(`^[1-9][0-9]{0,3}$`)
 	reProg   = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,31}$`)

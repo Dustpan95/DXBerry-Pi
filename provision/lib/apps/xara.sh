@@ -2,7 +2,7 @@
 # shellcheck shell=bash
 app_xara_kind() { echo radio; }
 app_xara_session() { echo yes; }
-app_xara_label() { echo 'XARA HF (receive only)'; }
+app_xara_label() { echo 'XARA HF'; }
 app_xara_multi() { echo no; }   # The local client ports are shared.
 app_xara_audio() { echo pulse; }
 app_xara_screen() { echo yes; }

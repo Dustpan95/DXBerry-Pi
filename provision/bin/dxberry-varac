@@ -1,7 +1,7 @@
 #!/bin/bash
 # VarAC keeps its database and settings beside its executable.
 set -euo pipefail
-[[ $# == 1 && $1 =~ ^[a-z][a-z0-9]{0,11}$ ]]
+[[ $# -ge 1 && $# -le 5 && $1 =~ ^[a-z][a-z0-9]{0,11}$ ]]
 src=${DXB_APPS_OPT:-/opt/dxberry-apps}/varac
 dir=$HOME/varac/$1
 umask 077
@@ -18,27 +18,46 @@ for file in VarAC_cat_commands.ini VarAC_UI_languages.ini VarAC_templates.ini; d
   cp "$src/$file" ".$file.default"
 done
 export ICED_BACKEND=tiny-skia
-if [[ ${DXB_VARAC_MODEM:-} != xara ]]; then exec ./VarAC; fi
+mode=${2:-legacy}
+case $mode in
+  manual) exec ./VarAC ;;
+  legacy) [[ ${DXB_VARAC_MODEM:-} == xara ]] || exec ./VarAC ;;
+  cat|vox|receive) ;;
+  *) echo "Unknown VarAC modem setting: $mode" >&2; exit 2 ;;
+esac
 
-# The session owns the radio's PulseAudio server. Keep the XARA trial receive-only.
+# The session supervises its modem and uses the selected radio’s named audio endpoints.
 modem=${DXB_APPS_OPT:-/opt/dxberry-apps}/xara/xara
 [[ -x $modem ]] || { echo "Install XARA under Programs before selecting it for VarAC." >&2; exit 6; }
 if (exec 3<>/dev/tcp/127.0.0.1/8300) 2>/dev/null; then
   echo "VarAC's HF modem port 8300 is already in use." >&2
   exit 6
 fi
-call=
-if [[ -r $HOME/.config/dxberry-xara/$1.call ]]; then read -r call < "$HOME/.config/dxberry-xara/$1.call"; fi
+call=${3:-}
+if [[ $mode == legacy && -z $call && -r $HOME/.config/dxberry-xara/$1.call ]]; then read -r call < "$HOME/.config/dxberry-xara/$1.call"; fi
 # Profiles created before the companion was added already have a VarAC callsign.
-if [[ -z $call || $call == N0CALL ]]; then
+if [[ $mode == legacy && ( -z $call || $call == N0CALL ) ]]; then
   if [[ -r VarAC.ini ]]; then
     call=$(awk -F= 'tolower($1) == "mycall" {sub(/\r$/, "", $2); print toupper($2); exit}' VarAC.ini)
   fi
 fi
-[[ $call =~ ^[A-Z0-9]{3,7}(-[0-9]{1,2})?$ && $call != N0CALL ]] ||
+[[ $call =~ ^[A-Z0-9]{3,7}(-[0-9]{1,2})?$ && $call != N0CALL && $call != NOCALL ]] ||
   { echo "Set your station callsign before starting the XARA modem." >&2; exit 6; }
-PULSE_SOURCE=${1^^}.in "$modem" --call "$call" --hf 500 --audio alsa \
-  --capture pulse --playback null --addr 127.0.0.1 --port 8300 --kiss-port 8100 &
+if [[ $mode != legacy ]]; then
+  python3 "${DXB_LIB:-/opt/dxberry/lib}/varac-profile.py" "$dir" "$call" "${4:-}" "$mode" "${5:-}"
+fi
+audio=(--audio alsa --capture pulse --playback null)
+if [[ $mode == cat || $mode == vox ]]; then
+  card=${CARD:?missing radio sound card}
+  ptt=vox
+  if [[ $mode == cat ]]; then
+    [[ ${RIGCTLD:-} =~ ^127\.0\.0\.1:[0-9]+$ ]] || { echo "Missing radio rigctld endpoint" >&2; exit 6; }
+    ptt=rigctld:$RIGCTLD
+  fi
+  audio=(--audio pulse --capture "$card.in" --playback "$card" --radio --ptt "$ptt")
+fi
+PULSE_SOURCE=${1^^}.in "$modem" --call "$call" --hf 500 "${audio[@]}" \
+  --addr 127.0.0.1 --port 8300 --kiss-port 8100 &
 xara_pid=$!
 varac_pid=
 # Invoked by the EXIT trap.

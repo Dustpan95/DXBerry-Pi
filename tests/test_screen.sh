@@ -106,6 +106,23 @@ test_screen_env_names_only_its_own_card() {
   assert_not_contains "$e" "RADIO1"
   assert_not_contains "$e" "CODEC"
 }
+test_varac_session_uses_only_the_chosen_radio_profile() {
+  sc_env; sc_owned radio2 varac
+  cp "$DXB_LIB/apps/varac.sh" "$DXB_APPS_DIR/varac.sh"
+  local env
+  DXB_RADIOS=$(jq '.radios.radio2 += {varac_modem:"auto",wiring:"full"} | .radios.radio2.ptt.method = "vox"' <<< "$DXB_RADIOS")
+  DXB_CFG[CALLSIGN]=K7ABC
+  env=$(dxb_screen_env varac-radio2)
+  assert_contains "$env" "VARAC_MODE=vox"
+  assert_contains "$env" "VARAC_CALL=K7ABC"
+  DXB_RADIOS=$(jq '.radios.radio2.ptt.method = "none"' <<< "$DXB_RADIOS")
+  assert_contains "$(dxb_screen_env varac-radio2)" "VARAC_MODE=receive"
+  DXB_RADIOS=$(jq 'del(.radios.radio2.varac_modem)' <<< "$DXB_RADIOS")
+  assert_contains "$(dxb_screen_env varac-radio2)" "VARAC_MODE=legacy"
+  DXB_RADIOS=$(jq '.radios.radio2.wiring = "names"' <<< "$DXB_RADIOS")
+  assert_contains "$(dxb_screen_env varac-radio2)" "VARAC_MODE=manual"
+}
+
 test_screen_has_no_private_pulse_argument_list() {
   sc_env; sc_owned radio2 gamma
   assert_fails dxb_screen_session_argv gamma-radio2 pulse
