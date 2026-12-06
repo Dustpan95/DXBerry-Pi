@@ -675,6 +675,7 @@ effect() {
 }
 dxb_radio_scan_cache() { effect scan; DXB_RADIO_SCAN='[]'; }
 dxb_radio_udev_write() { effect udev; }
+dxb_radio_aprs_pcm_config() { effect aprs-pcm; }
 dxb_radio_modprobe_install() { effect modprobe; }
 dxb_rigctld_stop_all_except() { effect orphan-rigctld; }
 dxb_audio_stop_all_except() { effect orphan-audio; }
@@ -748,7 +749,7 @@ exit $?
 	}
 	refuse("/fixture/missing-helper")
 	seen := call("full", binary, mirror, 0)
-	if seen != "scan\nudev\nmodprobe\norphan-rigctld\norphan-audio\n" {
+	if seen != "scan\nudev\naprs-pcm\nmodprobe\norphan-rigctld\norphan-audio\n" {
 		t.Fatal("full apply fixture actions", seen)
 	}
 	first := changed(programstate.Generation{})

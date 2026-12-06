@@ -71,7 +71,7 @@ function progRow(p, busy) {
   if (p.single_copy) notes.push("Runs on one radio at a time.");
   if (PROG_NOTES[p.name]) notes.push(PROG_NOTES[p.name]);
   const acts = [];
-  const web = p.installed && p.kind === "service" && stationProgramUrl(p.open);
+  const web = p.installed && p.kind === "service" && dashProgramUrl(p.open);
   if (web) acts.push(el("a", { class: "btn small primary", href: web, target: "_blank", rel: "noopener", "data-key": `prog:${p.name}:open` }, `Open ${p.label}`));
   if (p.name === "varac" && p.installed) {
     const modem = (last.apps.programs || []).find(item => item.name === "xara");

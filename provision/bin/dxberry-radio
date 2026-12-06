@@ -98,7 +98,7 @@ cmd_status() {
     [[ -z $only || $only == "$n" ]] || continue
     r=$(dxb_radio_get "$n"); st=$(jq -c --arg n "$n" '.radios[$n]' "$DXB_RADIOS_STATE")
     if [[ $(jq -r .rigctld <<< "$st") == active ]]; then read -r f m < <(dxb_rigctld_query "$(jq -r .rigctld_port <<< "$r")"); else f='?'; m='?'; fi
-    out=$(jq -c --arg n "$n" --argjson r "$r" --argjson s "$st" --arg f "$f" --arg m "$m" '.[$n] = ($r + $s + {freq: $f, mode: $m})' <<< "$out")
+    out=$(jq -c --arg n "$n" --argjson r "$r" --argjson s "$st" --arg f "$f" --arg m "$m" '.[$n] = ($r + $s + {freq: $f, mode: $m, browser_audio: ($r.browser_audio // "talk"), aprs_capture: ($r.aprs_capture // "direct")})' <<< "$out")
   done
   [[ -n $only ]] && [[ $(jq 'length' <<< "$out") == 0 ]] && { echo "no such radio: $only" >&2; return 3; }
   if (( JSON )); then

@@ -229,7 +229,7 @@ function dashGraywolfLine(g, c) {
   return bits.join(" · ") || DASH;
 }
 
-function stationProgramUrl(open) {
+function dashProgramUrl(open) {
   if (!open || open.kind !== "url") return null;
   const path = open.path == null ? "/" : String(open.path);
   if (!/^\d{1,5}$/.test(String(open.port)) || Number(open.port) < 1 || Number(open.port) > 65535 ||
@@ -245,7 +245,7 @@ function dashOpenLink(s, n, x, label) {
   const p = dashProgram(s, x.owner);
   const o = (p && p.open) || { kind: "screen" };
   if (o.kind === "url") {
-    const href = stationProgramUrl(o);
+    const href = dashProgramUrl(o);
     return href ? a(href, `Open ${label}`, "noopener") : null;
   }
   if (!PROGRAM_RE.test(x.owner) || !NAME_RE.test(n)) return null;

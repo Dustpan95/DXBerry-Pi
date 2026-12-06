@@ -133,6 +133,7 @@ HELPER
   # helper are exercised. Every scanner/device/service action is a marker.
   dxb_radio_scan_cache() { generation_apply_effect scan; DXB_RADIO_SCAN='[]'; }
   dxb_radio_udev_write() { generation_apply_effect udev; }
+  dxb_radio_aprs_pcm_config() { generation_apply_effect aprs-pcm; }
   dxb_radio_modprobe_install() { generation_apply_effect modprobe; }
   dxb_radio_present() { return 1; }
   _dxb_radio_apply_flrig() { generation_apply_effect flrig; }
