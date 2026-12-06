@@ -70,7 +70,7 @@ const FIELDS = [
   "graywolf.channels.*.name", "graywolf.channels.*.rx_frames", "graywolf.channels.*.tx_frames", "graywolf.channels.*.rx_bad_fcs",
   "graywolf.position_log.enabled", "graywolf.position_log.bytes",
   "radios.ok", "radios.radios.*.label", "radios.radios.*.present", "radios.radios.*.owner", "radios.radios.*.rigctld",
-  "radios.radios.*.rigctld_port", "radios.radios.*.freq", "radios.radios.*.mode", "radios.radios.*.wiring", "radios.radios.*.varac_modem",
+  "radios.radios.*.rigctld_port", "radios.radios.*.freq", "radios.radios.*.mode", "radios.radios.*.wiring", "radios.radios.*.varac_modem", "radios.radios.*.browser_audio", "radios.radios.*.aprs_capture",
   "radios.radios.*.alsa_id", "radios.radios.*.kernel.audio", "radios.radios.*.kernel.cat", "radios.radios.*.kernel.hid",
   "radios.radios.*.kernel.ptt_serial", "radios.radios.*.audio.path", "radios.radios.*.cat.path", "radios.radios.*.hid.path",
   "radios.radios.*.ptt_serial", "radios.radios.*.ptt.method", "radios.radios.*.ptt.gpio_line",
@@ -760,6 +760,12 @@ function fillRadioForm(name, cand) {
       value: edit && typeof x.ptt.gpio_line === "number" ? String(x.ptt.gpio_line) : "" }), "The BCM GPIO number that keys the radio."),
     field("Wiring", "rf-wiring", choice("rf-wiring", [["full", "Full: DXBerry sets up the application"],
       ["names", "Names only: I set up the application myself"]], edit ? x.wiring : "full")),
+    field("Browser audio", "rf-browser-audio", choice("rf-browser-audio",
+      [["talk", "Listen and use push-to-talk"], ["listen", "Listen only"]], (edit && x.browser_audio) || "talk"),
+      "Listen only disables the browser microphone and PTT. Digital-mode programs keep their transmit audio. Changing this briefly reconnects the shared sound server."),
+    field("Graywolf APRS input", "rf-aprs-capture", choice("rf-aprs-capture",
+      [["direct", "Direct sound card"], ["buffered", "Buffered mono (48 kHz)"]], (edit && x.aprs_capture) || "direct"),
+      "Choose buffered input if a mono USB interface reports capture overruns. DXBerry applies it to managed channels. For a channel you created in Graywolf, select the named DXBerry buffered APRS input there."),
     field("VarAC modem", "rf-varac-modem", choice("rf-varac-modem",
       (edit && !x.varac_modem ? [["", "Keep existing modem setup"]] : []).concat(
         [["auto", "Native XARA · use radio PTT"], ["receive", "Native XARA · receive only"], ["manual", "Set up in VarAC"]]),
@@ -812,6 +818,8 @@ function radioFormArgs() {
     // only rigctld keys by a CAT command or a serial line; anything else sends NONE, not the profile's type
     add("--ptt-type", ptt === "rigctld" ? o.ptt_type : "NONE");
     if (ptt === "gpio") add("--gpio-line", o.gpio_line);
+    if (v("rf-aprs-capture") === "buffered") add("--aprs-capture", "buffered");
+    if (v("rf-browser-audio") === "listen") add("--browser-audio", "listen");
     if (v("rf-varac-modem") && v("rf-varac-modem") !== "auto") add("--varac-modem", v("rf-varac-modem"));
     add("--wiring", o.wiring);
     add("--label", o.label);
@@ -828,6 +836,8 @@ function radioFormArgs() {
   if (ptt === "rigctld" && o.ptt_type !== x.rig.ptt_type) add("--ptt-type", o.ptt_type);
   if (ptt === "gpio" && Number(o.gpio_line) !== x.ptt.gpio_line) add("--gpio-line", o.gpio_line);
   if (v("rf-varac-modem") && v("rf-varac-modem") !== x.varac_modem) add("--varac-modem", v("rf-varac-modem"));
+  if (v("rf-browser-audio") && v("rf-browser-audio") !== (x.browser_audio || "talk")) add("--browser-audio", v("rf-browser-audio"));
+  if (v("rf-aprs-capture") && v("rf-aprs-capture") !== (x.aprs_capture || "direct")) add("--aprs-capture", v("rf-aprs-capture"));
   if (o.wiring !== x.wiring) add("--wiring", o.wiring);
   const control = v("rf-rig-control");
   if (control && control !== ((x.rig && x.rig.control) || "hamlib")) add("--rig-control", control);

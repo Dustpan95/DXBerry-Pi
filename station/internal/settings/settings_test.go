@@ -218,7 +218,10 @@ func TestStrictSettingsRefuseAmbiguousDamagedOrUnsafeFilesWithoutWrites(t *testi
 			case "hardlink":
 				err = os.Link(original, path)
 			case "permissions":
-				err = os.WriteFile(path, []byte(`{}`), 0666)
+				err = os.WriteFile(path, []byte(`{}`), 0600)
+				if err == nil {
+					err = os.Chmod(path, 0666)
+				}
 			case "directory":
 				err = os.Mkdir(path, 0700)
 			}

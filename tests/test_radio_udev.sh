@@ -86,3 +86,17 @@ test_modprobe_install_idempotent() {
   assert_file_contains "$DXB_MODPROBE_FILE" "options snd slots=snd_usb_audio"
   dxb_radio_modprobe_install; assert_eq "$?" "1"
 }
+
+test_aprs_buffer_is_scoped_to_each_opted_in_radio() (
+  udev_env
+  DXB_APRS_PCM_FILE=$TEST_TMP/alsa/91-dxberry-aprs.conf
+  DXB_RADIOS='{"radios":{"base":{"audio":{},"rigctld_port":4532,"aprs_capture":"buffered"},"field":{"audio":{},"rigctld_port":4540,"aprs_capture":"buffered"},"other":{"audio":{}}}}'
+  assert_ok dxb_radio_aprs_pcm_config
+  assert_file_contains "$DXB_APRS_PCM_FILE" "hw:CARD=BASE,DEV=0"
+  assert_file_contains "$DXB_APRS_PCM_FILE" "pcm.dxberry_aprs_field"
+  assert_file_contains "$DXB_APRS_PCM_FILE" "ipc_key 42804540"
+  assert_file_not_contains "$DXB_APRS_PCM_FILE" "OTHER"
+  DXB_RADIOS='{"radios":{}}'
+  assert_ok dxb_radio_aprs_pcm_config
+  [[ ! -e $DXB_APRS_PCM_FILE ]] || _fail "removed radio left a capture device"
+)

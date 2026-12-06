@@ -65,3 +65,31 @@ dxb_radio_modprobe_install() {
   fi
   return 1
 }
+
+# Publish named capture devices for managed and operator-created Graywolf channels.
+# Radio IDs and rigctld ports are unique in the registry. A per-radio IPC key
+# prevents dsnoop from sharing the capture buffer across two sound cards.
+dxb_radio_aprs_pcm_config() {
+  local file=${DXB_APRS_PCM_FILE:-/etc/alsa/conf.d/91-dxberry-aprs.conf} content
+  content=$(jq -r '.radios | to_entries | sort_by(.key)[] | select(.value.audio != null and .value.aprs_capture == "buffered")
+    | "pcm.dxberry_aprs_\(.key) {",
+      "    type dsnoop",
+      "    ipc_key \(.value.rigctld_port + 42800000)",
+      "    ipc_key_add_uid true",
+      "    ipc_perm 0600",
+      "    slave {",
+      "        pcm \"hw:CARD=\(.key | ascii_upcase),DEV=0\"",
+      "        format S16_LE",
+      "        rate 48000", "        channels 1",
+      "        period_time 0", "        period_size 1024", "        buffer_size 16384",
+      "    }",
+      "    hint { show on description \"DXBerry buffered APRS input (\(.key))\" }",
+      "}"' <<< "$DXB_RADIOS") || return 6
+  if [[ -z $content ]]; then
+    [[ ! -e $file ]] || rm -f -- "$file" || return 6
+    return 0
+  fi
+  mkdir -p "${file%/*}" || return 6
+  dxb_write_if_changed "$file" "$content" 644
+  [[ -f $file && $(< "$file") == "$content" ]] || { dxb_error "Could not save APRS capture devices"; return 6; }
+}

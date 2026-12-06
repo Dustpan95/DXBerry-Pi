@@ -16,4 +16,4 @@ wavelog	Wavelog	service	tag:wavelog/wavelog	php-fpm php-mysql php-curl php-mbstr
 mercury	Mercury HF	radio	apt:mercury-ui	mercury pulseaudio crudini	HF modem and chat for direct ARQ connections and broadcasts
 hfpacket	HF APRS / Packet	radio	apt:direwolf	python3-tk	Decode HF APRS positions and messages or send AX.25 UI frames at 300 baud
 varac	VarAC	radio	local:varac	python3 pulseaudio	Peer-to-peer chat using native VarAC and XARA HF
-xara	XARA HF	radio	local:xara	python3 pulseaudio libasound2-plugins xterm	Native HF modem for VarAC contacts; standalone receive monitor
+xara	XARA HF	radio	local:xara	python3 pulseaudio libasound2-plugins xterm fonts-dejavu-core	Native HF modem for VarAC contacts; standalone receive monitor

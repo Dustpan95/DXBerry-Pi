@@ -71,18 +71,30 @@ card_device() {
 }
 
 cmd_run() {
-  local card dev sock
+  local card dev sock mode controls
   [[ $1 =~ $DXB_RADIO_NAME_RE ]] || { echo "bad radio name: $1" >&2; return 2; }
   read -r card dev <<< "$(card_device "$1")"
   sock=$(dxb_audio_socket "$1")
   local -a output=() staging=()
-  if [[ ${DXB_AUDIO_RECEIVE_ONLY:-0} == 1 ]]; then
+  # The privileged check exports only this value from the private radio record.
+  read -r mode < "$DXB_RUN_DIR/browser-audio-$1" || return 6
+  case $mode in listen|talk) ;; *) echo "Invalid browser audio setting for $1" >&2; return 6 ;; esac
+  if [[ ${DXB_AUDIO_RECEIVE_ONLY:-0} == 1 ]]; then mode=capture; fi
+  if [[ $mode != talk ]]; then
     : > "${sock%/*}/receive-only" || return 6
   else
     rm -f -- "${sock%/*}/receive-only" || return 6
-    output=(-L "module-alsa-sink device=$dev sink_name=$card")
     staging=(-L "module-null-sink sink_name=$card.tx")
   fi
+  if [[ $mode == listen ]]; then
+    # Some USB interfaces can feed captured RF audio straight back to the
+    # transmitter. Disable that hardware path without changing either gain.
+    controls=$("$DXB_AMIXER" -c "$card" controls) || return 6
+    if grep -Fq "name='Mic Playback Switch'" <<< "$controls"; then
+      "$DXB_AMIXER" -q -c "$card" cset "name=Mic Playback Switch" off || return 6
+    fi
+  fi
+  if [[ $mode != capture ]]; then output=(-L "module-alsa-sink device=$dev sink_name=$card"); fi
   exec "$DXB_PULSEAUDIO" -n --daemonize=no --exit-idle-time=-1 --disallow-exit --use-pid-file=no -F /dev/null \
     "${output[@]}" \
     -L "module-alsa-source device=$dev source_name=$card.in" \
@@ -96,6 +108,11 @@ cmd_check() {
   (( rc == 0 )) || return "$rc"
   held "$1" && return 6
   no_audio "$1" && return 6
+  local mode file=$DXB_RUN_DIR/browser-audio-$1
+  mode=$(jq -er --arg n "$1" '.radios[$n].browser_audio // "talk" | select(. == "talk" or . == "listen")' <<< "$DXB_RADIOS") || return 6
+  mkdir -p "$DXB_RUN_DIR" || return 6
+  dxb_write_if_changed "$file" "$mode" 644
+  [[ -f $file && $(< "$file") == "$mode" ]] || return 6
   return 0
 }
 

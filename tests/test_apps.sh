@@ -660,7 +660,7 @@ PY
     source "$DXB_LIB/apps/xara.sh"
     dxb_apps_station() { echo '{"call":"N0CALL"}'; }
     app_xara_firstfill ft991 || _fail "could not prepare station callsign"
-    assert_eq "$(app_xara_command ft991 | tail -n +6 | paste -sd ' ')" \
+    assert_eq "$(app_xara_command ft991 | tail -n +10 | paste -sd ' ')" \
       "PULSE_SOURCE=FT991.in $DXB_APPS_OPT/xara/xara --call N0CALL --hf 500 --audio alsa --capture pulse --playback null --addr 127.0.0.1 --port 8300 --kiss-port 8100"
   )
 }

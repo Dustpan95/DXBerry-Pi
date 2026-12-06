@@ -52,7 +52,11 @@ dxb_gwapp_upsert() {
     if [[ $path == /audio-devices ]] && jq -e '.direction == "output" and .gain_db == 0' <<< "$cur" > /dev/null; then
       dxb_gw_api PUT "$path/$id/gain" '{"gain_db":0}' > /dev/null || return 7
     fi
-    printf '%s updated\n' "$id"
+    if [[ $path == /audio-devices ]] && jq -e --argjson o "$body" '.device_path != $o.device_path' <<< "$cur" >/dev/null; then
+      printf '%s rebound\n' "$id"
+    else
+      printf '%s updated\n' "$id"
+    fi
   else
     merged=$(jq -c --argjson o "$body" '. + $o' <<< "$defaults")
     id=$(dxb_gw_api POST "$path" "$merged" | jq -r '.id // empty') || return 7
@@ -81,17 +85,19 @@ dxb_gwapp_ptt_payload() {
 # --no-block: this can run inside dxberry-radio-hotplug.service, which graywolf.service is
 # ordered After=, and a blocking restart from there waits on itself.
 app_graywolf_wire() {
-  local name=$1 r rx tx ch cur port errf pcm restart=0
+  local name=$1 r rx tx ch cur port errf pcm input restart=0
   r=$(dxb_radio_get "$name") || return 3
   _dxb_gwapp_session || { _dxb_gwapp_end; return 7; }
   # Keep the existing input name/id and its gain. A space in the TX suffix keeps
   # it distinct from another radio's valid identifier (for example radio1-tx).
   pcm="plughw:CARD=$(tr '[:lower:]' '[:upper:]' <<< "$name"),DEV=0"
-  rx=$(dxb_gwapp_upsert /audio-devices "$name" "$(jq -cn --arg n "$name" --arg p "$pcm" '{name:$n,direction:"input",source_type:"soundcard",device_path:$p,sample_rate:48000,channels:1,format:"s16le"}')") || { _dxb_gwapp_end; return 7; }
-  [[ ${rx#* } == created ]] && restart=1
+  input=$pcm
+  if [[ $(jq -r '.aprs_capture // "direct"' <<< "$r") == buffered ]]; then input=dxberry_aprs_$name; fi
+  rx=$(dxb_gwapp_upsert /audio-devices "$name" "$(jq -cn --arg n "$name" --arg p "$input" '{name:$n,direction:"input",source_type:"soundcard",device_path:$p,sample_rate:48000,channels:1,format:"s16le"}')") || { _dxb_gwapp_end; return 7; }
+  [[ ${rx#* } != updated ]] && restart=1
   rx=${rx%% *}
   tx=$(dxb_gwapp_upsert /audio-devices "$name TX" "$(jq -cn --arg n "$name TX" --arg p "$pcm" '{name:$n,direction:"output",source_type:"soundcard",device_path:$p,sample_rate:48000,channels:1,format:"s16le"}')") || { _dxb_gwapp_end; return 7; }
-  [[ ${tx#* } == created ]] && restart=1
+  [[ ${tx#* } != updated ]] && restart=1
   tx=${tx%% *}
   ch=$(dxb_gwapp_upsert /channels "$name" "$(jq -cn --arg n "$name" --argjson rx "$rx" --argjson tx "$tx" '{name:$n,input_device_id:$rx,output_device_id:$tx,input_channel:0,output_channel:0}')" \
     '{"modem_type":"afsk","bit_rate":1200,"mark_freq":1200,"space_freq":2200}') || { _dxb_gwapp_end; return 7; }
@@ -118,7 +124,7 @@ app_graywolf_wire() {
   dxb_info "graywolf wired to $name (input $rx, output $tx, channel $ch)"
   _dxb_gwapp_end
   if (( restart )); then
-    systemctl --no-block restart "$(app_graywolf_unit)" || { dxb_error "could not restart graywolf after adding channel $name"; return 7; }
+    systemctl --no-block restart "$(app_graywolf_unit)" || { dxb_error "could not restart graywolf after changing channel $name"; return 7; }
     dxb_info "graywolf restarting so the modem opens channel $name"
   fi
   return 0
