@@ -110,7 +110,7 @@ test_gwapp_wire_updates_existing_by_name_and_keeps_tuning() {
   assert_eq "$(gwapp_body PUT /channels/21 | jq -c '{input_device_id,output_device_id,modem_type,bit_rate,profile,num_slicers,enabled}')" '{"input_device_id":11,"output_device_id":12,"modem_type":"afsk","bit_rate":300,"profile":"B","num_slicers":5,"enabled":false}'
   assert_eq "$(gwapp_body PUT /ptt/21 | jq -c '{method,dwait_ms,slot_time_ms,persist}')" '{"method":"rigctld","dwait_ms":30,"slot_time_ms":37,"persist":0}'
   assert_not_contains "$(gwapp_calls)" 'POST /audio-devices'
-  assert_not_contains "$(gwapp_calls)" 'systemctl'                    # an update applies live; no restart
+  assert_contains "$(gwapp_calls)" 'systemctl --no-block restart graywolf.service'  # open the rebound audio device
 }
 
 test_gwapp_ptt_payloads_per_method() {
@@ -231,3 +231,11 @@ test_app_graywolf_missing_is_not_sent_to_programs() {
     assert_contains "$(cat "$TEST_TMP/err")" "Graywolf is not installed; it is part of DXBerry: run sudo dxberry-provision to put it back"
   )
 }
+
+test_gwapp_buffer_uses_named_capture_and_keeps_direct_playback() (
+  gwapp_env
+  DXB_RADIOS=$(jq '.radios.radio1.aprs_capture="buffered"' <<< "$DXB_RADIOS")
+  assert_ok app_graywolf_wire radio1
+  assert_contains "$(gwapp_calls)" '"device_path":"dxberry_aprs_radio1"'
+  assert_contains "$(gwapp_calls)" '"direction":"output","source_type":"soundcard","device_path":"plughw:CARD=RADIO1,DEV=0"'
+)

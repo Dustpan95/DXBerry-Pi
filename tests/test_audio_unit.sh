@@ -19,7 +19,7 @@ AU_BIN=$DXB_ROOT/provision/bin/dxberry-audio
 au_env() {
   fx_apps_env
   export DXB_SHARE=$DXB_ROOT/provision/share DXB_SYSFS_ROOT=$TEST_TMP/sys DXB_RADIOS_STATE=$TEST_TMP/run/radios-state.json \
-    DXB_AUDIO_DIR=$TEST_TMP/run/audio DXB_AUDIO_WAIT_S=0 DXB_FAKE_EUID=0 DXB_SESSIONS_DIR=$TEST_TMP/run/sessions
+    DXB_RUN_DIR=$TEST_TMP/run DXB_AUDIO_DIR=$TEST_TMP/run/audio DXB_AUDIO_WAIT_S=0 DXB_FAKE_EUID=0 DXB_SESSIONS_DIR=$TEST_TMP/run/sessions
   fx_scene "$DXB_SYSFS_ROOT" two-digirigs
   DXB_RADIOS=$(jq -c '.radios.radio2.cat.path = "usb-0:1.2:1.0"
     | .radios.radio2.cat.serial = "0001" | .radios.radio2.audio.vidpid = "0d8c:013c"
@@ -31,6 +31,7 @@ au_env() {
   chmod 755 "$TEST_TMP/bin/systemctl" "$TEST_TMP/bin/pulseaudio"
   export DXB_SYSTEMCTL=$TEST_TMP/bin/systemctl DXB_PULSEAUDIO=$TEST_TMP/bin/pulseaudio
   : > "$TEST_TMP/pulse-argv"
+  "$AU_BIN" check codec || return 1
 }
 
 test_audio_unit_renders_for_radio() (
@@ -195,4 +196,27 @@ test_receive_only_server_opens_capture_without_playback() (
   assert_not_contains "$(cat "$TEST_TMP/pulse-argv")" "module-alsa-sink"
   assert_not_contains "$(cat "$TEST_TMP/pulse-argv")" "sink_name=CODEC.tx"
   [[ -f $DXB_AUDIO_DIR/codec/receive-only ]] || _fail "missing receive-only marker"
+)
+
+test_browser_listen_retains_program_playback_and_blocks_browser_tx() (
+  au_env
+  mkdir -p "$DXB_AUDIO_DIR/codec"
+  jq '.radios.codec.browser_audio = "listen"' "$DXB_RADIOS_FILE" > "$TEST_TMP/next" && mv "$TEST_TMP/next" "$DXB_RADIOS_FILE"
+  assert_ok "$AU_BIN" check codec
+  cat > "$TEST_TMP/bin/amixer" <<'SH'
+#!/bin/sh
+echo "$*" >> "$TEST_TMP/mixer-calls"
+echo "numid=3,name='Mic Playback Switch'"
+SH
+  chmod +x "$TEST_TMP/bin/amixer"
+  DXB_AMIXER=$TEST_TMP/bin/amixer DXB_RADIOS_FILE=$TEST_TMP/unreadable "$AU_BIN" run codec || _fail "listen-only run failed"
+  assert_file_contains "$TEST_TMP/pulse-argv" "module-alsa-sink device=plughw:CARD=CODEC,DEV=0 sink_name=CODEC"
+  assert_file_contains "$TEST_TMP/pulse-argv" "source_name=CODEC.in"
+  assert_file_not_contains "$TEST_TMP/pulse-argv" "sink_name=CODEC.tx"
+  assert_file_contains "$TEST_TMP/mixer-calls" "cset name=Mic Playback Switch off"
+  [[ -f $DXB_AUDIO_DIR/codec/receive-only ]] || _fail "browser transmit was available"
+  assert_ok "$AU_BIN" check radio2
+  assert_eq "$(< "$DXB_RUN_DIR/browser-audio-radio2")" talk
+  echo invalid > "$DXB_RUN_DIR/browser-audio-codec"
+  assert_fails "$AU_BIN" run codec
 )

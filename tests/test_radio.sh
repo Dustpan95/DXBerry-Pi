@@ -919,3 +919,28 @@ test_session_owner_moves_cm108_ptt_into_rigctld_and_back() {
   assert_file_not_contains "$DXB_RIGCTLD_RUN_DIR/r1.env" "CM108"
   assert_eq "$(jq -r '.owner' <<< "$(dxb_radio_get r1)")" ""
 }
+
+test_native_modem_contention_preserves_both_radios() (
+  radio_env; fake_apps; two_radios
+  DXB_RADIOS=$(jq '.radios.r1 += {owner:"varac",varac_modem:"auto",wiring:"full"} | .radios.r2.owner = "gamma"' <<< "$DXB_RADIOS")
+  _dxb_radio_claim_session r2 xara gamma 2>"$TEST_TMP/err"; assert_eq "$?" 5
+  assert_file_contains "$TEST_TMP/err" "local XARA modem is assigned to r1"
+  assert_not_contains "$(cat "$TEST_TMP/calls")" "disable --now"
+  DXB_RADIOS=$(jq '.radios.r1.owner = "xara" | .radios.r2 += {varac_modem:"receive",wiring:"full"}' <<< "$DXB_RADIOS")
+  _dxb_radio_claim_session r2 varac gamma 2>"$TEST_TMP/err"; assert_eq "$?" 5
+  assert_file_contains "$TEST_TMP/err" "local XARA modem is assigned to r1"
+  DXB_RADIOS=$(jq '.radios.r2.varac_modem = "manual"' <<< "$DXB_RADIOS")
+  dxb_app_session_start() { return 0; }
+  _dxb_radio_claim_present() { return 0; }
+  assert_ok _dxb_radio_claim_session r2 varac varac
+)
+
+test_names_only_preserves_mixer_during_claim_and_hotplug() (
+  radio_env; fake_apps; two_radios
+  assert_ok dxb_radio_set r1 '{"wiring":"names"}'
+  : > "$TEST_TMP/calls"
+  assert_ok dxb_radio_claim r1 alpha
+  assert_ok dxb_radio_apply hotplug
+  assert_not_contains "$(cat "$TEST_TMP/calls")" "sset "
+  assert_not_contains "$(cat "$TEST_TMP/calls")" "alsactl store"
+)

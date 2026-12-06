@@ -18,6 +18,9 @@ func settingsFile(t *testing.T) (*SettingsFile, string) {
 	if err := os.WriteFile(path, []byte(settingsExample), 0640); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.Chmod(path, 0640); err != nil {
+		t.Fatal(err)
+	}
 	h, err := OpenSettingsFile(path)
 	if err != nil {
 		t.Fatal(err)

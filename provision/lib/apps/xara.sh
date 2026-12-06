@@ -42,7 +42,7 @@ app_xara_firstfill() {
 app_xara_command() {
   local call
   read -r call < "$DXB_APPS_HOME/.config/dxberry-xara/$1.call" || return 6
-  printf '%s\n' xterm -title "XARA HF · $1 · RX only" -e env "PULSE_SOURCE=${1^^}.in" \
+  printf '%s\n' xterm -fa "DejaVu Sans Mono" -fs 11 -title "XARA HF · $1 · RX only" -e env "PULSE_SOURCE=${1^^}.in" \
     "$DXB_APPS_OPT/xara/xara" --call "$call" --hf 500 --audio alsa --capture pulse --playback null \
     --addr 127.0.0.1 --port 8300 --kiss-port 8100
 }

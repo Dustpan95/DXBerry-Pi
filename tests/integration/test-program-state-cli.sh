@@ -72,7 +72,7 @@ for fixture in root unprivileged activation record apply bootstrap; do
     -v "$work/uncertain-helper:/fixture/uncertain-helper:ro" \
     -e GOMAXPROCS=2 -e DXB_PROGRAMSTATE_INTEGRATION=1 \
     "$run_image" /fixture/program-state.test -test.v -test.timeout=45s -test.run="^$test_name$" \
-    -program-state-binary=/opt/dxberry/bin/dxberry-program-state > "$evidence/$fixture.log" 2>&1
+    -program-state-binary=/opt/dxberry/bin/dxberry-program-state > "$evidence/$fixture.log" 2>&1 || { cat "$evidence/$fixture.log" >&2; exit 1; }
   grep -q "^--- PASS: $test_name " "$evidence/$fixture.log"
 done
 helper_sha=$(sha256sum < "$binary")

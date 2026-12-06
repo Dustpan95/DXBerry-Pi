@@ -518,6 +518,7 @@ test_screen_list_carries_a_programs_setup_note() {
   sc_env
   cp "$DXB_ROOT/provision/lib/apps/wavelog.sh" "$DXB_APPS_DIR/"
   assert_ok sc_app list --json > "$TEST_TMP/out"
+  assert_eq "$(jq -r '.[] | select(.name == "wavelog") | .open.port' "$TEST_TMP/out")" "8082"
   assert_contains "$(jq -r '.[] | select(.name == "wavelog") | .setup_note' "$TEST_TMP/out")" "Finish setting up Wavelog: open it"
   assert_eq "$(jq -c '[.[] | select(.name == "gamma" or .name == "wsjtx") | .setup_note]' "$TEST_TMP/out")" '[null,null]'
 }

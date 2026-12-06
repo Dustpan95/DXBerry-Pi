@@ -13,7 +13,7 @@
 #   hotplug                    udev entry point (apply without touching udev)
 #   gps                        GPS fix, satellites and grid square
 #   models                     Hamlib's rig models (number, maker, name) for --model
-# Options: --ptt M --ptt-type T --model K --baud B --varac-modem auto|receive|manual --wiring full|names --rig-control hamlib|flrig --label S --gpio-line N; --json on any subcommand.
+# Options: --ptt M --ptt-type T --model K --baud B --varac-modem auto|receive|manual --browser-audio talk|listen --aprs-capture direct|buffered --wiring full|names --rig-control hamlib|flrig --label S --gpio-line N; --json on any subcommand.
 set -uo pipefail
 
 DXB_LIB=${DXB_LIB:-/opt/dxberry/lib}
@@ -66,7 +66,7 @@ parse_opts() {
   local o='{}' k v
   while (( $# )); do
     case $1 in
-      --audio|--cat|--hid|--ptt-serial|--ptt|--ptt-type|--wiring|--varac-modem|--label|--rig-control)
+      --audio|--cat|--hid|--ptt-serial|--ptt|--ptt-type|--wiring|--browser-audio|--aprs-capture|--varac-modem|--label|--rig-control)
         [[ $# -ge 2 && $2 != --* ]] || { echo "$1 needs a value" >&2; return 2; }
         k=${1#--}; k=${k//-/_}; v=$2; shift
         o=$(jq -c --arg k "$k" --arg v "$v" '.[$k] = $v' <<< "$o") ;;
@@ -98,7 +98,7 @@ cmd_status() {
     [[ -z $only || $only == "$n" ]] || continue
     r=$(dxb_radio_get "$n"); st=$(jq -c --arg n "$n" '.radios[$n]' "$DXB_RADIOS_STATE")
     if [[ $(jq -r .rigctld <<< "$st") == active ]]; then read -r f m < <(dxb_rigctld_query "$(jq -r .rigctld_port <<< "$r")"); else f='?'; m='?'; fi
-    out=$(jq -c --arg n "$n" --argjson r "$r" --argjson s "$st" --arg f "$f" --arg m "$m" '.[$n] = ($r + $s + {freq: $f, mode: $m})' <<< "$out")
+    out=$(jq -c --arg n "$n" --argjson r "$r" --argjson s "$st" --arg f "$f" --arg m "$m" '.[$n] = ($r + $s + {freq: $f, mode: $m, browser_audio: ($r.browser_audio // "talk"), aprs_capture: ($r.aprs_capture // "direct")})' <<< "$out")
   done
   [[ -n $only ]] && [[ $(jq 'length' <<< "$out") == 0 ]] && { echo "no such radio: $only" >&2; return 3; }
   if (( JSON )); then
@@ -214,6 +214,12 @@ main() {
       dxb_radio_load || return 6; dxb_radio_scan_cache
       "dxb_radio_$cmd" "${args[0]}" "$opts" || return $?
       dxb_radio_apply; rc=$?
+      if [[ $cmd == set ]] && jq -e 'has("browser_audio")' <<< "$opts" >/dev/null; then
+        # Direct-ALSA programs have this unit stopped. Never start it underneath one.
+        if ! "${DXB_SYSTEMCTL:-systemctl}" try-restart "dxberry-audio@${args[0]}.service"; then
+          dxb_error "Browser audio setting saved, but the sound server could not reload it"; return 6
+        fi
+      fi
       (( JSON )) && cmd_status "${args[0]}"
       return $rc ;;
     remove)

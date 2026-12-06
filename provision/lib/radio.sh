@@ -102,8 +102,11 @@ dxb_radio_scan_cache() { DXB_RADIO_SCAN=$(dxb_radio_scan) || DXB_RADIO_SCAN='[]'
 # console lists as "plugged in, not set up". Needs DXB_RADIOS loaded and DXB_RADIO_SCAN filled.
 dxb_radio_unpinned() {
   jq -c --argjson r "$DXB_RADIOS" '
-    [$r.radios[] | (.audio, .cat, .hid, .ptt_serial) | select(. != null) | .path] as $pinned
-    | map(select(any(.functions[]; .path as $p | $pinned | any(. == $p)) | not))' <<< "$DXB_RADIO_SCAN"
+    [$r.radios[] | (.audio, .cat, .hid, .ptt_serial) | select(. != null)] as $pins
+    | map(select(any(.functions[]; . as $f | any($pins[];
+        .path == $f.path
+        and ((has("vidpid") | not) or .vidpid == $f.vidpid)
+        and ((has("serial") | not) or .serial == $f.serial))) | not))' <<< "$DXB_RADIO_SCAN"
 }
 
 # ---- record --------------------------------------------------------------------------------
@@ -130,6 +133,8 @@ dxb_radio_validate() {
         (if ($n | test("^[a-z][a-z0-9]{0,11}$") | not) then bad("bad radio name " + $n) else empty end),
         (if ($r.ptt.method as $m | ["rigctld","cm108","gpio","vox","digirig_tone","none"] | index($m)) == null then bad($n + ": bad ptt method") else empty end),
         (if ($r.rig.ptt_type as $t | ["RIG","RTS","DTR","NONE"] | index($t)) == null then bad($n + ": bad ptt_type") else empty end),
+        (if (($r.aprs_capture // "direct") as $m | ["direct","buffered"] | index($m)) == null then bad($n + ": choose direct or buffered for APRS capture") else empty end),
+        (if (($r.browser_audio // "talk") as $m | ["listen","talk"] | index($m)) == null then bad($n + ": choose listen or talk for browser audio") else empty end),
         (if (($r.varac_modem // "manual") as $m | ["auto","receive","manual"] | index($m)) == null then bad($n + ": bad VarAC modem") else empty end),
         (if ($r.wiring as $w | ["full","names"] | index($w)) == null then bad($n + ": bad wiring") else empty end),
         (if ($r.rig.control // "hamlib") as $c | ["hamlib","flrig"] | index($c) == null then bad($n + ": bad rig control") else empty end),
@@ -233,6 +238,8 @@ _dxb_radio_build() {
   fi
   r=$(jq -c --argjson o "$opts" '
     . + (if $o.label != null then {label: $o.label} else {} end)
+      + (if $o.aprs_capture != null then {aprs_capture: $o.aprs_capture} else {} end)
+      + (if $o.browser_audio != null then {browser_audio: $o.browser_audio} else {} end)
       + (if $o.varac_modem != null then {varac_modem: $o.varac_modem} else {} end)
       + (if $o.wiring != null then {wiring: $o.wiring} else {} end)
     | .ptt.method = ($o.ptt // .ptt.method) | .ptt.gpio_line = (if $o.gpio_line != null then $o.gpio_line else .ptt.gpio_line end)
@@ -453,6 +460,7 @@ _dxb_radio_report_alsa_id() {
 # audio-triggered PTT circuit if it routes received audio back to an output.
 dxb_radio_alsa_levels() {
   local name=$1 kernel num ctl caps
+  [[ $(jq -r --arg n "$name" '.radios[$n].wiring' <<< "$DXB_RADIOS") != names ]] || return 0
   kernel=$(jq -r '.audio // empty' <<< "$(dxb_radio_kernel_names "$name")")
   [[ -n $kernel ]] || return 0
   num=${kernel#card}
@@ -480,7 +488,7 @@ dxb_radio_present() {
   jq -e --argjson n "$names" '[["audio","cat","hid","ptt_serial"][] as $k | select(.[$k] != null) | $n[$k]] | all(. != null)' <<< "$r" > /dev/null || return 4
 }
 
-dxb_radio_wire_hash() { jq -c '{audio, cat, hid, ptt_serial, ptt, rig, rigctld_port, wiring}' <<< "$1" | sha256sum | cut -c1-16; }
+dxb_radio_wire_hash() { jq -c '{audio, cat, hid, ptt_serial, ptt, rig, rigctld_port, wiring} + (if .aprs_capture == "buffered" then {aprs_capture} else {} end)' <<< "$1" | sha256sum | cut -c1-16; }
 
 # dxb_radio_write_state: the runtime mirror the console and status read.
 dxb_radio_write_state() {
@@ -585,6 +593,7 @@ _dxb_radio_apply() {
   dxb_radio_scan_cache
   if [[ $mode != hotplug ]]; then
     dxb_radio_udev_write "$DXB_RADIOS"; wrc=$?; (( wrc == 6 )) && rc=6
+    dxb_radio_aprs_pcm_config || rc=6
     dxb_radio_modprobe_install > /dev/null; (( $? == 6 )) && rc=6
   fi
   for n in $(dxb_radio_names); do
@@ -847,7 +856,7 @@ dxb_app_owned() { jq -r --arg a "$1" '[.radios[] | select(.owner == $a)] | lengt
 # dxb_app_unit APP [RADIO]: the unit that runs APP (for RADIO, when the program runs one per radio).
 dxb_app_unit() { "app_$1_unit" "${@:2}"; }
 dxb_app_wire() {
-  dxb_radio_alsa_levels "$2"   # the card's level, whatever the wiring mode - a names app plays through it too
+  dxb_radio_alsa_levels "$2"
   [[ $(jq -r --arg n "$2" '.radios[$n].wiring' <<< "$DXB_RADIOS") == names ]] && return 0
   "app_$1_wire" "$2" || return 7
   if [[ $("app_$1_needs_service_restart") == yes ]]; then systemctl restart "$(dxb_app_unit "$1")" || return 7; fi
@@ -997,6 +1006,16 @@ _dxb_radio_claim_session() {
   if ! dxb_app_is_multi "$app"; then
     other=$(jq -r --arg n "$name" --arg a "$app" '[.radios | to_entries[] | select(.key != $n and .value.owner == $a) | .key] | .[0] // empty' <<< "$DXB_RADIOS")
     [[ -z $other ]] || { dxb_error "$app runs on one radio at a time ($other)"; return 5; }
+  fi
+  if [[ $app == varac || $app == xara ]]; then
+    # The standalone monitor and VarAC's managed modem share the same local ports.
+    # A manually configured VarAC can use a different local modem.
+    other=$(jq -r --arg n "$name" --arg a "$app" '
+      def needs_modem($owner):
+        $owner == "xara" or ($owner == "varac" and .wiring == "full" and (.varac_modem == "auto" or .varac_modem == "receive"));
+      .radios | select(.[$n] | needs_modem($a)) | to_entries[]
+      | select(.key != $n and (.value | needs_modem(.owner))) | .key' <<< "$DXB_RADIOS")
+    [[ -z $other ]] || { dxb_error "The local XARA modem is assigned to $other. Release that radio before switching $name."; return 5; }
   fi
   if [[ $cur == "$app" ]]; then
     dxb_app_session_start "$app" "$name" || return 5
