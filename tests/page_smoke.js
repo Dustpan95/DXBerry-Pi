@@ -906,6 +906,15 @@ const programsPath = sibling("programs.js");
   ok(/^\d\d:\d\d$/.test(doc.getElementById("dash-local").textContent), "the local clock reads HH:MM: " + doc.getElementById("dash-local").textContent);
   // the clocks' timer is made once, on the first render ever: a timeout to the Pi's next whole
   // second (1..1000 ms; nothing else on the page waits that little), then one 1 s interval
+  const localLog = programsList.find(p => p.name === "wavelog");
+  const previousOpen = localLog.open;
+  localLog.installed = true;
+  localLog.open = { kind: "url", port: 8082, path: "/" };
+  await redraw();
+  ok(dkey("prog:wavelog:open")?.getAttribute("href") === "https://10.0.0.90:8082/", "a local Wavelog opens independently of the logging destination");
+  localLog.installed = false;
+  localLog.open = previousOpen;
+  await redraw();
   const boundary = () => timeouts.filter(t => t.ms >= 1 && t.ms <= 1000);
   const live1s = () => [...intervals.values()].filter(i => i.ms === 1000).length;
   ok(boundary().length === 1, "the first tick is scheduled once, to the next second boundary: " + JSON.stringify(boundary().map(t => t.ms)));

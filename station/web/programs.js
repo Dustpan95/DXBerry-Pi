@@ -71,6 +71,8 @@ function progRow(p, busy) {
   if (p.single_copy) notes.push("Runs on one radio at a time.");
   if (PROG_NOTES[p.name]) notes.push(PROG_NOTES[p.name]);
   const acts = [];
+  const web = p.installed && p.kind === "service" && stationProgramUrl(p.open);
+  if (web) acts.push(el("a", { class: "btn small primary", href: web, target: "_blank", rel: "noopener", "data-key": `prog:${p.name}:open` }, `Open ${p.label}`));
   if (p.name === "varac" && p.installed) {
     const modem = (last.apps.programs || []).find(item => item.name === "xara");
     if (modem && !modem.installed) {
@@ -121,7 +123,7 @@ function progLogbookRow(s, busy) {
   const kids = [el("div", { class: "radio-head" }, el("strong", {}, "Logbook"), " ",
     lb.error ? badge("could not be read", "bad") : lb.configured ? badge(dashLogbookName(lb), "good") : badge("not set", "muted"))];
   if (lb.error) kids.push(el("p", { class: "error" }, lb.error));
-  kids.push(el("p", {}, "Where WSJT-X, JS8Call and fldigi log their contacts: your own Wavelog or Cloudlog, or a Wavelog on this Pi."));
+  kids.push(el("p", {}, "Where WSJT-X, WSJT-Z, JS8Call and fldigi log their contacts: your own Wavelog or Cloudlog, or a Wavelog on this Pi."));
   if (lb.queue > 0) kids.push(el("p", { class: "hint" }, `${dashPlural(lb.queue, "contact", "contacts")} waiting to be sent; they go as soon as the logbook answers.`));
   if (lb.refused > 0) {
     kids.push(el("p", { class: "hint" }, `The logbook refused ${dashPlural(lb.refused, "contact", "contacts")} (kept on the Pi)${lb.refused_reason ? ": " + lb.refused_reason : "."}`));

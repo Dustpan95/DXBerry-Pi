@@ -27,6 +27,7 @@ app_wavelog_version() { dxb_apps_version wavelog; }
 app_wavelog_open() { printf '%s\n' '{"kind":"url","port":8082,"path":"/"}'; }
 # what the Programs row says once Wavelog is installed
 app_wavelog_setup_note() {
+  [[ ! -f $DXB_APPS_OPT/wavelog/application/config/database.php ]] || return 0
   echo "Finish setting up Wavelog: open it, and on the database step enter localhost, wavelog, www-data and no password. Then create an API key in Wavelog and choose it under Logbook."
 }
 # what an update and a removal keep (relative to $DXB_APPS_OPT/wavelog): the configuration

@@ -229,6 +229,14 @@ function dashGraywolfLine(g, c) {
   return bits.join(" · ") || DASH;
 }
 
+function stationProgramUrl(open) {
+  if (!open || open.kind !== "url") return null;
+  const path = open.path == null ? "/" : String(open.path);
+  if (!/^\d{1,5}$/.test(String(open.port)) || Number(open.port) < 1 || Number(open.port) > 65535 ||
+      !/^\/[A-Za-z0-9._~/-]*$/.test(path)) return null;
+  return `https://${location.hostname}:${open.port}${path}`;
+}
+
 function dashOpenLink(s, n, x, label) {
   const a = (href, text, rel) => el("a", { class: "btn small primary", href, target: "_blank", rel, "data-key": `dash:${n}:open` }, text);
   if (x.owner === "graywolf") {
@@ -237,10 +245,8 @@ function dashOpenLink(s, n, x, label) {
   const p = dashProgram(s, x.owner);
   const o = (p && p.open) || { kind: "screen" };
   if (o.kind === "url") {
-    const path = o.path === undefined || o.path === null ? "/" : String(o.path);
-    // only a port and a plain path go into the address; anything else gets no link
-    if (!/^\d{1,5}$/.test(String(o.port)) || !/^\/[A-Za-z0-9._~/-]*$/.test(path)) return null;
-    return a(`https://${location.hostname}:${o.port}${path}`, `Open ${label}`, "noopener");
+    const href = stationProgramUrl(o);
+    return href ? a(href, `Open ${label}`, "noopener") : null;
   }
   if (!PROGRAM_RE.test(x.owner) || !NAME_RE.test(n)) return null;
   return a(DASH_SCREEN + `${x.owner}-${n}`, `Open ${label}`, "noopener");

@@ -71,7 +71,8 @@ _program_facts() (
   if dxb_app_load "$name" 2> /dev/null; then
     loaded=1
     dxb_app_is_multi "$name" || single=true
-    if dxb_app_is_session "$name"; then session=1; open=$(dxb_screen_open "$name"); fi
+    if dxb_app_is_session "$name"; then session=1; fi
+    if (( session )) || declare -F "app_${name}_open" > /dev/null; then open=$(dxb_screen_open "$name"); fi
     if declare -F "app_${name}_setup_note" > /dev/null; then note=$("app_${name}_setup_note" 2> /dev/null); fi
   fi
   for r in $(jq -r --arg a "$name" '.radios | to_entries[] | select(.value.owner == $a) | .key' <<< "$DXB_RADIOS"); do

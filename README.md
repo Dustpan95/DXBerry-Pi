@@ -429,6 +429,16 @@ docker run --rm --network none --user "$(id -u):$(id -g)" \
 
 The fixture's login and database are temporary and unrelated to any live station.
 
+### Test an installed station
+
+On a Pi with the catalog programs installed, the repository's
+`tests/integration/station-program-smoke.sh` checks ten program windows and Pat's HTTP
+interface. Run it with sudo from a checkout of the same release. The test needs Xvfb,
+xdotool and the installed station runtime. It creates a temporary operator home, synthetic
+audio and a dummy rig in a systemd service with private devices and networking. It also
+checks that VarAC connects to the native XARA process. Graywolf's real API, the Pat web
+proxy, program settings and release upgrades have separate integration jobs in CI.
+
 ## Layout
 
 - `boot/` — files for the boot partition and DietPi's automation hooks
