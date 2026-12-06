@@ -71,6 +71,16 @@ function progRow(p, busy) {
   if (p.single_copy) notes.push("Runs on one radio at a time.");
   if (PROG_NOTES[p.name]) notes.push(PROG_NOTES[p.name]);
   const acts = [];
+  if (p.name === "varac" && p.installed) {
+    const modem = (last.apps.programs || []).find(item => item.name === "xara");
+    if (modem && !modem.installed) {
+      acts.push(btn("Install XARA modem", () => progStart("install", modem), { key: "prog:varac:modem", disabled: busy, title: why }));
+    }
+    for (const [name, radio] of Object.entries((last.radios && last.radios.radios) || {})) {
+      if (radio.audio) acts.push(btn(`Set up on ${radio.label || name}`, () => openRadioForm(name),
+        { key: `prog:varac:radio:${name}`, disabled: busy, title: why }));
+    }
+  }
   if (p.source !== "builtin") {
     if (!p.installed) {
       acts.push(btn("Install", () => progStart("install", p), { cls: "primary", key: `prog:${p.name}:install`, aria: `Install ${p.label}`, disabled: busy, title: why }));

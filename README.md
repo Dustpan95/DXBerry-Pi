@@ -454,21 +454,31 @@ driver and radio support.
 - **JS8Call** supports directed relays for weak-signal messaging. For a first
   two-hop test, arrange a relay and destination on the same dial frequency.
   With one FT-991 you can listen and operate one end of that path.
-- **VarAC** uses the publisher’s native Linux ARM64 Raspberry Pi ZIP. Choose
-  **Install** under **Programs**. The Pi checks the publisher’s Raspberry Pi
-  download and verifies the version inside the ARM64 kit before replacement.
-  An offline first install can use `/var/lib/dxberry/installers/varac.zip`. Each radio’s
-  settings and contacts live under `/var/lib/dxberry-apps/varac/RADIO/`.
-  The client requires a modem. The bundled XARA build enables the HF version
-  reply required by VarAC 17.1.7. For the receive-only setup below, configure
-  **VARA HF** at `127.0.0.1:8300` in VarAC, turn off automatic modem launch,
-  and disable PTT. Set `DXB_VARAC_MODEM=xara` in a systemd override for
-  `dxberry-screen@varac-RADIO.service` using `sudo systemctl edit`. Put
-  `Environment=DXB_VARAC_MODEM=xara` under `[Service]`, then restart VarAC
-  from the radio card. The session starts and stops its own XARA process.
+- **VarAC with native XARA HF** runs on ARM64. From **Programs**, install **XARA HF**
+  and **VarAC**. The XARA package supplies the modem for VarAC and a separate
+  receive-only monitor. Start **VarAC** to use the modem for contacts.
+  1. Enter your station callsign in station settings. In **Radios**, add or edit the
+     radio, select its sound interface and PTT method, and choose **Full** wiring.
+  2. Under **VarAC modem**, choose **Native XARA · use radio PTT** for contacts or
+     **Native XARA · receive only** for monitoring. PTT set to **None** also selects
+     receive-only operation. Dedicated DigiRig right-channel tone keying is
+     receive-only with XARA. Use a supported PTT method for transmit. New radio profiles default to native XARA. On an
+     existing profile, explicitly choose the native modem to migrate.
+  3. **Switch program → VarAC** on that radio, then open its screen. DXBerry starts
+     XARA at 500 Hz with the radio’s audio and keying settings and connects VarAC
+     over loopback. The VarAC log shows **Connected to VARA modem**. **VARA HF**
+     is the protocol name shown by the client.
+  4. Set USB data mode. With CAT assigned, VarAC uses that radio’s Hamlib endpoint
+     for calling and slot frequencies. With audio-only radios, tune manually. Choose a
+     decoded CQ to connect, or use **Call CQ** on a clear calling frequency.
+     For a manual slot change, tune to the frequency VarAC displays.
+
+  Callsigns, audio device names and rigctld endpoints come from the operator’s
+  station and radio profiles. Contacts and preferences are kept per radio.
+  **Set up in VarAC** and **Names only** wiring leave modem selection to the operator.
   [Publisher downloads](https://www.varac-hamradio.com/download)
 
-- **XARA HF (receive only)** opens the native modem’s activity in a terminal.
+- **XARA HF** opened on its own is a receive-only monitor. It opens the native modem’s activity in a terminal.
   Choose it under **Switch program** to listen on the selected radio at 500 Hz
   bandwidth. XARA uses the radio’s receive stream and discards playback. Local
   clients can use command port 8300, data port 8301 and KISS port 8100 while

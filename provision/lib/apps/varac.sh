@@ -27,5 +27,18 @@ app_varac_unpack() { python3 "$DXB_LIB/native-archive.py" varac "$1" "$2"; }
 app_varac_firstfill() {
   dxb_app_load xara && app_xara_firstfill "$1"
 }
-app_varac_command() { printf '%s\n' /opt/dxberry/bin/dxberry-varac "$1"; }
-app_varac_setup_note() { echo "VarAC 17.1.7 needs a separate modem reporting VARA HF 4.9.1 or newer. Install or update XARA to use the bundled VarAC 17 build. See the README for selecting XARA as the local modem."; }
+app_varac_command() {
+  printf '%s\n' /opt/dxberry/bin/dxberry-varac "$1" "${DXB_SCREEN_ENV[VARAC_MODE]:-legacy}" "${DXB_SCREEN_ENV[VARAC_CALL]:-}" "${DXB_SCREEN_ENV[VARAC_GRID]:-}" "${DXB_SCREEN_ENV[VARAC_CAT]:-}"
+}
+app_varac_setup_note() {
+  if ! dxb_apps_installed xara; then
+    echo "Install XARA HF under Programs to use the native HF modem."
+  else
+    local connections
+    connections=$(ss -Htnp state established '( sport = :8300 or dport = :8300 )' 2> /dev/null) || connections=''
+    if [[ $connections == *'("VarAC",'* && $connections == *'("xara",'* ]]; then
+      echo "VarAC is connected to native XARA on the station."
+    fi
+    echo "Native XARA installed. In Radios, edit your radio and choose the VarAC modem. Use Full wiring, then switch the radio to VarAC. Its log shows Connected to VARA modem when ready."
+  fi
+}

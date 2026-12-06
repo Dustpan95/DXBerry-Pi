@@ -70,7 +70,7 @@ const FIELDS = [
   "graywolf.channels.*.name", "graywolf.channels.*.rx_frames", "graywolf.channels.*.tx_frames", "graywolf.channels.*.rx_bad_fcs",
   "graywolf.position_log.enabled", "graywolf.position_log.bytes",
   "radios.ok", "radios.radios.*.label", "radios.radios.*.present", "radios.radios.*.owner", "radios.radios.*.rigctld",
-  "radios.radios.*.rigctld_port", "radios.radios.*.freq", "radios.radios.*.mode", "radios.radios.*.wiring",
+  "radios.radios.*.rigctld_port", "radios.radios.*.freq", "radios.radios.*.mode", "radios.radios.*.wiring", "radios.radios.*.varac_modem",
   "radios.radios.*.alsa_id", "radios.radios.*.kernel.audio", "radios.radios.*.kernel.cat", "radios.radios.*.kernel.hid",
   "radios.radios.*.kernel.ptt_serial", "radios.radios.*.audio.path", "radios.radios.*.cat.path", "radios.radios.*.hid.path",
   "radios.radios.*.ptt_serial", "radios.radios.*.ptt.method", "radios.radios.*.ptt.gpio_line",
@@ -760,6 +760,11 @@ function fillRadioForm(name, cand) {
       value: edit && typeof x.ptt.gpio_line === "number" ? String(x.ptt.gpio_line) : "" }), "The BCM GPIO number that keys the radio."),
     field("Wiring", "rf-wiring", choice("rf-wiring", [["full", "Full: DXBerry sets up the application"],
       ["names", "Names only: I set up the application myself"]], edit ? x.wiring : "full")),
+    field("VarAC modem", "rf-varac-modem", choice("rf-varac-modem",
+      (edit && !x.varac_modem ? [["", "Keep existing modem setup"]] : []).concat(
+        [["auto", "Native XARA · use radio PTT"], ["receive", "Native XARA · receive only"], ["manual", "Set up in VarAC"]]),
+      edit ? (x.varac_modem || "") : "auto"),
+      "Full wiring starts XARA with this radio’s audio. Select None for PTT to listen only. Changes take effect when VarAC starts."),
     // a radio with a CAT port is controlled by Hamlib's rigctld, or by flrig (applications spec 10)
     edit && x.cat ? field("Rig control", "rf-rig-control", choice("rf-rig-control", [["hamlib", "Hamlib"], ["flrig", "flrig"]],
       (x.rig && x.rig.control) || "hamlib"), flrigHint()) : null,
@@ -807,6 +812,7 @@ function radioFormArgs() {
     // only rigctld keys by a CAT command or a serial line; anything else sends NONE, not the profile's type
     add("--ptt-type", ptt === "rigctld" ? o.ptt_type : "NONE");
     if (ptt === "gpio") add("--gpio-line", o.gpio_line);
+    if (v("rf-varac-modem") && v("rf-varac-modem") !== "auto") add("--varac-modem", v("rf-varac-modem"));
     add("--wiring", o.wiring);
     add("--label", o.label);
     return { args: ["add", name, ...flags], name };
@@ -821,6 +827,7 @@ function radioFormArgs() {
   if (ptt !== x.ptt.method) add("--ptt", ptt);
   if (ptt === "rigctld" && o.ptt_type !== x.rig.ptt_type) add("--ptt-type", o.ptt_type);
   if (ptt === "gpio" && Number(o.gpio_line) !== x.ptt.gpio_line) add("--gpio-line", o.gpio_line);
+  if (v("rf-varac-modem") && v("rf-varac-modem") !== x.varac_modem) add("--varac-modem", v("rf-varac-modem"));
   if (o.wiring !== x.wiring) add("--wiring", o.wiring);
   const control = v("rf-rig-control");
   if (control && control !== ((x.rig && x.rig.control) || "hamlib")) add("--rig-control", control);
