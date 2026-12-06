@@ -3,6 +3,8 @@
 # The guest starts in a fresh home with synthetic audio, a dummy rig and loopback only.
 set -eo pipefail
 if [[ ${1:-} != --guest ]]; then
+  # systemd supplies CREDENTIALS_DIRECTORY inside the guest.
+  # shellcheck disable=SC2016
   exec systemd-run --quiet --collect --wait --pipe \
     -p DynamicUser=yes -p PrivateDevices=yes -p PrivateNetwork=yes -p PrivateTmp=yes -p PrivateIPC=yes \
     -p ProtectSystem=strict -p ProtectHome=yes -p NoNewPrivileges=yes \
@@ -53,7 +55,7 @@ mkdir -p "$HOME/.config/dxberry-xara"
 echo N1ABC > "$HOME/.config/dxberry-xara/bench.call"
 ready() {
   case $1 in
-    pat) curl -fsS --max-time 1 http://127.0.0.1:8180/ >/dev/null; return ;;
+    pat) curl -fs --max-time 1 http://127.0.0.1:8180/ >/dev/null; return ;;
     xara) ss -Hlnt 'sport = :8300' | grep -q . || return 1 ;;
     hfpacket) ss -Hlnt 'sport = :8311' | grep -q . || return 1 ;;
     varac) ss -Hntp state established '( sport = :8300 or dport = :8300 )' | grep -F '("VarAC",' >/dev/null || return 1 ;;
