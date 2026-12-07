@@ -134,6 +134,12 @@ class GatewayTests(unittest.TestCase):
         self.assertEqual(self.st.report()["heard"][0]["call"], "K2ABC")
         self.assertFalse(h.data.output or h.control.output)
 
+    def test_modem_version_report_strips_terminal_colors(self):
+        from mercury_gateway_host import version_line
+        self.assertEqual(version_line("\x1b[0;31mRhizomatica Mercury Version 1.9.27 (git 2433fa0d)\x1b[0m\n"),
+                         "Rhizomatica Mercury Version 1.9.27 (git 2433fa0d)")
+        self.assertIsNone(version_line("Not installed"))
+
     def test_discovery_wire_and_legacy_snr_pairing(self):
         c = dict(self.c, callsign="AB1", frequency=14105000, grid="AA00", bandwidth=500)
         wire = bytes.fromhex("e2 51 af 00 00 00 00 a8 39 d7 00 01 00 01")

@@ -723,6 +723,13 @@ class Host:
             self.finish("Modem stopped")
 
 
+def version_line(banner):
+    # -V on the signed ARM64 package colors its banner even when redirected.
+    clean = re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]", "", banner)
+    return next((line.strip()[:100] for line in clean.splitlines()
+                 if re.search(r"\d+\.\d+",line)),None)
+
+
 async def supervise(station):
     # The session's UNIX socket ends at its own rigctld. This TCP listener is
     # visible only inside the companion's private network namespace.
@@ -737,8 +744,7 @@ async def supervise(station):
     capable = supports_beacon()
     try:
         result = subprocess.run(["mercury", "-V"], capture_output=True, text=True, timeout=3)
-        version = next((line.strip()[:100] for line in (result.stdout + " " + result.stderr).splitlines()
-                        if re.search(r"\d+\.\d+", line)), None)
+        version = version_line(result.stdout + "\n" + result.stderr)
     except (OSError, subprocess.SubprocessError):
         version = None
     last_error = None
