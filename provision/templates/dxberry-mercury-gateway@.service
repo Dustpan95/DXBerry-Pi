@@ -1,6 +1,6 @@
 [Unit]
 Description=Mercury HF gateway modem and inbound host for %i
-StopPropagatedFrom=dxberry-screen@%i.service
+StopPropagatedFrom=dxberry-screen@mercurygw-%i.service
 StartLimitIntervalSec=0
 
 [Service]
@@ -8,7 +8,7 @@ Type=simple
 User=dxbapps
 Group=dxbapps
 SupplementaryGroups=dxbscreen
-EnvironmentFile=/run/dxberry/sessions/%i.env
+EnvironmentFile=/run/dxberry/sessions/mercurygw-%i.env
 ExecStart=/usr/bin/python3 /opt/dxberry/lib/mercury_gateway.py serve ${RADIO}
 Restart=on-failure
 RestartSec=8
@@ -20,6 +20,6 @@ PrivateTmp=yes
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
-ReadWritePaths=/var/lib/dxberry-apps /run/dxberry/sessions/%i.d
+ReadWritePaths=/var/lib/dxberry-apps/.local/share/dxberry-gateway/%i /run/dxberry/sessions/mercurygw-%i.d
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
 UMask=0077

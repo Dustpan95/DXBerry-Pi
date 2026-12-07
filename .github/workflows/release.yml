@@ -2,6 +2,14 @@ name: Release image
 on:
   push:
     tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Version to prepare (vX.Y.Z). A manual build uploads artifacts only.
+        required: true
+        type: string
+env:
+  RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
 permissions:
   contents: write
 jobs:
@@ -26,7 +34,9 @@ jobs:
       - name: go test
         run: cd station && go test -race ./...
       - name: Build dxberryd
-        run: bash station/build.sh out/dxberryd "${GITHUB_REF_NAME#v}"
+        run: |
+          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.]+)?$ ]]
+          bash station/build.sh out/dxberryd "${RELEASE_TAG#v}"
       - name: Cross-user WSJT-X settings bridge
         run: tests/integration/test-wsjtx-settings-bridge.sh
       - name: Prepare preset HTTP test images
@@ -105,20 +115,33 @@ jobs:
       - name: Install build tools
         run: sudo apt-get update && sudo apt-get install -y parted
       - name: DXBerry update file
-        run: build/make-update-tarball.sh "${GITHUB_REF_NAME#v}" out
+        run: build/make-update-tarball.sh "${RELEASE_TAG#v}" out
       - name: Build image
-        run: sudo build/build-image.sh --version "${GITHUB_REF_NAME#v}"
+        run: sudo build/build-image.sh --version "${RELEASE_TAG#v}"
+      - name: Verify gateway files in the flash image and updater
+        run: sudo tests/integration/test-gateway-packaging.sh out "${RELEASE_TAG#v}"
+      - name: Store the prepared release downloads
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: DXBerry-Pi-${{ env.RELEASE_TAG }}
+          path: out/*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
       - name: Release notes
+        if: github.event_name == 'push'
         run: |
           {
-            echo "Flash \`DXBerry-Pi-${GITHUB_REF_NAME#v}-rpi234-arm64.img.xz\`, rename \`dxberry.txt.example\` to \`dxberry.txt\` on the boot partition, fill it in, boot."
+            echo "Flash \`DXBerry-Pi-${RELEASE_TAG#v}-rpi234-arm64.img.xz\`, rename \`dxberry.txt.example\` to \`dxberry.txt\` on the boot partition, fill it in, boot."
             echo
             echo "DietPi base image: $(cat build/work/*.img.xz.sha256)"
             echo "Graywolf: latest release at first boot (pin with GRAYWOLF_VERSION=)."
             echo "Console: https://<the Pi's address>/ (log in as dietpi with PASSWORD)."
-            echo "Update from the console: Updates card, or sudo dxberry-update dxberry (dxberry-pi-${GITHUB_REF_NAME#v}.tar.gz)."
+            echo "Update from the console: Updates card, or sudo dxberry-update dxberry (dxberry-pi-${RELEASE_TAG#v}.tar.gz)."
           } > notes.md
       - name: Publish
+        if: github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

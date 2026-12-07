@@ -15,7 +15,7 @@ app_mercurygw_setup_note() { echo "Install or update Mercury HF to supply the na
 app_mercurygw_unit() { dxb_app_session_unit mercurygw "$1"; }
 app_mercurygw_wire() { return 0; }
 app_mercurygw_unwire() { return 0; }
-app_mercurygw_companions() { printf 'dxberry-mercury-gateway@mercurygw-%s.service\n' "$1"; }
+app_mercurygw_companions() { printf 'dxberry-mercury-gateway@%s.service\n' "$1"; }
 app_mercurygw_command() {
   # Only this radio's rigctld crosses into the private modem network.
   printf '%s\n' /usr/bin/python3 "$DXB_LIB/mercury_gateway.py" bridge "$1"

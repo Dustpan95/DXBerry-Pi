@@ -43,7 +43,7 @@ jobs:
         run: |
           docker run --rm --network none --cap-drop ALL --read-only --user 65534:65534 \
             --security-opt=no-new-privileges --tmpfs /tmp:mode=1777 --tmpfs /run:mode=1777 dxberry-mercury-gateway
-      - name: Verify the packaged systemd unit and restart policy in an isolated Debian root
+      - name: Verify the packaged systemd unit, private network and crash recovery
         run: sudo env GITHUB_ACTIONS=true bash tests/integration/mercury-gateway/systemd.sh
   test:
     runs-on: ubuntu-latest

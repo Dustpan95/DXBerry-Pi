@@ -95,7 +95,7 @@ REQUIRED_FILES=(
   station/web/vendor/xterm/addon-fit.js station/web/vendor/xterm/LICENSE station/web/vendor/xterm/LICENSE.addon-fit station/web/vendor/xterm/VERSION
 )
 EXECUTABLE_FILES=(
-  provision/bin/dxberry-trust
+  provision/bin/dxberry-trust provision/bin/dxberry-gateway
   provision/bin/dxberry-varac
   provision/bin/dxberry-hfpacket-terminal provision/bin/dxberry-vnc
   provision/bin/dxberry-preset
