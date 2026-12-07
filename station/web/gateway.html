@@ -32,6 +32,8 @@
       <p class="hint">Mercury's monitor uses extra CPU. Basic CQ reports are available without it.</p>
       <label><input id="beacon" type="checkbox"> Send automatic gateway beacons on this channel</label>
       <p class="hint" id="beacon-help"></p><label>Interval (seconds)<input type="number" id="interval" min="120" max="3600" required></label>
+      <label><input id="probes" type="checkbox"> Allow operator-directed ARQ link tests</label>
+      <p class="hint">Test a heard gateway from its log entry when the home channel is idle. The radio calls the advertised station, measures the link, disconnects and returns home.</p>
       <h3>Calling-channel visits</h3>
       <label><input id="scan" type="checkbox"> Visit calling frequencies between contacts</label>
       <label>Calling frequencies (Hz, comma separated)<input id="calling" placeholder="Enter locally agreed dial frequencies"></label>

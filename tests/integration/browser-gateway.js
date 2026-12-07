@@ -9,7 +9,7 @@ const {chromium} = require("playwright");
   try {
     const page = await browser.newPage({viewport: {width: 390, height: 844}});
     let profile = {revision: 0, callsign: "", grid: "", frequency: 0, mode: "USB", bandwidth: 500,
-      scan:false, calling:[], visit_interval:900, dwell:45, jitter:60, announcements:"off", timezone: "UTC", start: "", end: "", answer: false, beacon: false, interval: 900, posts: false, monitor: false, bulletin: ""};
+      probes:false, scan:false, calling:[], visit_interval:900, dwell:45, jitter:60, announcements:"off", timezone: "UTC", start: "", end: "", answer: false, beacon: false, interval: 900, posts: false, monitor: false, bulletin: ""};
     let saves = 0;
     await page.route("http://127.0.0.1:8092/**", async route => {
       const name = new URL(route.request().url()).pathname;

@@ -68,3 +68,9 @@ The latest earlier announcement from the same peer within 24 hours is recorded w
 **Download CSV** or **Download JSON** captures retained announcements, contacts and diagnostics, including missed addressed calls, busy deferrals, retune readback latency, modem version, CPU utilization and observed audio failures. CPU is modem process time divided by wall time (100% is one core). A submitted announcement and an authorized CAT key are separate observations. Neither alone proves a remote receiver decoded it. Reports are generated locally and exclude public post contents, operator bulletin text and credentials.
 
 The ARM64 integration bench runs two native modems on virtual PulseAudio and a dummy Hamlib radio in a network-isolated container. It exercises discovery, operator-requested transmission, correlated ARQ contacts and return to the home channel.
+
+### Test an advertised gateway
+
+Enable **Allow operator-directed ARQ link tests** to add **Test ARQ** to eligible heard entries. Confirm the remote callsign, advertised dial and bandwidth. The option starts off. Each test requires a fresh operator request at an idle home station and an announcement heard within 24 hours. A probe uses the same owned CAT/audio path and simplex checks as a visit. The radio returns home after the test. No program runs a series of calls automatically.
+
+The host calls the advertised peer once through Mercury, counts any received greeting and disconnects after ten connected seconds. It sends no application text. A link with no payload can therefore show zero host throughput. Reports label the experiment as outbound and retain the exact announcement, dial, call outcome, elapsed setup and connected duration. A busy test dial is recorded as a deferral. An unsuccessful handshake is recorded separately from a completed link.

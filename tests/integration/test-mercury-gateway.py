@@ -10,6 +10,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "provision/lib"))
 import mercury_gateway as gateway
+import mercury_gateway_discovery as discovery
 from mercury_gateway_bridge import ptt_value
 from mercury_gateway_host import Host, MODULATION, dial_ok, ini, tune
 
@@ -132,6 +133,112 @@ class GatewayTests(unittest.TestCase):
         self.assertEqual(len(self.st.report()["heard"]), 2)
         self.assertEqual(self.st.report()["heard"][0]["call"], "K2ABC")
         self.assertFalse(h.data.output or h.control.output)
+
+    def test_discovery_wire_and_legacy_snr_pairing(self):
+        c = dict(self.c, callsign="AB1", frequency=14105000, grid="AA00", bandwidth=500)
+        wire = bytes.fromhex("e2 51 af 00 00 00 00 a8 39 d7 00 01 00 01")
+        self.assertEqual(discovery.station_frame(c), wire)
+        values = discovery.decode_frame(wire)
+        self.assertEqual(values, ("AB1", 14105000, "AA00", 500))
+        self.assertEqual(discovery.decode_frame(wire[:7] + bytes(7)), ("AB1", None, None, None))
+        self.assertIsNone(discovery.decode_frame(bytes(14)))
+        h = self.host()
+        for monitor_first in (False, True):
+            if monitor_first:
+                h.on_control("MONITOR DATAC16 STATION LAYOUT=2 SNR=-5.5")
+            h.announcement(values, None, "KISS")
+            if not monitor_first:
+                h.on_control("MONITOR DATAC16 STATION LAYOUT=2 SNR=-5.5")
+        h.on_control("MONITOR MFSK STATION LAYOUT=2 CALL=AB2 FREQ=14100000 BW=500 SNR=-1")
+        h.on_control("MONITOR DATAC16 STATION LAYOUT=1 CALL=AB3 FREQ=14100000 BW=500 SNR=-1")
+        rows = discovery.report(self.st, True)["announcements"]
+        self.assertEqual(len(rows), 2)
+        self.assertTrue(all(r["snr_db"] == -5.5 and r["source"] == "KISS+MONITOR" for r in rows))
+        self.assertTrue(all(r["utc"].endswith("Z") and r["received_hz"] != r["advertised_hz"] for r in rows))
+
+    def test_discovery_profile_upgrade_bounds_and_offsets(self):
+        old = {k: v for k, v in self.c.items() if k not in discovery.DISCOVERY}
+        self.st.config.write_text(json.dumps(old))
+        self.assertFalse(self.st.read()["scan"])
+        c = dict(self.c, scan=True, calling=[10140000, 10141000], visit_interval=90, dwell=15, jitter=10)
+        saved = self.st.save(c, False, False)
+        for change in (dict(calling=[0]), dict(calling=[True]), dict(calling=[c["frequency"]]), dict(calling=[]),
+                       dict(jitter=90), dict(dwell=14), dict(announcements="automatic"), dict(beacon=True)):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                gateway.validate(dict(c, **change), False, False)
+        with patch("mercury_gateway_discovery.time.monotonic", return_value=100), patch("mercury_gateway_discovery.random.randint", return_value=-7):
+            plan = discovery.Visits(saved)
+            self.assertEqual(plan.deadline, 183)
+            plan.deadline = 99
+            self.assertEqual(plan.target(), 10140000)
+            plan.arrived(10140000)
+            self.assertEqual(plan.deadline, 115)
+            plan.deadline = 99
+            self.assertEqual(plan.target(), c["frequency"])
+
+    def test_busy_pending_tx_and_ack_race_hold_the_radio(self):
+        async def trial():
+            h = self.host(scan=True, calling=[10140000], answer=True)
+            h.visits.deadline = 0
+            h.on_control("BUFFER 0")
+            for event in ("BUSY ON", "PENDING", "PTT ON"):
+                h.on_control(event)
+                h.activity = 0
+                with patch("mercury_gateway_host.rig", side_effect=AssertionError("unsafe CAT access")):
+                    await h.visit_tick()
+                self.assertIsNone(h.target)
+                h.on_control({"BUSY ON": "BUSY OFF", "PENDING": "CANCELPENDING", "PTT ON": "PTT OFF"}[event])
+            h.activity = 0
+
+            async def reply(cmd):
+                if cmd == "LISTEN OFF":
+                    h.on_control("PENDING")
+                return True
+            h.tnc_ack = reply
+            with patch("mercury_gateway_host.dial_ok", return_value=True), patch("mercury_gateway_host.rig", return_value=["0"]):
+                await h.visit_tick()
+            self.assertTrue(h.hold)
+            self.assertIsNone(h.target)
+            self.assertIn("Channel busy", [r["detail"]["reason"] for r in self.st.report()["diagnostics"]])
+        asyncio.run(trial())
+
+    def test_observed_missed_calls_correlate_but_decoder_holds_do_not(self):
+        h = self.host(answer=True)
+        h.on_control("MONITOR DATAC16 STATION LAYOUT=2 CALL=K2ABC FREQ=7102500 GRID=CM87 BW=2300 SNR=-4.5")
+        for addressed in (False, True):
+            h.on_control("PENDING")
+            if addressed:
+                async def log():
+                    rd = asyncio.StreamReader()
+                    rd.feed_data(b"Incoming connection from K2ABC on W1XYZ (pending)\n")
+                    rd.feed_eof()
+                    await h.diagnostics(rd)
+                asyncio.run(log())
+            h.on_control("CANCELPENDING")
+        rows = [e for e in discovery.report(self.st, True)["diagnostics"] if e["kind"] == "missed_call"]
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["detail"]["announcement"]["advertised_hz"], 7102500)
+        h.on_control("PENDING")
+        h.on_control("CONNECTED K2ABC W1XYZ 500")
+        h.on_data(b"INFO\r")
+        h.on_control("DISCONNECTED")
+        stats = discovery.report(self.st, True)["contacts"][0]["stats"]
+        self.assertEqual(stats["announcement"]["id"], rows[0]["detail"]["announcement"]["id"])
+        self.assertGreaterEqual(stats["setup_s"], 0)
+        self.assertGreater(stats["host_bps"], 0)
+        self.assertNotIn("posts", discovery.report(self.st, True))
+
+    def test_partial_kiss_stream_and_nonstation_frames(self):
+        async def receive():
+            rd = asyncio.StreamReader()
+            wire = discovery.station_frame(dict(self.c, frequency=0x00dbc000))
+            rd.feed_data(b"\xc0\x00wrong\xc0\x03\xdb\x01\xc0")
+            for b in discovery.kiss_frame(wire):
+                rd.feed_data(bytes([b]))
+            rd.feed_eof()
+            result = await anext(discovery.station_messages(rd))
+            self.assertEqual(result[1], 0x00dbc000)
+        asyncio.run(receive())
 
     def test_tnc_setup_acknowledges_every_command(self):
         async def check(answer, replies):

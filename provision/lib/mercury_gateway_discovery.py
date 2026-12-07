@@ -9,7 +9,7 @@ import re
 import struct
 import time
 
-DISCOVERY = dict(scan=False, calling=[], visit_interval=900, dwell=45, jitter=60, announcements="off")
+DISCOVERY = dict(scan=False, calling=[], visit_interval=900, dwell=45, jitter=60, announcements="off", probes=False)
 ALPHABET = " ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-/."
 BANDWIDTH = (0, 500, 2300, 2750)
 WIRE_CALL = re.compile(r"[A-Z0-9./-]{1,9}")
@@ -26,6 +26,8 @@ def validate_plan(c, ptt):
     if not (30 <= c["visit_interval"] <= 86400 and 15 <= c["dwell"] <= 3600 and
             0 <= c["jitter"] < c["visit_interval"]):
         raise ValueError("Check the visit interval, dwell, and random offset. The offset must be shorter than the interval.")
+    if c["probes"] and not ptt:
+        raise ValueError("Operator-directed ARQ tests require managed PTT.")
     if c["announcements"] not in ("off", "manual", "automatic"):
         raise ValueError("Unknown discovery announcement policy.")
     if c["announcements"] != "off" and not (c["scan"] and ptt and c["frequency"] <= 4294967295):
@@ -35,7 +37,7 @@ def validate_plan(c, ptt):
 def station_frame(c):
     call = sum(ALPHABET.index(ch) * 40**i for i, ch in enumerate(c["callsign"]))
     a, b, x, y = c["grid"][:4]
-    grid = ((ord(a)-65)*18 + ord(b)-65)*100 + int(x+y) + 1
+    grid = ((ord(a) - 65) * 18 + ord(b) - 65) * 100 + int(x + y) + 1
     return b"\xe2" + call.to_bytes(6, "little") + struct.pack("<IHB", c["frequency"], grid, BANDWIDTH.index(c["bandwidth"]))
 
 
@@ -52,13 +54,13 @@ def decode_frame(raw):
         return None
     grid = ""
     if loc:
-        fields, digits = divmod(loc-1, 100)
-        grid = f"{chr(65 + fields//18)}{chr(65 + fields%18)}{digits:02d}"
+        fields, digits = divmod(loc - 1, 100)
+        grid = f"{chr(65 + fields // 18)}{chr(65 + fields % 18)}{digits:02d}"
     return call, freq or None, grid or None, BANDWIDTH[bw & 3] or None
 
 
 def kiss_frame(raw):
-    return b"\xc0" + (b"\x03"+raw).replace(b"\xdb", b"\xdb\xdd").replace(b"\xc0", b"\xdb\xdc") + b"\xc0"
+    return b"\xc0" + (b"\x03" + raw).replace(b"\xdb", b"\xdb\xdd").replace(b"\xc0", b"\xdb\xdc") + b"\xc0"
 
 
 async def station_messages(reader):
@@ -78,13 +80,18 @@ class Visits:
         self.index = 0
         self.arrived(self.dial)
 
-    def arrived(self, dial):
+    def arrived(self, dial, probe=None):
+        self.probe = probe
+        self.attempted = False
+        self.confirming = None
         self.dial = dial
-        self.away = dial != self.c["frequency"]
+        self.away = probe is not None or dial != self.c["frequency"]
         wait = self.c["dwell"] if self.away else self.c["visit_interval"] + random.randint(-self.c["jitter"], self.c["jitter"])
         self.deadline = time.monotonic() + wait
 
     def target(self):
+        if self.probe:
+            return self.c["frequency"] if self.attempted else None
         if not self.c["scan"] or time.monotonic() < self.deadline:
             return None
         return self.c["frequency"] if self.away else self.c["calling"][self.index % len(self.c["calling"])]
@@ -104,7 +111,7 @@ class CPU:
         now = time.monotonic()
         prev, self.previous = self.previous, (now, ticks)
         if prev and now > prev[0]:
-            return round(100*(ticks-prev[1])/os.sysconf("SC_CLK_TCK")/(now-prev[0]), 2)
+            return round(100 * (ticks - prev[1]) / os.sysconf("SC_CLK_TCK") / (now - prev[0]), 2)
         return None
 
 
@@ -120,7 +127,7 @@ def schema(db):
 def note(station, kind, dial, **detail):
     with station.database() as db:
         db.execute("INSERT INTO measurements(ts,kind,dial,detail) VALUES(?,?,?,?)",
-                   (int(time.time()),kind,dial,json.dumps(detail, allow_nan=False)))
+                   (int(time.time()), kind, dial, json.dumps(detail, allow_nan=False)))
         db.execute("DELETE FROM measurements WHERE id <= (SELECT max(id)-600 FROM measurements)")
 
 
@@ -131,24 +138,35 @@ def record(station, dial, values, snr, source):
         # A single frame reaches the control and broadcast sockets in either order.
         row = db.execute("""SELECT id,source FROM announcements WHERE call=? AND received_hz=?
             AND advertised_hz IS ? AND grid IS ? AND bandwidth IS ? AND ts>=? ORDER BY id DESC LIMIT 1""",
-            (call,dial,freq,grid,bw,now-2)).fetchone()
+            (call, dial, freq, grid, bw, now - 2)).fetchone()
         if row and row["source"] != source and row["source"] != "KISS+MONITOR":
-            db.execute("UPDATE announcements SET snr_db=coalesce(?,snr_db),source='KISS+MONITOR' WHERE id=?", (snr,row["id"]))
+            db.execute("UPDATE announcements SET snr_db=coalesce(?,snr_db),source='KISS+MONITOR' WHERE id=?", (snr, row["id"]))
+            return row["id"]
         else:
-            db.execute("""INSERT INTO announcements(ts,call,received_hz,advertised_hz,grid,bandwidth,snr_db,source)
-                VALUES(?,?,?,?,?,?,?,?)""",(now,call,dial,freq,grid,bw,snr,source))
+            inserted = db.execute("""INSERT INTO announcements(ts,call,received_hz,advertised_hz,grid,bandwidth,snr_db,source)
+                VALUES(?,?,?,?,?,?,?,?)""", (now, call, dial, freq, grid, bw, snr, source))
             db.execute("DELETE FROM announcements WHERE id <= (SELECT max(id)-400 FROM announcements)")
+            return inserted.lastrowid
 
 
 def preceding(station, peer):
     with station.database() as db:
         row = db.execute("SELECT * FROM announcements WHERE call=? AND ts BETWEEN ? AND ? ORDER BY id DESC LIMIT 1",
-                         (peer,int(time.time())-86400,int(time.time()))).fetchone()
+                         (peer, int(time.time()) - 86400, int(time.time()))).fetchone()
     return dict(row) if row else None
 
 
+def heard_station(station, ident):
+    with station.database() as db:
+        row = db.execute("SELECT * FROM announcements WHERE id=? AND ts BETWEEN ? AND ?",
+                         (ident, int(time.time()) - 86400, int(time.time()))).fetchone()
+    if not row or not row["advertised_hz"] or row["bandwidth"] not in (500, 2300, 2750):
+        raise ValueError("Choose a gateway heard within 24 hours with an advertised dial and bandwidth.")
+    return dict(row)
+
+
 def utc(epoch):
-    return dt.datetime.fromtimestamp(epoch, dt.timezone.utc).isoformat(timespec="seconds").replace("+00:00","Z")
+    return dt.datetime.fromtimestamp(epoch, dt.timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
 
 
 def report(station, export=False):
@@ -156,7 +174,7 @@ def report(station, export=False):
     with station.database() as db:
         heard = [dict(r) for r in db.execute("SELECT * FROM announcements ORDER BY id DESC LIMIT ?", (limit,))]
         events = [dict(r) for r in db.execute("SELECT * FROM measurements ORDER BY id DESC LIMIT ?", (limit,))]
-        for r in heard+events:
+        for r in heard + events:
             r["utc"] = utc(r["ts"])
         for r in events:
             r["detail"] = json.loads(r["detail"])

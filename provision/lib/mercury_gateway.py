@@ -115,7 +115,7 @@ class Station:
             fcntl.flock(lock, fcntl.LOCK_EX)
             if isinstance(config, dict):
                 current = self.read()
-                config = {**{k:current[k] for k in discovery.DISCOVERY}, **config}
+                config = {**{k: current[k] for k in discovery.DISCOVERY}, **config}
             config = validate(config, beacon_capable, ptt)
             if config["revision"] != self.read()["revision"]:
                 raise ValueError("Settings changed in another window. Reload before saving.")
@@ -172,15 +172,30 @@ def main(args):
         result = station.report()
     elif action == "export":
         result = discovery.report(station, export=True)
+    elif action == "probe":
+        raw = sys.stdin.buffer.read(80)
+        data = json.loads(raw)
+        if not isinstance(data, dict) or type(data.get("id")) is not int or not 0 < data["id"] < 2**63:
+            raise ValueError("Choose a received announcement.")
+        observation = discovery.heard_station(station, data["id"])
+        c = station.read()
+        live = station.report()["live"]
+        if not (c["probes"] and ptt and os.getenv("GW_OWNER") == "mercurygw" and in_schedule(c)
+                and observation["call"] != c["callsign"] and CALL.fullmatch(observation["call"])
+                and live.get("can_probe") and time.time() - live.get("updated", 0) < 5):
+            raise ValueError("Enable operator-directed tests and wait for an idle home channel.")
+        atomic(station.runtime / "probe-request", dict(id=observation["id"], revision=c["revision"],
+               visit=live["visit"], expires=time.monotonic() + 5))
+        result = {"requested": True}
     elif action == "announce":
         profile = station.read()
         live = station.report()["live"]
         if not (ptt and os.getenv("GW_OWNER") == "mercurygw" and profile["scan"]
                 and profile["announcements"] == "manual" and live.get("can_announce")
-                and time.time()-live.get("updated", 0) < 4 and in_schedule(profile)):
+                and time.time() - live.get("updated", 0) < 4 and in_schedule(profile)):
             raise ValueError("Wait for a clear, eligible manual discovery visit.")
         atomic(station.runtime / "request", dict(dial=live["dial"], revision=profile["revision"],
-               visit=live["visit"], expires=time.monotonic()+5))
+               visit=live["visit"], expires=time.monotonic() + 5))
         result = {"requested": True}
     elif action == "set":
         raw = sys.stdin.buffer.read(8193)

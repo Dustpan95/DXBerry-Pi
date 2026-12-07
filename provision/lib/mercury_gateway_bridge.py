@@ -7,7 +7,7 @@ import time
 import re
 
 from mercury_gateway import in_schedule
-from mercury_gateway_discovery import note
+from mercury_gateway_discovery import heard_station, note
 from mercury_gateway_host import dial_ok, rig
 
 
@@ -34,21 +34,26 @@ async def relay(station, addr, reader, client):
                     raise ValueError("PTT is unavailable for this schedule or interface.")
                 marker = station.runtime / "visit"
                 if marker.exists():
-                    try:
-                        visit = json.loads(marker.read_text())
+                    visit = json.loads(marker.read_text())
+                    dial = visit["dial"]
+                    if visit.get("probe"):
+                        permit = json.loads((station.runtime / "probe-ptt").read_text())
+                        observation = heard_station(station, visit["probe"])
+                        enabled = (c["probes"] and observation["advertised_hz"] == dial
+                                   and permit["id"] == visit["probe"])
+                    else:
                         path = station.runtime / "permit"
                         permit = json.loads(path.read_text())
                         path.unlink()  # one physical key-on per announcement
-                    except (OSError,ValueError) as error:
-                        raise ValueError("Discovery visit is receive-only.") from error
-                    dial = permit.get("dial")
-                    if not (c["scan"] and c["announcements"] != "off" and dial in c["calling"]
-                            and permit.get("revision")==c["revision"] and visit==dict(dial=dial,visit=permit.get("visit"))
-                            and await asyncio.to_thread(dial_ok,dict(c,frequency=dial,answer=True),addr)
-                            and time.monotonic()<permit.get("expires",0) and station.read()==c
-                            and in_schedule(c) and not (station.runtime/"inhibit").exists()):
+                        enabled = c["scan"] and c["announcements"] != "off" and dial in c["calling"]
+                    if not (enabled and permit.get("revision") == c["revision"] and permit.get("dial") == dial
+                            and permit.get("visit") == visit["visit"] and await asyncio.to_thread(dial_ok, dict(c, frequency=dial, answer=True), addr)
+                            and time.monotonic() < permit.get("expires", 0) and station.read() == c and in_schedule(c)):
                         raise ValueError("Discovery PTT permit expired or the channel changed.")
-                    note(station,"announcement_key_authorized",dial,advertised_hz=c["frequency"])
+                    if not visit.get("probe"):
+                        if (station.runtime / "inhibit").exists():
+                            raise ValueError("Discovery channel activity invalidated the permit.")
+                        note(station, "announcement_key_authorized", dial, advertised_hz=c["frequency"])
                 elif not c["answer"] or not await asyncio.to_thread(dial_ok, c, addr):
                     raise ValueError("Refused PTT outside the confirmed service channel.")
                 keyed = True

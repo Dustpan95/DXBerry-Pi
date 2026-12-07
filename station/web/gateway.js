@@ -4,7 +4,7 @@
   const by = id => document.getElementById(id);
   const text = (tag, value) => { const node = document.createElement(tag); node.textContent = value; return node; };
   const numeric = ["frequency", "bandwidth", "interval", "visit_interval", "dwell", "jitter"];
-  const flags = ["answer", "posts", "beacon", "monitor", "scan"];
+  const flags = ["answer", "posts", "beacon", "monitor", "scan", "probes"];
   const fields = ["callsign", "grid", "mode", "timezone", "start", "end", "bulletin", "calling", "announcements", ...numeric, ...flags];
   let revision, capable, pending = false;
   const call = (action, config) => dxb.runJSON(["dxberry-gateway", action, radio, "--json"], config && JSON.stringify(config));
@@ -15,7 +15,7 @@
     if (!rows.length) { box.replaceChildren(text("p", empty)); return; }
     const t = document.createElement("table"), h = t.createTHead().insertRow(), body = t.createTBody();
     for (const name of heads) h.append(text("th", name));
-    for (const cells of rows) { const row = body.insertRow(); for (const v of cells) row.append(text("td", v)); }
+    for (const cells of rows) { const row = body.insertRow(); for (const v of cells) { const cell = row.insertCell(); if (v instanceof Node) cell.append(v); else cell.textContent=v; } }
     box.replaceChildren(t);
   }
   function activity(r) {
@@ -34,14 +34,25 @@
     }));
     by("last-seen").textContent = v.updated ? "Modem report " + when(v.updated) : "";
     by("announce").disabled = !v.can_announce || r.owner !== "mercurygw";
-    table("announcements-log", ["UTC","Station","Received on (Hz)","Advertised dial (Hz)","Grid","BW (Hz)","SNR (dB)"],
-      (r.announcements || []).map(a => [a.utc,a.call,a.received_hz,shown(a.advertised_hz),shown(a.grid),shown(a.bandwidth),shown(a.snr_db)]),
+    function probeButton(a) {
+      if (!v.can_probe || !a.advertised_hz || !a.bandwidth || r.owner !== "mercurygw") return "—";
+      const button=text("button","Test ARQ"); button.type="button"; button.className="btn small";
+      button.addEventListener("click",async () => {
+        if (!window.confirm(`Call ${a.call} on ${a.advertised_hz} Hz at ${a.bandwidth} Hz bandwidth? Confirm this operating frequency and mode are permitted for your station.`)) return;
+        button.disabled=true;
+        try { await call("probe",{id:a.id}); by("message").textContent="Link test requested. Watch Station activity."; }
+        catch(e) { by("message").textContent=String(e.message || e); }
+      });
+      return button;
+    }
+    table("announcements-log", ["UTC","Station","Received on (Hz)","Advertised dial (Hz)","Grid","BW (Hz)","SNR (dB)","Link test"],
+      (r.announcements || []).map(a => [a.utc,a.call,a.received_hz,shown(a.advertised_hz),shown(a.grid),shown(a.bandwidth),shown(a.snr_db),probeButton(a)]),
       "No DATAC16 gateway announcements received.");
     table("diagnostics", ["UTC","Event","Dial (Hz)","Details"], (r.diagnostics || []).map(e=>[e.utc,e.kind.replaceAll("_"," "),
       e.dial,Object.entries(e.detail).filter(([k,v])=>v!=null && typeof v!=="object").map(([k,v])=>k.replaceAll("_"," ")+" "+v).join(" · ")]),"No measurements recorded.");
-    table("history", ["Opened", "Peer", "Dial (Hz)", "Bandwidth", "Result", "SNR (dB)", "Rate (bps)", "Mode", "Disconnect retries", "Repeat requests","Prior beacon (UTC)","Setup (s)","Duration (s)","Host rate (bps)"],
-      r.history.map(h => [when(h.start), h.peer, h.frequency, h.bandwidth, h.result, shown(h.stats.snr), shown(h.stats.bps),
-        h.stats.modulation || "—", shown(h.stats.disconnect_retries), shown(h.stats.repeat_requests),h.stats.announcement ? new Date(h.stats.announcement.ts*1000).toISOString() : "—",shown(h.stats.setup_s),shown(h.stats.duration_s),shown(h.stats.host_bps)]), "No incoming connections recorded.");
+    table("history", ["Opened", "Direction", "Peer", "Dial (Hz)", "Bandwidth", "Result", "SNR (dB)", "Rate (bps)", "Mode", "Disconnect retries", "Repeat requests","Prior beacon (UTC)","Setup (s)","Duration (s)","Host rate (bps)"],
+      r.history.map(h => [when(h.start), h.stats.direction || "inbound", h.peer, h.frequency, h.bandwidth, h.result, shown(h.stats.snr), shown(h.stats.bps),
+        h.stats.modulation || "—", shown(h.stats.disconnect_retries), shown(h.stats.repeat_requests),h.stats.announcement ? new Date(h.stats.announcement.ts*1000).toISOString() : "—",shown(h.stats.setup_s),shown(h.stats.duration_s),shown(h.stats.host_bps)]), "No connections recorded.");
     table("heard", ["Last heard", "Call", "Dial (Hz)", "Grid", "Bandwidth", "SNR (dB)"],
       r.heard.map(h => [when(h.seen), h.call, h.frequency, h.grid || "—", h.bw, shown(h.snr)]), "No CQ calls or gateway announcements heard.");
     table("posts-list", ["Posted", "Call", "Message"], r.posts.map(p => [when(p.ts), p.call, p.body]), "No public messages.");
