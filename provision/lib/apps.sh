@@ -533,7 +533,8 @@ dxb_apps_install() {
     "app_${name}_prepare_source" || { echo "$label package source could not be prepared" >&2; return 6; }
   fi
   _dxb_apps_apt update || echo "apt-get update failed; using the package lists already on the Pi"
-  [[ $kind == service ]] || read -ra pkgs <<< "$DXB_APPS_BASE_PACKAGES"
+  # The native gateway lists its own requirements and has no graphical session.
+  if [[ $kind != service && $name != mercurygw ]]; then read -ra pkgs <<< "$DXB_APPS_BASE_PACKAGES"; fi
   mapfile -t -O "${#pkgs[@]}" pkgs < <(jq -r '.packages[]' <<< "$row")
   [[ $stype == apt && $mode == install ]] && pkgs+=("$pkg")
   for p in "${pkgs[@]}"; do [[ -n $(_dxb_apps_dpkg_version "$p") ]] || missing+=("$p"); done
@@ -599,7 +600,11 @@ _dxb_apps_delete_unpacked() {
 # Hamlib's flrig model and would be left talking to nothing).
 dxb_apps_in_use() {
   local owners rc
-  owners=$(jq -r --arg a "$1" '[.radios | to_entries[] | select(.value.owner == $a) | .key] | join(", ")' <<< "$DXB_RADIOS")
+  if [[ $1 == mercurygw && -n $(_dxb_apps_dpkg_version mercury-ui) ]]; then
+    echo "Mercury HF also uses the modem. Remove the interactive program first, or leave the gateway unassigned."
+    return 0
+  fi
+  owners=$(jq -r --arg a "$1" '[.radios | to_entries[] | select(.value.owner == $a or ($a == "mercury" and .value.owner == "mercurygw")) | .key] | join(", ")' <<< "$DXB_RADIOS")
   if [[ -n $owners ]]; then echo "$1 runs on $owners; switch $owners to another program first"; return 0; fi
   rc=$(jq -r --arg a "$1" '[.radios | to_entries[] | select((.value.rig.control // "hamlib") == $a) | .key] | join(", ")' <<< "$DXB_RADIOS")
   [[ -n $rc ]] || return 0
@@ -700,7 +705,7 @@ provision_apps() {
   # non-fatal complaints of the user step are warnings
   while IFS= read -r line; do [[ -z $line ]] || dxb_warn "apps: $line"; done <<< "$msg"
   mkdir -p "$DXB_SYSTEMD_DIR" "$DXB_TMPFILES_DIR" 2> /dev/null
-  for t in dxberry-screen@.service dxberry-ardop@.service; do
+  for t in dxberry-screen@.service dxberry-ardop@.service dxberry-mercury-gateway@.service; do
     content=$(< "$DXB_TEMPLATES/$t") || { dxb_step_failed apps "the $t template is missing"; return 1; }
     dest=$DXB_SYSTEMD_DIR/$t
     if dxb_write_if_changed "$dest" "$content" 644; then

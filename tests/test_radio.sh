@@ -944,3 +944,18 @@ test_names_only_preserves_mixer_during_claim_and_hotplug() (
   assert_not_contains "$(cat "$TEST_TMP/calls")" "sset "
   assert_not_contains "$(cat "$TEST_TMP/calls")" "alsactl store"
 )
+
+test_gateway_invalid_profile_preserves_active_owner() (
+  radio_env; fake_apps; two_radios
+  assert_ok dxb_radio_claim r1 gamma
+  cp "$DXB_LIB/apps/mercurygw.sh" "$DXB_APPS_DIR/mercurygw.sh"
+  dxb_apps_installed() { return 0; }
+  export DXB_OPT=$TEST_TMP/opt
+  mkdir -p "$DXB_OPT/bin"
+  printf '#!/bin/sh\nexit 2\n' > "$DXB_OPT/bin/dxberry-gateway"
+  chmod +x "$DXB_OPT/bin/dxberry-gateway"
+  : > "$TEST_TMP/calls"
+  dxb_radio_claim r1 mercurygw; assert_eq "$?" 5
+  assert_eq "$(dxb_radio_get r1 | jq -r .owner)" gamma
+  assert_file_not_contains "$TEST_TMP/calls" "stop dxberry-screen@gamma-r1"
+)

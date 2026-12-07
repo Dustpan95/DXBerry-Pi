@@ -73,6 +73,13 @@ function progRow(p, busy) {
   const acts = [];
   const web = p.installed && p.kind === "service" && dashProgramUrl(p.open);
   if (web) acts.push(el("a", { class: "btn small primary", href: web, target: "_blank", rel: "noopener", "data-key": `prog:${p.name}:open` }, `Open ${p.label}`));
+  if (p.name === "mercurygw") {
+    for (const [name, radio] of Object.entries((last.radios && last.radios.radios) || {})) {
+      if (p.installed && radio.cat && radio.audio && NAME_RE.test(name)) {
+        acts.push(el("a", { class: "btn small", href: `/gateway.html?radio=${name}` }, `Configure ${radio.label || name}`));
+      }
+    }
+  }
   if (p.name === "varac" && p.installed) {
     const modem = (last.apps.programs || []).find(item => item.name === "xara");
     if (modem && !modem.installed) {
@@ -95,8 +102,14 @@ function progRow(p, busy) {
       const running = radios.length ? `${radios.join(", ")} ${radios.length === 1 ? "uses" : "use"} it` : null;
       const rigWhy = rigUsers.length ? (rigUsers.length === 1 ? `${rigUsers[0]} uses ${p.label} for rig control; set its rig control to Hamlib first`
         : `${rigUsers.join(", ")} use ${p.label} for rig control; set their rig control to Hamlib first`) : null;
+      let sharedModem = null;
+      if (p.name === "mercurygw" && dashProgram(last, "mercury")?.installed) {
+        sharedModem = "Mercury HF also uses the modem. Remove the interactive program first, or leave the gateway unassigned.";
+      } else if (p.name === "mercury" && dashProgram(last, "mercurygw")?.sessions?.length) {
+        sharedModem = "Release the gateway radio before removing Mercury HF.";
+      }
       acts.push(btn("Remove", () => progRemove(p), { cls: "danger", key: `prog:${p.name}:remove`, aria: `Remove ${p.label}`,
-        disabled: busy || !!running || !!rigWhy, title: why || (running ? `${running}; switch ${radios.join(", ")} to another program first` : rigWhy) }));
+        disabled: busy || !!running || !!rigWhy || !!sharedModem, title: why || sharedModem || (running ? `${running}; switch ${radios.join(", ")} to another program first` : rigWhy) }));
     }
   }
   return el("div", { class: "prog-row", "data-program": p.name },

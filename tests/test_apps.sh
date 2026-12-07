@@ -18,7 +18,7 @@ ap_module() {
 
 test_apps_tsv_has_every_program_once() {
   fx_apps_env
-  assert_eq "$(dxb_apps_rows | jq -r 'map(.name) | join(" ")')" "graywolf wsjtx wsjtz js8call fldigi qsstv pat flrig wavelog mercury hfpacket varac xara"
+  assert_eq "$(dxb_apps_rows | jq -r 'map(.name) | join(" ")')" "graywolf wsjtx wsjtz js8call fldigi qsstv pat flrig wavelog mercury hfpacket varac xara mercurygw"
   assert_eq "$(dxb_apps_row js8call | jq -c .packages)" '["libxcb-cursor0","pulseaudio"]'
   dxb_apps_row nope > /dev/null 2>&1; assert_eq "$?" "3"
 }
@@ -669,11 +669,28 @@ test_apps_mercury_modem_only_update() (
   fx_apps_env
   AP_INSTALLED="mercury-ui=2.0 mercury=1.9"
   AP_CANDIDATE=2.0
-  assert_eq "$(dxb_update_apps_info true | jq -r .mercury.update)" true
+  assert_eq "$(dxb_update_apps_info true | jq -c '[.mercury.update,has("mercurygw")]')" '[true,false]'
+  assert_contains "$(dxb_apps_in_use mercurygw)" "Mercury HF also uses the modem"
   local DXB_ETC_APT=$TEST_TMP/etc/apt DXB_SHARE=$DXB_ROOT/provision/share
   mkdir -p "$DXB_ETC_APT/preferences.d" "$DXB_ETC_APT/sources.list.d"
   assert_ok dxb_apps_install mercury update >/dev/null
   assert_file_contains "$TEST_TMP/calls" "--only-upgrade mercury-ui mercury"
+)
+
+test_apps_mercury_gateway_standalone_modem_install_and_update() (
+  fx_apps_env
+  local DXB_ETC_APT=$TEST_TMP/etc/apt DXB_SHARE=$DXB_ROOT/provision/share
+  mkdir -p "$DXB_ETC_APT/preferences.d" "$DXB_ETC_APT/sources.list.d"
+  assert_ok dxb_apps_install mercurygw > /dev/null
+  assert_file_contains "$TEST_TMP/calls" "--no-upgrade pulseaudio pulseaudio-utils socat python3 mercury"
+  assert_file_not_contains "$TEST_TMP/calls" "mercury-ui"
+  assert_file_not_contains "$TEST_TMP/calls" "tigervnc"
+  AP_INSTALLED="mercury=1.9" AP_CANDIDATE=2.0
+  assert_eq "$(dxb_apps_version mercurygw)" "1.9"
+  assert_eq "$(dxb_update_apps_info true | jq -c '[.mercurygw.update,has("mercury")]')" '[true,false]'
+  DXB_RADIOS=$(jq -c '.radios.radio1.owner="mercurygw"' <<< "$DXB_RADIOS")
+  assert_contains "$(dxb_apps_in_use mercury)" "radio1"
+  assert_contains "$(dxb_apps_in_use mercurygw)" "radio1"
 )
 
 test_wsjtz_feed_selects_current_arm64_package_with_digest() (

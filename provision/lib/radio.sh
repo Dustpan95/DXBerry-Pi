@@ -798,6 +798,10 @@ _dxb_radio_apply_session() {
 }
 
 # ---- applications --------------------------------------------------------------------------
+# Unattended PTT must have an explicit release path through the radio's rigctld.
+dxb_gateway_ptt() {
+  jq -r '(.ptt.method == "rigctld" and .rig.ptt_type != "NONE") or (.ptt.method=="cm108" and .hid!=null) or (.ptt.method=="gpio" and .ptt.gpio_line!=null)' <<< "$1"
+}
 dxb_app_list() { local f; for f in "$DXB_APPS_DIR"/*.sh; do [[ -f $f ]] || continue; f=${f##*/}; echo "${f%.sh}"; done; }
 dxb_app_load() {
   [[ $1 =~ ^[a-z][a-z0-9_]{0,15}$ && -f $DXB_APPS_DIR/$1.sh ]] || { dxb_error "no such application: $1 (available: $(dxb_app_list | tr '\n' ' '))"; return 3; }
@@ -1006,6 +1010,9 @@ _dxb_radio_claim_session() {
   if ! dxb_app_is_multi "$app"; then
     other=$(jq -r --arg n "$name" --arg a "$app" '[.radios | to_entries[] | select(.key != $n and .value.owner == $a) | .key] | .[0] // empty' <<< "$DXB_RADIOS")
     [[ -z $other ]] || { dxb_error "$app runs on one radio at a time ($other)"; return 5; }
+  fi
+  if [[ $app == mercurygw ]]; then
+    "${DXB_OPT:-/opt/dxberry}/bin/dxberry-gateway" check "$name" --json >/dev/null || return 5
   fi
   if [[ $app == varac || $app == xara ]]; then
     # The standalone monitor and VarAC's managed modem share the same local ports.

@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mercury HF gateway · DXBerry</title>
+  <link rel="stylesheet" href="/dxberry.css"><link rel="stylesheet" href="/automation.css"><link rel="stylesheet" href="/gateway.css">
+</head>
+<body><main class="automation gateway">
+  <header><a href="/#dashboard">Radio desk</a><h1>Mercury HF gateway <span id="radio-name" class="host"></span></h1></header>
+  <section class="card" aria-labelledby="station-heading"><div class="top"><h2 id="station-heading">Station activity</h2><strong id="state" role="status">Connecting…</strong></div>
+    <p id="assignment"></p><dl id="metrics"></dl><p id="last-seen" class="muted"></p>
+  </section>
+  <form id="gateway-form"><fieldset id="controls" disabled>
+    <section class="card"><h2>Operating profile</h2>
+      <div class="timer-pair"><label>Station callsign<input id="callsign" maxlength="9" required></label>
+      <label>Maidenhead grid<input id="grid" maxlength="6" required></label></div>
+      <div class="timer-pair"><label>Dial frequency (Hz)<input id="frequency" type="number" min="1" max="99999999999" step="1" required></label>
+      <label>Radio mode<select id="mode"><option>USB</option><option>PKTUSB</option><option>DIGU</option></select></label>
+      <label>Maximum bandwidth<select id="bandwidth"><option value="500">500 Hz</option><option value="2300">2300 Hz</option><option value="2750">2750 Hz</option></select></label></div>
+      <label><input id="answer" type="checkbox"> Answer addressed ARQ calls automatically</label>
+      <p class="hint">Leave this off to monitor. Replies require simplex operation and a PTT method DXBerry can release.</p>
+      <label>Public station bulletin<textarea id="bulletin" rows="3" maxlength="480"></textarea></label>
+      <label><input id="posts" type="checkbox"> Allow callers to post short public messages</label>
+    </section>
+    <section class="card"><h2>Operating hours</h2>
+      <label>Time zone<input id="timezone" list="zones" required><datalist id="zones"></datalist></label>
+      <div class="timer-pair"><label>Open at<input type="time" id="start"></label><label>Close at<input type="time" id="end"></label></div>
+      <p class="hint">Both times blank keeps the assigned gateway open around the clock. Closing stops the modem, including an active contact. The gateway retains the radio until you release it.</p>
+    </section>
+    <section class="card"><h2>Discovery</h2>
+      <label><input id="monitor" type="checkbox"> Decode additional frames for the heard list</label>
+      <p class="hint">Mercury's monitor uses extra CPU. Basic CQ reports are available without it.</p>
+      <label><input id="beacon" type="checkbox"> Send automatic gateway beacons on this channel</label>
+      <p class="hint" id="beacon-help"></p><label>Interval (seconds)<input type="number" id="interval" min="120" max="3600" required></label>
+    </section>
+    <div class="actions"><button class="btn primary" type="submit">Save settings</button><a href="/#dashboard">Choose program on radio desk</a></div>
+  </fieldset><p id="message" role="status"></p></form>
+  <section class="card"><h2>Connection history</h2><div id="history"></div></section>
+  <section class="card"><h2>Heard gateways and CQ calls</h2><div id="heard"></div></section>
+  <section class="card"><h2>Public messages</h2><div id="posts-list"></div></section>
+</main><script src="/app.js"></script><script src="/gateway.js"></script></body></html>

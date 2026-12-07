@@ -1,0 +1,117 @@
+"""Two released ARM64 modems and a dummy CAT radio on a closed audio circuit."""
+import asyncio
+import os
+from pathlib import Path
+import signal
+import socket
+import tempfile
+import time
+
+from mercury_gateway import DEFAULT, Station
+from mercury_gateway_host import ini
+
+async def wait_for(fn, deadline, label):
+    while time.monotonic() < deadline:
+        if result := fn():
+            return result
+        await asyncio.sleep(.5)
+    raise RuntimeError("Timed out waiting for " + label)
+
+
+async def trial():
+    assert os.getuid() != 0 and not Path("/dev/snd").exists()
+    assert {name for _, name in socket.if_nameindex()} == {"lo"}
+    dir_ = Path(tempfile.mkdtemp())
+    os.environ.update(HOME=str(dir_), XDG_RUNTIME_DIR=str(dir_), APP="mercurygw", RADIO="bench", GW_PTT="true")
+    st = Station("bench")
+    st.runtime.mkdir(parents=True)
+    audio = Path("/run/dxberry/audio/bench/native")
+    audio.parent.mkdir(parents=True)
+    os.environ["PULSE_SERVER"] = "unix:" + str(audio)
+    processes = []
+    async def spawn(*args, env=None):
+        process = await asyncio.create_subprocess_exec(*map(str,args), env=env, stdout=asyncio.subprocess.DEVNULL)
+        processes.append(process)
+        return process
+    try:
+        pulse = dir_ / "pulse.pa"
+        pulse.write_text(f"load-module module-native-protocol-unix socket={audio} auth-anonymous=1\n"
+            "load-module module-null-sink sink_name=BENCH rate=48000\n"
+            "load-module module-null-sink sink_name=PEER rate=48000\n"
+            "load-module module-remap-source source_name=BENCH.in master=PEER.monitor\n")
+        await spawn("pulseaudio","-n","--daemonize=no","--exit-idle-time=-1","--file="+str(pulse))
+        await wait_for(audio.exists, time.monotonic()+15,"PulseAudio")
+        backend = await spawn("rigctld","-m","1","-P","RIG","-T","127.0.0.1","-t","4562")
+        await spawn("python3","/opt/dxberry/lib/mercury_gateway.py","bridge","bench",
+                    env=dict(os.environ, RIGCTLD="127.0.0.1:4562"))
+        profile = dict(DEFAULT, callsign="W1XYZ", grid="FN31", frequency=10135000, answer=True,
+                       bandwidth=2300, bulletin="Bench bulletin ENDTOEND")
+        profile = st.save(profile, False, True)
+        worker = await spawn("python3","/opt/dxberry/lib/mercury_gateway.py","serve","bench")
+        def state(): return st.report()["live"]["state"]
+        await wait_for(lambda:state()=="Listening",time.monotonic()+55,"native listener")
+        print("Private gateway confirmed CAT frequency, mode, simplex, audio, and LISTEN ON.")
+        def modem():
+            children = Path(f"/proc/{worker.pid}/task/{worker.pid}/children").read_text().split()
+            return next((int(p) for p in children if Path("/proc",p,"comm").exists()
+                         and Path("/proc",p,"comm").read_text().strip()=="mercury"), None)
+        old = modem()
+        assert old
+        os.kill(old, signal.SIGKILL)
+        await wait_for(lambda:modem() not in (None,old) and state()=="Listening",time.monotonic()+50,"crash recovery")
+        print("Native modem recovered after SIGKILL.")
+        backend.kill()
+        await backend.wait()
+        await wait_for(lambda:modem() is None,time.monotonic()+30,"inhibit on CAT loss")
+        await spawn("rigctld","-m","1","-P","RIG","-T","127.0.0.1","-t","4562")
+        await wait_for(lambda:modem() and state()=="Listening",time.monotonic()+50,"CAT reconnection")
+        print("Gateway stopped on CAT loss, verified the dial, and reopened after reconnection.")
+        peer_ini = dir_ / "peer.ini"
+        peer_ini.write_text(ini(dict(profile, callsign="K2ABC", answer=False)).replace("8300","8400") +
+                            "\n")
+        peer = await spawn("mercury","-C",peer_ini,"-p","8400","-b","8110",
+                           env=dict(os.environ,PULSE_SOURCE="BENCH.monitor",PULSE_SINK="PEER"))
+        for _ in range(60):
+            try:
+                rd, ctrl = await asyncio.open_connection("127.0.0.1",8400)
+                break
+            except ConnectionRefusedError:
+                await asyncio.sleep(.5)
+        else: raise ValueError("Peer did not open its TNC port")
+        data, tx = await asyncio.open_connection("127.0.0.1",8401)
+        async def until(prefix):
+            while True:
+                line=(await rd.readuntil(b"\r")).decode().strip()
+                if line.startswith(prefix): return line
+                if line=="WRONG": raise ValueError("Peer refused TNC command")
+        for cmd in ("MYCALL K2ABC","BW2300"):
+            ctrl.write((cmd+"\r").encode()); await asyncio.wait_for(until("OK"),10)
+        ctrl.write(b"CONNECT K2ABC W1XYZ\r")
+        await asyncio.wait_for(until("CONNECTED "),160)
+        print("Incoming call automatically accepted across the audio circuit.")
+        await asyncio.wait_for(data.readuntil(b"HELP.\r"),170)
+        tx.write(b"INFO\r"); await tx.drain()
+        await asyncio.wait_for(data.readuntil(b"ENDTOEND\r"),200)
+        print("Remote caller read INFO from the public bulletin via native ARQ.")
+        ctrl.write(b"DISCONNECT\r")
+        await asyncio.wait_for(until("DISCONNECTED"),80)
+        await wait_for(lambda:st.report()["history"][0]["result"]=="Disconnected",time.monotonic()+55,"gateway history")
+        row = st.report()["history"][0]
+        assert row["peer"]=="K2ABC" and row["stats"]["rx_bytes"]>=5 and row["stats"]["tx_bytes"]>=12
+        assert row["stats"].get("modulation") and row["stats"].get("bps") is not None
+        profile.update(start="00:00",end="00:01",timezone="UTC")
+        import datetime
+        if datetime.datetime.now(datetime.timezone.utc).hour==0:
+            profile.update(start="02:00",end="02:01")
+        st.save(profile,False,True)
+        await wait_for(lambda:state()=="Outside operating schedule" and modem() is None,time.monotonic()+25,"scheduled close")
+        print("Connection history, host byte counts, modulation and scheduled close verified.")
+    finally:
+        if st.live.exists(): print("Last gateway report:",st.live.read_text())
+        for p in reversed(processes):
+            if p.returncode is None: p.terminate()
+        for p in processes:
+            try: await asyncio.wait_for(p.wait(),5)
+            except TimeoutError: p.kill(); await p.wait()
+
+asyncio.run(trial())

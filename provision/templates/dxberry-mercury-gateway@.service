@@ -1,0 +1,26 @@
+[Unit]
+Description=Mercury HF gateway modem and inbound host for %i
+StopPropagatedFrom=dxberry-screen@mercurygw-%i.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User=dxbapps
+Group=dxbapps
+SupplementaryGroups=dxbscreen
+EnvironmentFile=/run/dxberry/sessions/mercurygw-%i.env
+ExecStart=/usr/bin/python3 /opt/dxberry/lib/mercury_gateway.py serve ${RADIO}
+Restart=on-failure
+RestartSec=8
+TimeoutStopSec=8
+KillMode=mixed
+PrivateNetwork=yes
+PrivateDevices=yes
+PrivateTmp=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/dxberry-apps/.local/share/dxberry-gateway/%i /run/dxberry/sessions/mercurygw-%i.d
+# The host enumerates interfaces via netlink to verify the private namespace.
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+UMask=0077

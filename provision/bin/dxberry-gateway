@@ -1,0 +1,20 @@
+#!/bin/bash
+# Operator CLI. Radio validation and station identity run with the normal console
+# privileges. All gateway files, including SQLite, are opened as the program user.
+set -eo pipefail
+lib=${DXB_LIB:-/opt/dxberry/lib}
+# shellcheck disable=SC1090
+for module in common config gps radio apps; do source "$lib/$module.sh"; done
+[[ $# == 3 && $3 == --json && $2 =~ $DXB_RADIO_NAME_RE ]] || exit 2
+case $1 in get|set|check) ;; *) exit 2 ;; esac
+dxb_radio_load || exit 6
+rec=$(dxb_radio_get "$2") || exit 3
+f="$(dxb_boot_dir)/dxberry.txt"
+if [[ -f $f ]]; then dxb_config_load "$f"; dxb_config_validate >/dev/null 2>&1 || true; fi
+station=$(dxb_apps_station)
+if [[ $1 == check ]]; then
+  jq -e '.cat != null and .audio != null and (.wiring == "full")' <<< "$rec" >/dev/null ||
+    { echo 'Gateway mode requires a registered CAT interface, sound card and Full wiring.' >&2; exit 2; }
+fi
+tx=$(dxb_gateway_ptt "$rec")
+exec "$DXB_RUNUSER" -u "$DXB_APPS_USER" -- env HOME="$DXB_APPS_HOME" GW_CALL="$(jq -r '.call // ""' <<< "$station")" GW_GRID="$(jq -r '.grid // ""' <<< "$station")" GW_PTT="$tx" GW_OWNER="$(jq -r '.owner // ""' <<< "$rec")" python3 "$lib/mercury_gateway.py" "$1" "$2"

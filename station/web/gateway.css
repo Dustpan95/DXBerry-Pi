@@ -1,0 +1,11 @@
+.gateway .card { margin-block: 1rem; }
+.gateway label:not(:has(input[type=checkbox])) { display: grid; gap: .4rem; margin-block: .65rem; }
+.gateway textarea { font: inherit; max-width: 100%; }
+.gateway dl { display: grid; grid-template-columns: repeat(auto-fit,minmax(8rem,1fr)); gap: 1rem; }
+.gateway dl div { min-width: 0; }
+.gateway dt { font-size: .82rem; }
+.gateway dd { font-variant-numeric: tabular-nums; margin: .2rem 0; font-weight: 600; }
+.gateway table { width: 100%; border-collapse: collapse; }
+.gateway td, .gateway th { text-align: left; padding: .5rem; }
+.gateway .card > div:has(table) { overflow-x: auto; }
+.gateway #state { overflow-wrap: anywhere; }
