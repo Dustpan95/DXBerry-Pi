@@ -661,6 +661,7 @@ dxb_update_apply_system() {
 # systemd's own list.
 _dxb_update_app_sessions() {
   local name=$1 sc=${DXB_SYSTEMCTL:-systemctl} u st r
+  if [[ $name == mercury ]]; then _dxb_update_app_sessions mercurygw; fi
   if [[ -f ${DXB_RADIOS_FILE:-} ]] && declare -F dxb_radio_load > /dev/null; then dxb_radio_load > /dev/null 2>&1 || true; fi
   while IFS= read -r u; do
     [[ -n $u ]] || continue
@@ -679,11 +680,11 @@ _dxb_update_app_sessions() {
 # (dxb_app_session_start waits up to DXB_SESSION_WAIT_S, 30 s). 8 when one does not come back,
 # named in the output with its radio.
 _dxb_update_sessions_start() {
-  local name=$1 label=$2 u s radio rc=0
+  local label=$2 u s radio rc=0
   shift 2
   for u in "$@"; do
-    s=${u#dxberry-screen@}; s=${s%.service}; radio=${s#"$name"-}
-    dxb_app_session_start "$name" "$radio" > /dev/null || { echo "$label did not start again on $radio" >&2; rc=8; }
+    s=${u#dxberry-screen@}; s=${s%.service}; radio=${s#*-}
+    dxb_app_session_start "${s%%-*}" "$radio" > /dev/null || { echo "$label did not start again on $radio" >&2; rc=8; }
   done
   return $rc
 }

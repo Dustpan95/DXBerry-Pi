@@ -73,6 +73,13 @@ function progRow(p, busy) {
   const acts = [];
   const web = p.installed && p.kind === "service" && dashProgramUrl(p.open);
   if (web) acts.push(el("a", { class: "btn small primary", href: web, target: "_blank", rel: "noopener", "data-key": `prog:${p.name}:open` }, `Open ${p.label}`));
+  if (p.name === "mercurygw") {
+    for (const [name, radio] of Object.entries((last.radios && last.radios.radios) || {})) {
+      if (p.installed && radio.cat && radio.audio && NAME_RE.test(name)) {
+        acts.push(el("a", { class: "btn small", href: `/gateway.html?radio=${name}` }, `Configure ${radio.label || name}`));
+      }
+    }
+  }
   if (p.name === "varac" && p.installed) {
     const modem = (last.apps.programs || []).find(item => item.name === "xara");
     if (modem && !modem.installed) {

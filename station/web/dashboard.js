@@ -244,6 +244,7 @@ function dashOpenLink(s, n, x, label) {
   }
   const p = dashProgram(s, x.owner);
   const o = (p && p.open) || { kind: "screen" };
+  if (x.owner === "mercurygw" && DASH_RADIO_RE.test(n)) return a(`/gateway.html?radio=${n}`, "Open gateway", "noopener");
   if (o.kind === "url") {
     const href = dashProgramUrl(o);
     return href ? a(href, `Open ${label}`, "noopener") : null;
@@ -347,6 +348,9 @@ function dashRadioCard(s, n, x, channel) {
   }
   if (x.cat && DASH_RADIO_RE.test(n)) acts.push(el("a", { class: "btn small", href: `/radio/${n}`, "data-key": `dash:${n}:vfo`, "aria-label": `Open the VFO page of ${n}` }, "Open VFO"));
   if (DASH_RADIO_RE.test(n)) acts.push(el("a", { class: "btn small", href: `/automation.html?radio=${n}`, "data-key": `dash:${n}:automation`, "aria-label": `Automation for ${n}` }, "Automation"));
+  if (x.owner !== "mercurygw" && x.cat && x.audio && DASH_RADIO_RE.test(n) && dashProgram(s, "mercury")?.installed) {
+    options.push(el("a", { class: "btn small", href: `/gateway.html?radio=${n}` }, "Mercury gateway settings"));
+  }
   // Listen opens the radio's page, which starts the audio at the first tap there (#listen; a
   // browser plays sound only from a gesture on the page itself). Graywolf holds its radio's sound
   // card directly, so such a radio has no browser audio.

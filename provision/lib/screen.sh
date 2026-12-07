@@ -40,7 +40,7 @@
 # seconds the session waits for Xvnc's X socket
 : "${DXB_XVNC_WAIT_S:=30}"
 # the env file's keys, in the order they are written
-DXB_SCREEN_KEYS='APP RADIO LABEL RADIO_LABEL INDEX DEVICE CARD RIGCTLD AUDIO SCREEN GEOMETRY DISPLAY_NUM VARAC_MODE VARAC_CALL VARAC_GRID VARAC_CAT WSJTZ_STARTUP_MODE WSJTZ_DIGITAL_MODE WSJTZ_BAND WSJTZ_LEVELS'
+DXB_SCREEN_KEYS='APP RADIO LABEL RADIO_LABEL INDEX DEVICE CARD RIGCTLD AUDIO SCREEN GEOMETRY DISPLAY_NUM GW_PTT VARAC_MODE VARAC_CALL VARAC_GRID VARAC_CAT WSJTZ_STARTUP_MODE WSJTZ_DIGITAL_MODE WSJTZ_BAND WSJTZ_LEVELS'
 
 # dxb_screen_split S: "APP RADIO". 2 when S is not a session name.
 dxb_screen_split() {
@@ -134,6 +134,9 @@ dxb_screen_env() {
     INDEX "$i" DEVICE "$(jq -r .device <<< "$w")" CARD "$(jq -r .card <<< "$w")" \
     RIGCTLD "$(jq -r .rigctld <<< "$w")" AUDIO "$(dxb_screen_audio "$a")" SCREEN "$(dxb_screen_wants_screen "$a")" \
     GEOMETRY "$DXB_SCREEN_GEOMETRY" DISPLAY_NUM "$(dxb_screen_display "$a" "$i")"
+  if [[ $a == mercurygw ]]; then
+    printf 'GW_PTT=%s\n' "$(dxb_gateway_ptt "$(dxb_radio_get "$r")")"
+  fi
   if [[ $a == varac ]]; then
     local mode station cat_endpoint=
     mode=$(jq -r --arg r "$r" '.radios[$r] | if .wiring == "names" then "manual" else (.varac_modem // "legacy") end' <<< "$DXB_RADIOS")
@@ -392,6 +395,9 @@ dxb_screen_prepare() {
     mercury|hfpacket|varac|xara)
       "$DXB_SYSTEMCTL" set-property --runtime "$(dxb_app_session_unit "$a" "$r")" IPAddressDeny=any IPAddressAllow=localhost || return 6 ;;
   esac
+  if [[ $a == mercurygw ]]; then
+    "${DXB_OPT:-/opt/dxberry}/bin/dxberry-gateway" check "$r" --json >/dev/null || return 7
+  fi
   w=$(dxb_apps_wiring "$r") || return 3
   h=$(jq -r .hash <<< "$w"); hf=$DXB_APPS_STATE/wired/$s
   dxb_program_generation_advance || return 6
@@ -438,7 +444,10 @@ dxb_screen_prepare() {
   # the program's companion units (app_APP_companions RADIO, optional) start now that S.env exists;
   # one that does not start is a warning, not a failed session
   for u in $(_dxb_screen_companions "$a" "$r"); do
-    "$DXB_SYSTEMCTL" start "$u" || dxb_warn "$s: could not start $u"
+    if ! "$DXB_SYSTEMCTL" start "$u"; then
+      dxb_warn "$s: could not start $u"
+      [[ $a != mercurygw ]] || return 6
+    fi
   done
   # rigctld (model 4) depends on flrig, not the other way round: flrig never waits for it
   dxb_screen_audio_prepare "$a" "$r"

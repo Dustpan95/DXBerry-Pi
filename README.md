@@ -7,6 +7,8 @@ the browser or connect a VNC viewer to its desktop.
 
 [Download the current stable image](https://github.com/Dustpan95/DXBerry-Pi/releases/latest) · [Operator guide](docs/operator-guide.md)
 
+[Set up a native Mercury HF gateway](docs/mercury-gateway.md) for scheduled incoming ARQ connections, a public bulletin board and passive gateway discovery.
+
 ## Quick start
 
 1. Download `DXBerry-Pi-<version>-rpi234-arm64.img.xz` from the Releases page (Raspberry Pi 2/3/4, 64-bit).

@@ -599,7 +599,7 @@ _dxb_apps_delete_unpacked() {
 # Hamlib's flrig model and would be left talking to nothing).
 dxb_apps_in_use() {
   local owners rc
-  owners=$(jq -r --arg a "$1" '[.radios | to_entries[] | select(.value.owner == $a) | .key] | join(", ")' <<< "$DXB_RADIOS")
+  owners=$(jq -r --arg a "$1" '[.radios | to_entries[] | select(.value.owner == $a or ($a == "mercury" and .value.owner == "mercurygw")) | .key] | join(", ")' <<< "$DXB_RADIOS")
   if [[ -n $owners ]]; then echo "$1 runs on $owners; switch $owners to another program first"; return 0; fi
   rc=$(jq -r --arg a "$1" '[.radios | to_entries[] | select((.value.rig.control // "hamlib") == $a) | .key] | join(", ")' <<< "$DXB_RADIOS")
   [[ -n $rc ]] || return 0
@@ -700,7 +700,7 @@ provision_apps() {
   # non-fatal complaints of the user step are warnings
   while IFS= read -r line; do [[ -z $line ]] || dxb_warn "apps: $line"; done <<< "$msg"
   mkdir -p "$DXB_SYSTEMD_DIR" "$DXB_TMPFILES_DIR" 2> /dev/null
-  for t in dxberry-screen@.service dxberry-ardop@.service; do
+  for t in dxberry-screen@.service dxberry-ardop@.service dxberry-mercury-gateway@.service; do
     content=$(< "$DXB_TEMPLATES/$t") || { dxb_step_failed apps "the $t template is missing"; return 1; }
     dest=$DXB_SYSTEMD_DIR/$t
     if dxb_write_if_changed "$dest" "$content" 644; then
