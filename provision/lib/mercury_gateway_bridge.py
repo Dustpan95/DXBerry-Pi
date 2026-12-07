@@ -7,6 +7,7 @@ import time
 import re
 
 from mercury_gateway import in_schedule
+from mercury_gateway_detector import operating_settings
 from mercury_gateway_discovery import heard_station, note
 from mercury_gateway_host import dial_ok, rig
 
@@ -47,7 +48,10 @@ async def relay(station, addr, reader, client):
                         permit = json.loads(path.read_text())
                         path.unlink()  # one physical key-on per announcement
                         enabled = c["scan"] and c["announcements"] != "off" and dial in c["calling"]
-                    if not (enabled and permit.get("revision") == c["revision"] and permit.get("dial") == dial
+                    same_profile = permit.get("revision") == c["revision"]
+                    if visit.get("probe") and not same_profile:
+                        same_profile = permit.get("operating_settings") == operating_settings(c)
+                    if not (enabled and same_profile and permit.get("dial") == dial
                             and permit.get("visit") == visit["visit"] and await asyncio.to_thread(dial_ok, dict(c, frequency=dial, answer=True), addr)
                             and time.monotonic() < permit.get("expires", 0) and station.read() == c and in_schedule(c)):
                         raise ValueError("Discovery PTT permit expired or the channel changed.")

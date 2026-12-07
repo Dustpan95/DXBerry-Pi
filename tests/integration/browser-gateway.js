@@ -8,7 +8,10 @@ const {chromium} = require("playwright");
   const browser = await chromium.launch({executablePath: "/usr/bin/chromium", args: ["--no-sandbox"]});
   try {
     const page = await browser.newPage({viewport: {width: 390, height: 844}});
-    let profile = {revision: 0, callsign: "", grid: "", frequency: 0, mode: "USB", bandwidth: 500,
+    const detector = {busy_detect:true,busy_threshold_db:10,busy_hysteresis_db:3,
+      busy_hang_ms:1500,busy_on_debounce_ms:300,busy_reseed_on_hop:false};
+    let live = {state:"Stopped"}, owner = "wsjtz", posts = [];
+    let profile = {revision: 0, ...detector, rx_filter_hz:0, callsign: "", grid: "", frequency: 0, mode: "USB", bandwidth: 500,
       probes:false, scan:false, calling:[], visit_interval:900, dwell:45, jitter:60, announcements:"off", timezone: "UTC", start: "", end: "", answer: false, beacon: false, interval: 900, posts: false, monitor: false, bulletin: ""};
     let saves = 0;
     let reading = {connected:true,answering:true,freq:10135000,mode:"PKTUSB",optimistic:{}};
@@ -23,12 +26,18 @@ const {chromium} = require("playwright");
           const value = JSON.parse(stdin);
           assert.equal(value.revision, profile.revision);
           profile = {...value, revision: value.revision + 1}; data = profile; saves++;
+        } else if (args[0] === "audio-check") {
+          data = {ts:Date.now()/1000,dial:10135000,rms_dbfs:-24.1,peak_dbfs:-12,clipped:0,samples:16000,
+            strongest_band_hz:1425,band_spread_db:3.2};
+        } else if (args[0] === "post") {
+          assert.deepEqual(JSON.parse(stdin), {body:"Station news"});
+          data = {id:1,call:profile.callsign}; posts.push({...data,ts:Date.now()/1000,body:"Station news"});
         } else if (args[0] === "export") {
           data = {schema_version:1,announcements:[{utc:"2026-12-05T20:00:00Z",call:"K2ABC",advertised_hz:10141000}],
             contacts:[{stats:{connected:true,host_bps:48}}],diagnostics:[]};
         } else {
           assert.equal(args[0], "get");
-          data = {profile, owner: "wsjtz", live: {state: "Stopped"}, history: [], heard: [], posts: [], beacon_supported: false};
+          data = {profile, owner, live, history: [], heard: [], posts, detector_keys:Object.keys(detector), beacon_supported:false};
         }
         await route.fulfill({json: {exit: 0, stdout: JSON.stringify(data), stderr: ""}});
       } else if (name === "/api/radio/bench") {
@@ -71,7 +80,13 @@ const {chromium} = require("playwright");
     await page.getByText(/No confirmed dial reading/).waitFor();
     assert.equal(await dial.inputValue(), "10.135001");
     await dial.fill("10.135");
+    assert.equal(await page.locator("#measure-audio").isDisabled(), true);
+    await page.locator("#busy_detect").uncheck();
+    assert.equal(await page.locator("#busy_threshold_db").isDisabled(), true);
     await page.locator("#answer").check();
+    assert.equal(await page.locator("#busy_detect").isChecked(), true);
+    assert.equal(await page.locator("#busy_detect").isDisabled(), true);
+    await page.locator("#busy_threshold_db").fill("14"); await page.locator("#rx_filter_hz").fill("2800");
     assert.equal(await page.locator("#beacon").isDisabled(), true);
     await page.locator("#scan").check(); await page.locator("#calling").fill("10140, 10141 kHz");
     await page.locator("button[type=submit]").click();
@@ -85,11 +100,26 @@ const {chromium} = require("playwright");
     assert.deepEqual(profile.calling,[10140000,10141000]); assert.equal(profile.jitter,7);
     assert.equal(profile.announcements,"off"); assert.equal(profile.probes,false);
     assert.equal(profile.answer, true); assert.equal(profile.beacon, false);
+    assert.equal(profile.busy_threshold_db,14); assert.equal(profile.rx_filter_hz,2800);
+    owner = "mercurygw";
+    live = {state:"Listening",visit:"one",dial:10135000,keyed:false,pending:false,busy:true,updated:Date.now()/1000,
+      rx_filter_hz:2800,detector:{...detector,busy_threshold_db:14},detector_edge:{ts:Date.now()/1000,verdict:"BUSY",
+      floor_db:-48.6,peak_db:-33,peak_hz:1512,excess_db:15.6,quiet_db:-51,quiet_hz:420,bands_over:2,bands:16}};
     await page.reload(); await page.waitForFunction(() => !document.querySelector("#controls").disabled);
     assert.equal(await dial.inputValue(), "10.135 MHz");
     assert.equal(await page.locator("#calling").inputValue(), "10.14 MHz, 10.141 MHz");
     assert.equal(await page.locator("#answer").isChecked(), true);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    assert.equal(await page.locator("#channel-state").innerText(),"Busy");
+    assert.ok((await page.locator("#detector-reading").innerText()).includes("-48.6 dB"));
+    assert.ok((await page.locator("#filter-reading").innerText()).includes("2,800 Hz"));
+    await page.locator("#measure-audio").click(); await page.getByText(/RMS -24.1 dBFS/).waitFor();
+    await page.locator("#detector-reset").click(); assert.equal(saves,1);
+    assert.equal(await page.locator("#busy_threshold_db").inputValue(),"10");
+    assert.equal(await page.locator("#rx_filter_hz").inputValue(),"2800");
+    await page.locator("#post-body").fill("Station news"); await page.locator("#publish-post").click();
+    await page.getByText("Posted message 1 as W1XYZ.").waitFor();
+    await page.locator("#posts-list").getByText("Station news").waitFor();
     for (const format of ["csv","json"]) {
       const download = page.waitForEvent("download");
       await page.locator("#"+format).click();

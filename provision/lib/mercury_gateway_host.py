@@ -11,6 +11,7 @@ import subprocess
 import time
 
 import mercury_gateway_discovery as discovery
+import mercury_gateway_detector as detector
 from mercury_gateway import CALL, GRID, atomic, in_schedule, supports_beacon, validate
 
 MODULATION = {1: "DATAC1", 3: "DATAC3", 4: "DATAC4", 15: "DATAC15", 16: "DATAC16",
@@ -55,17 +56,20 @@ def rig(*commands, address=("127.0.0.1", 4532)):
 
 def read_dial(address=("127.0.0.1", 4532)):
     freq = int(float(rig("f", address=address)[0]))
-    mode = rig("m", address=address)[0]
-    return freq, mode
+    mode, width = rig("m", address=address)
+    return freq, mode, int(width) if width.isdigit() and int(width) > 0 else None
 
 
-def dial_problem(c, address=("127.0.0.1", 4532)):
-    freq, mode = read_dial(address)
+def dial_problem(c, address=("127.0.0.1", 4532), reading=None, check_filter=False):
+    freq, mode, width = reading or read_dial(address)
     differences = []
     if freq != c["frequency"]:
         differences.append(f"Dial requested {c['frequency']:,} Hz, radio reports {freq:,} Hz. Check the frequency units.")
     if mode != c["mode"]:
         differences.append(f"Mode requested {c['mode']}, radio reports {mode}. Choose a supported upper-sideband mode.")
+    if check_filter and c["rx_filter_hz"] and width != c["rx_filter_hz"]:
+        actual = f"{width} Hz" if width else "no width"
+        differences.append(f"Receive filter requested {c['rx_filter_hz']} Hz, radio reports {actual}. Choose a supported width or leave it blank.")
     if differences:
         return " ".join(differences)
     if c["answer"]:
@@ -80,9 +84,11 @@ def dial_ok(c, address=("127.0.0.1", 4532)):
 
 
 def require_dial(c):
-    problem = dial_problem(c)
+    reading = read_dial()
+    problem = dial_problem(c, reading=reading, check_filter=True)
     if problem:
         raise DialMismatch(problem)
+    return reading[2]
 
 
 def require_idle():
@@ -94,26 +100,28 @@ def require_idle():
 def tune(c):
     if (c["scan"] or c["probes"]) and rig("s")[:1] != ["0"]:
         raise ValueError("Discovery requires a confirmed simplex VFO before tuning.")
-    if not c["answer"] and dial_ok(c):
+    if not c["answer"] and dial_problem(c, check_filter=True) is None:
         return
     require_idle()
     if c["answer"] and rig("s")[:1] != ["0"]:
         raise ValueError("A confirmed simplex VFO is required before tuning for automatic replies.")
-    freq, mode = read_dial()
-    if (freq, mode) == (c["frequency"], c["mode"]):
+    freq, mode, width = read_dial()
+    filter_change = c["rx_filter_hz"] and width != c["rx_filter_hz"]
+    if (freq, mode) == (c["frequency"], c["mode"]) and not filter_change:
         return
     try:
-        if mode != c["mode"]:
-            rig("M", c["mode"], "0")
-        rig("F", str(c["frequency"]))
+        if mode != c["mode"] or filter_change:
+            rig("M", c["mode"], str(c["rx_filter_hz"]))
+        if freq != c["frequency"] or mode != c["mode"]:
+            rig("F", str(c["frequency"]))
     except ValueError as error:
-        detail = dial_problem(c)
+        detail = dial_problem(c, check_filter=True)
         raise DialMismatch(f"{error} {detail or 'Check the radio settings.'}") from error
     # Some rigs acknowledge a write before the new VFO is readable. Poll only,
     # then leave the modem stopped if the radio has held its previous setting.
     until = time.monotonic() + 2
     while True:
-        problem = dial_problem(c)
+        problem = dial_problem(c, check_filter=True)
         if not problem:
             return
         if time.monotonic() >= until:
@@ -187,7 +195,12 @@ mode = off
 [store]
 enabled = false
 [channel]
-busy_detect = true
+busy_detect = {str(c['busy_detect']).lower()}
+busy_threshold_db = {c['busy_threshold_db']}
+busy_hysteresis_db = {c['busy_hysteresis_db']}
+busy_on_debounce_ms = {c['busy_on_debounce_ms']}
+busy_hang_ms = {c['busy_hang_ms']}
+busy_reseed_on_hop = {str(c['busy_reseed_on_hop']).lower()}
 [arq]
 max_keydown_s = 45
 [tnc]
@@ -234,6 +247,9 @@ class Host:
         self.state = "Starting modem"
         self.stats = {}
         self.channel_busy = None
+        self.detector_edge = None
+        self.last_edge_stored = None
+        self.rx_filter = None
         self.last_saved = 0
         self.stopping = False
 
@@ -242,6 +258,7 @@ class Host:
             return
         self.last_saved = time.monotonic()
         atomic(self.station.live, dict(state=self.state, peer=self.peer, busy=self.channel_busy,
+               detector=detector.settings(self.c), detector_edge=self.detector_edge, rx_filter_hz=self.rx_filter,
                updated=int(time.time()), stats=self.stats, keyed=self.keyed is not None,
                dial=self.visits.dial, home=self.profile["frequency"], visit=self.visit, away=self.away,
                pending=self.hold, can_probe=self.profile["probes"] and not self.away and not self.blocked(),
@@ -485,6 +502,7 @@ class Host:
                               version=self.version, connected=False)
             self.begin_contact("Testing link")
             atomic(self.station.runtime / "probe-ptt", dict(visit=self.visit, revision=self.profile["revision"],
+                   operating_settings=detector.operating_settings(self.profile),
                    id=self.probe["id"], dial=self.visits.dial, expires=time.monotonic() + 135))
             self.control.write(f"CONNECT {self.c['callsign']} {self.peer}\r".encode("ascii"))
             await self.control.drain()
@@ -607,17 +625,15 @@ class Host:
                 row = db.execute("SELECT call,body FROM posts WHERE id=?", (int(arg),)).fetchone()
             self.reply(f"{row['call']}: {row['body']}" if row else "Message unavailable.")
         elif cmd == "POST" and self.c["posts"] and arg.strip():
-            with self.station.database() as db:
-                row = db.execute("INSERT INTO posts(ts,call,body) VALUES(?,?,?)",
-                                 (int(time.time()), self.peer, arg.strip()))
-                db.execute("DELETE FROM posts WHERE id NOT IN (SELECT id FROM posts ORDER BY id DESC LIMIT 100)")
-                self.reply(f"Saved public message {row.lastrowid}.")
+            number = self.station.add_post(self.peer, arg.strip())
+            self.reply(f"Saved public message {number}.")
         else:
             self.reply("INFO / LIST / READ number / " + ("POST public text / " if self.c["posts"] else "") + "BYE")
 
     async def startup(self, rd):
         cmds = ["LISTEN OFF", "MYCALL " + self.c["callsign"], "BW" + str(self.c["bandwidth"]),
-                "BUSYDETECT ON", "MONITOR ON" if self.c["monitor"] else "MONITOR OFF"]
+                "BUSYDETECT ON" if self.c["busy_detect"] else "BUSYDETECT OFF",
+                "MONITOR ON" if self.c["monitor"] else "MONITOR OFF"]
         if self.c["answer"]:
             cmds.append("LISTEN ON")
         for cmd in cmds:
@@ -659,6 +675,15 @@ class Host:
 
     async def diagnostics(self, reader):
         while line := await reader.readline():
+            if b"channel " in line and b"floor=" in line:
+                edge = detector.transition(line)
+                if edge:
+                    self.detector_edge = dict(ts=int(time.time()), **edge)
+                    now = time.monotonic()
+                    if self.last_edge_stored is None or now - self.last_edge_stored >= 30:
+                        discovery.note(self.station, "detector_transition", self.visits.dial,
+                                       **edge, **detector.settings(self.c))
+                        self.last_edge_stored = now
             m = re.search(rb"Incoming connection from ([A-Z0-9-]{1,9}) on ([A-Z0-9-]+|\(primary\)) \(pending\)", line)
             if m and not self.peer and self.c["answer"] and m[2].decode() in (self.c["callsign"], "(primary)"):
                 self.incoming = m[1].decode()
@@ -680,8 +705,13 @@ class Host:
         next_probe = next_ping = 0
         while True:
             await asyncio.sleep(1)
-            if self.station.read() != self.profile or not in_schedule(self.profile):
+            saved = self.station.read()
+            if not in_schedule(self.profile):
                 return
+            if saved != self.profile:
+                detector_only = detector.operating_settings(saved) == detector.operating_settings(self.profile)
+                if not (detector_only and (self.hold or self.peer or self.keyed is not None or self.stats.get("queued_bytes"))):
+                    return
             if time.monotonic() >= next_ping:
                 self.control.write(b"BUFFER\r")
                 await self.control.drain()
@@ -697,7 +727,7 @@ class Host:
             if time.monotonic() >= next_probe:
                 await asyncio.to_thread(check_audio, dict(self.c, answer=self.c["answer"] or self.probe is not None
                                             or (self.away and self.profile["announcements"] != "off")), env)
-                await asyncio.to_thread(require_dial, self.c)
+                self.rx_filter = await asyncio.to_thread(require_dial, self.c)
                 next_probe = time.monotonic() + 3
             if self.profile["scan"] or self.profile["probes"]:
                 await self.visit_tick()

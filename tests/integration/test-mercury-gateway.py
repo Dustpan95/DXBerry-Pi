@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
+import array
 import asyncio
+import math
+import time
 import datetime as dt
 import json
 import sys
@@ -10,6 +13,7 @@ from unittest.mock import AsyncMock, Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "provision/lib"))
 import mercury_gateway as gateway
+import mercury_gateway_detector as detector
 import mercury_gateway_discovery as discovery
 from mercury_gateway_bridge import ptt_value
 from mercury_gateway_host import DialMismatch, Host, MODULATION, dial_ok, ini, require_dial, supervise, tune
@@ -63,6 +67,105 @@ class GatewayTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "another window"):
             again.save(self.c, False, False)
 
+    def test_detector_upgrade_and_modem_capabilities(self):
+        old = {k: v for k, v in self.c.items() if k not in detector.DEFAULTS and k != "rx_filter_hz"}
+        original = json.dumps(old)
+        self.st.config.write_text(original)
+        self.assertEqual(detector.settings(self.st.read()), detector.DEFAULTS)
+        self.assertEqual(self.st.config.read_text(), original)
+        binary = self.st.home / "mercury"
+        binary.write_bytes(b"channel:busy_threshold_db\x00channel:busy_hang_ms_suffix\x00")
+        self.assertEqual(gateway.detector_keys(binary), ["busy_threshold_db"])
+        with patch.object(gateway, "detector_keys", return_value=["busy_threshold_db"]):
+            c = self.st.save(dict(old, busy_threshold_db=14, rx_filter_hz=2800), False, False)
+            self.assertIn("busy_threshold_db = 14", ini(c))
+            with self.assertRaisesRegex(ValueError, "installed Mercury"):
+                self.st.save(dict(c, busy_hang_ms=2000), False, False)
+            saved = self.st.save(dict(old, revision=c["revision"]), False, False)
+        self.assertEqual((saved["busy_threshold_db"], saved["rx_filter_hz"]), (14, 2800))
+        self.assertEqual(discovery.report(self.st, True)["station"]["detector"]["busy_threshold_db"], 14)
+
+    def test_detector_limits_and_transmission_interlocks(self):
+        with patch.object(gateway, "detector_keys", return_value=list(detector.DEFAULTS)):
+            for key, (_, low, high) in detector.LIMITS.items():
+                for value in (low, high):
+                    gateway.validate(dict(self.c, **{key:value}), True, True)
+                for value in (low-1, high+1, True, 3.5):
+                    with self.subTest(key=key, value=value), self.assertRaises(ValueError):
+                        gateway.validate(dict(self.c, **{key:value}), True, True)
+            c = dict(self.c, busy_detect=False)
+            gateway.validate(c, True, True)
+            self.assertIn("busy_detect = false", ini(c))
+            for change in (dict(answer=True), dict(probes=True), dict(beacon=True,answer=True),
+                           dict(scan=True,calling=[10140000])):
+                with self.assertRaisesRegex(ValueError, "detection is required"):
+                    gateway.validate(dict(c, **change), True, True)
+            for width in (-1, 100000, False):
+                with self.assertRaises(ValueError):
+                    gateway.validate(dict(c, rx_filter_hz=width), True, True)
+
+    def test_only_receiver_edits_preserve_an_existing_probe_permit(self):
+        base = detector.operating_settings(self.c)
+        changed = dict(self.c, revision=2, busy_threshold_db=12, rx_filter_hz=2400)
+        self.assertEqual(base, detector.operating_settings(changed))
+        for change in (dict(probes=True), dict(announcements="automatic"), dict(frequency=10137000),
+                       dict(busy_detect=False), dict(callsign="K2ABC"), dict(start="16:40")):
+            self.assertNotEqual(base, detector.operating_settings(dict(changed,**change)))
+
+    def test_detector_reports_only_native_measurements(self):
+        h = self.host()
+        line = (b"[modem-rx] channel BUSY (floor=-53.1 dB; peak -38.3 dB at 1512 Hz, +14.8 dB over the floor; "
+                b"quietest -54.0 dB at 420 Hz; 2/16 bands over the threshold)\n")
+        async def report():
+            rd = asyncio.StreamReader()
+            rd.feed_data(line + line.replace(b"BUSY", b"CLEAR") + b"channel BUSY (floor=unknown)\n")
+            rd.feed_eof()
+            await h.diagnostics(rd)
+        asyncio.run(report())
+        h.publish(True)
+        row = self.st.report()["live"]
+        self.assertIsNone(row["busy"])  # The TNC supplies the current verdict.
+        edge = row["detector_edge"]
+        self.assertEqual(edge["verdict"], "CLEAR")
+        self.assertEqual((edge["floor_db"],edge["excess_db"],edge["peak_hz"],edge["quiet_hz"],edge["bands_over"]),
+                         (-53.1,14.8,1512,420,2))
+        self.assertEqual(len(self.st.report()["diagnostics"]), 1)
+        self.assertEqual(self.st.report()["diagnostics"][0]["detail"]["busy_threshold_db"], 10)
+        self.assertIsNone(detector.transition(line.replace(b"2/16", b"64/16")))
+
+    def test_receive_audio_levels_and_guards(self):
+        silence = detector.audio_levels(bytes(32000))
+        self.assertIsNone(silence["rms_dbfs"])
+        self.assertIsNone(silence["strongest_band_hz"])
+        signal = array.array("h", (round(12000*math.sin(2*math.pi*1250*n/8000)) for n in range(16000)))
+        signal[0] = -32768
+        if sys.byteorder != "little":
+            signal.byteswap()
+        levels = detector.audio_levels(signal.tobytes())
+        self.assertEqual(levels["clipped"], 1)
+        self.assertEqual(levels["strongest_band_hz"], 1275)
+        self.assertAlmostEqual(levels["rms_dbfs"], -11.7, delta=.2)
+        with patch.dict("os.environ", GW_OWNER="another"), self.assertRaisesRegex(ValueError, "Assign"):
+            detector.sample_audio(self.st)
+        live = dict(updated=time.time(), visit="one", dial=10135000, keyed=False, state="Listening")
+        for updates in (dict(keyed=True),dict(pending=True),dict(peer="K2ABC"),dict(updated=time.time()-12)):
+            self.st.live.write_text(json.dumps(dict(live,**updates)))
+            with self.assertRaisesRegex(ValueError,"Wait for a listening"):
+                detector.listening(self.st)
+
+    def test_request_radio_filter_without_rewriting_frequency(self):
+        c = dict(self.c, rx_filter_hz=3000, answer=True)
+        old, wanted = (c["frequency"], "USB", 1700), (c["frequency"], "USB", 3000)
+        with patch("mercury_gateway_host.read_dial", side_effect=[old,wanted]), \
+                patch("mercury_gateway_host.rig", return_value=["0"]) as cat:
+            tune(c)
+        writes = [args for args, _ in cat.call_args_list if args[0] in ("F", "M", "T")]
+        self.assertEqual(writes, [("M","USB","3000")])
+        with patch("mercury_gateway_host.read_dial", return_value=old):
+            with self.assertRaisesRegex(DialMismatch, "3000 Hz, radio reports 1700 Hz"):
+                require_dial(c)
+            self.assertEqual(require_dial(self.c), 1700)
+
     def test_local_time_with_overnight_and_dst_fold(self):
         c = dict(self.c, timezone="America/Chicago", start="22:00", end="02:00")
         for hour, expected in ((6, True), (7, True), (8, False), (15, False)):
@@ -83,18 +186,18 @@ class GatewayTests(unittest.TestCase):
 
     def test_dial_readback_reports_the_actual_difference(self):
         profile = dict(self.c, frequency=10135, mode="PKTUSB")
-        with patch("mercury_gateway_host.read_dial", return_value=(10135000, "PKTUSB")):
+        with patch("mercury_gateway_host.read_dial", return_value=(10135000, "PKTUSB", 2400)):
             with self.assertRaises(DialMismatch) as error:
                 require_dial(profile)
             self.assertIn("10,135 Hz, radio reports 10,135,000 Hz", str(error.exception))
             self.assertNotIn("Mode requested", str(error.exception))
-        with patch("mercury_gateway_host.read_dial", return_value=(10135, "USB")):
+        with patch("mercury_gateway_host.read_dial", return_value=(10135, "USB", 2400)):
             with self.assertRaisesRegex(DialMismatch, "Mode requested PKTUSB, radio reports USB"):
                 require_dial(profile)
 
     def test_slow_cat_readback_does_not_repeat_the_write(self):
-        old = (self.c["frequency"] - 1000, "USB")
-        with patch("mercury_gateway_host.read_dial", side_effect=[old, old, (self.c["frequency"], "USB")]), \
+        old = (self.c["frequency"] - 1000, "USB", 2400)
+        with patch("mercury_gateway_host.read_dial", side_effect=[old, old, (self.c["frequency"], "USB", 2400)]), \
                 patch("mercury_gateway_host.rig", side_effect=lambda op, *args, **kw: ["0"] if op in ("t", "s") else ["RPRT 0"]) as cat:
             tune(dict(self.c, answer=True))
         writes = [args for args, _ in cat.call_args_list if args[0] in ("M", "F", "T")]
@@ -102,7 +205,7 @@ class GatewayTests(unittest.TestCase):
 
     def test_failed_tune_stops_with_readback_and_split_never_writes(self):
         c = dict(self.c, answer=True)
-        with patch("mercury_gateway_host.read_dial", return_value=(c["frequency"] + 1000, "PKTUSB")), \
+        with patch("mercury_gateway_host.read_dial", return_value=(c["frequency"] + 1000, "PKTUSB", 2400)), \
                 patch("mercury_gateway_host.rig", return_value=["0"]) as cat, \
                 patch("mercury_gateway_host.time.monotonic", side_effect=[0, 3]):
             with self.assertRaisesRegex(DialMismatch, "radio reports 10,136,000 Hz.*radio reports PKTUSB"):
@@ -157,6 +260,21 @@ class GatewayTests(unittest.TestCase):
         rd.feed_data(b"[DEBUG] Disconnect tx retry=3\n[DEBUG] rx round lv=5 unheard: asking again\n")
         rd.feed_eof()
         await h.diagnostics(rd)
+
+    def test_local_board_uses_saved_callsign_and_does_not_require_caller_posting(self):
+        with self.assertRaisesRegex(ValueError, "callsign"):
+            self.st.operator_post({"body":"Open station"})
+        self.st.save(self.c, False, False)
+        post = self.st.operator_post({"body":"Open station"})
+        self.assertEqual(post["call"],self.c["callsign"])
+        h = self.host(answer=True)
+        h.on_control("CONNECTED K2ABC W1XYZ 500")
+        h.command("READ " + str(post["id"]))
+        self.assertIn(b"W1XYZ: Open station", h.data.output)
+        for invalid in ("   ", "x"*196, "first\nsecond", None):
+            with self.assertRaises(ValueError):
+                self.st.operator_post({"body":invalid})
+        self.assertEqual(len(self.st.report()["posts"]),1)
 
     def test_bounded_and_addressed_only(self):
         h = self.host(answer=True)
