@@ -1,10 +1,13 @@
 """Per-radio CAT relay. Physically key only on the configured simplex channel."""
 import asyncio
 import contextlib
+import json
 import os
+import time
 import re
 
 from mercury_gateway import in_schedule
+from mercury_gateway_discovery import heard_station, note
 from mercury_gateway_host import dial_ok, rig
 
 
@@ -24,14 +27,41 @@ async def relay(station, addr, reader, client):
     async def requests():
         nonlocal keyed
         while raw := await reader.readline():
+            announcement = None
             value = ptt_value(raw)
             if value:
                 c = station.read()
-                if not c["answer"] or not in_schedule(c) or not await asyncio.to_thread(dial_ok, c, addr):
-                    raise ValueError("Refused PTT outside the confirmed gateway channel or schedule.")
+                if not in_schedule(c) or os.getenv("GW_PTT") != "true":
+                    raise ValueError("PTT is unavailable for this schedule or interface.")
+                marker = station.runtime / "visit"
+                if marker.exists():
+                    visit = json.loads(marker.read_text())
+                    dial = visit["dial"]
+                    if visit.get("probe"):
+                        permit = json.loads((station.runtime / "probe-ptt").read_text())
+                        observation = heard_station(station, visit["probe"])
+                        enabled = (c["probes"] and observation["advertised_hz"] == dial
+                                   and permit["id"] == visit["probe"])
+                    else:
+                        path = station.runtime / "permit"
+                        permit = json.loads(path.read_text())
+                        path.unlink()  # one physical key-on per announcement
+                        enabled = c["scan"] and c["announcements"] != "off" and dial in c["calling"]
+                    if not (enabled and permit.get("revision") == c["revision"] and permit.get("dial") == dial
+                            and permit.get("visit") == visit["visit"] and await asyncio.to_thread(dial_ok, dict(c, frequency=dial, answer=True), addr)
+                            and time.monotonic() < permit.get("expires", 0) and station.read() == c and in_schedule(c)):
+                        raise ValueError("Discovery PTT permit expired or the channel changed.")
+                    if not visit.get("probe"):
+                        if (station.runtime / "inhibit").exists():
+                            raise ValueError("Discovery channel activity invalidated the permit.")
+                        announcement = (dial, c["frequency"])
+                elif not c["answer"] or not await asyncio.to_thread(dial_ok, c, addr):
+                    raise ValueError("Refused PTT outside the confirmed service channel.")
                 keyed = True
             upstream.write(raw)
             await upstream.drain()
+            if announcement:
+                note(station, "announcement_key_authorized", announcement[0], advertised_hz=announcement[1])
             # Keep the unkey fallback armed through socket close, including if
             # the peer dies between queuing the command and the radio reading it.
 

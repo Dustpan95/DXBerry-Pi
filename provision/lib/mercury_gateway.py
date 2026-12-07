@@ -12,6 +12,7 @@ import sqlite3
 import sys
 import tempfile
 import time
+import mercury_gateway_discovery as discovery
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 
@@ -21,7 +22,7 @@ RADIO = re.compile(r"[a-z][a-z0-9]{0,11}")
 MODES = ("USB", "PKTUSB", "DIGU")
 DEFAULT = dict(revision=0, callsign="", grid="", frequency=0, mode="USB", bandwidth=500,
                timezone="UTC", start="", end="", answer=False, beacon=False, interval=900,
-               bulletin="", posts=False, monitor=False)
+               bulletin="", posts=False, monitor=False, **discovery.DISCOVERY)
 
 
 def defaults():
@@ -62,6 +63,7 @@ def validate(c, beacon_capable, ptt):
     if c["start"] or c["end"]:
         if not all(re.fullmatch(r"(?:[01][0-9]|2[0-3]):[0-5][0-9]", c[k]) for k in ("start", "end")) or c["start"] == c["end"]:
             raise ValueError("Enter a distinct daily opening and closing time, or leave both blank.")
+    discovery.validate_plan(c, ptt)
     if c["answer"] and not ptt:
         raise ValueError("Automatic replies require radio-controlled PTT. Configure CAT, CM108 or GPIO PTT first.")
     if c["beacon"] and not (c["answer"] and beacon_capable):
@@ -104,13 +106,16 @@ class Station:
 
     def read(self):
         try:
-            return json.loads(self.config.read_text())
+            return {**discovery.DISCOVERY, **json.loads(self.config.read_text())}
         except FileNotFoundError:
             return defaults()
 
     def save(self, config, beacon_capable, ptt):
         with (self.home / "settings.lock").open("a") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
+            if isinstance(config, dict):
+                current = self.read()
+                config = {**{k: current[k] for k in discovery.DISCOVERY}, **config}
             config = validate(config, beacon_capable, ptt)
             if config["revision"] != self.read()["revision"]:
                 raise ValueError("Settings changed in another window. Reload before saving.")
@@ -129,6 +134,7 @@ class Station:
                     snr REAL, seen INTEGER, PRIMARY KEY(call,frequency));
                 CREATE TABLE IF NOT EXISTS posts(id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER, call TEXT, body TEXT);
             """)
+            discovery.schema(db)
             yield db
 
     def report(self):
@@ -144,7 +150,7 @@ class Station:
                 row["stats"] = json.loads(row["stats"] or "{}")
             heard = [dict(r) for r in db.execute("SELECT * FROM heard ORDER BY seen DESC LIMIT 50")]
             posts = [dict(r) for r in db.execute("SELECT * FROM posts ORDER BY id DESC LIMIT 30")]
-        return dict(profile=self.read(), live=live, history=history, heard=heard, posts=posts,
+        return dict(profile=self.read(), live=live, history=history, heard=heard, posts=posts, **discovery.report(self),
                     beacon_supported=supports_beacon(), owner=os.getenv("GW_OWNER", ""))
 
 
@@ -164,6 +170,33 @@ def main(args):
     ptt = os.getenv("GW_PTT") == "true"
     if action == "get":
         result = station.report()
+    elif action == "export":
+        result = discovery.report(station, export=True)
+    elif action == "probe":
+        raw = sys.stdin.buffer.read(80)
+        data = json.loads(raw)
+        if not isinstance(data, dict) or type(data.get("id")) is not int or not 0 < data["id"] < 2**63:
+            raise ValueError("Choose a received announcement.")
+        observation = discovery.heard_station(station, data["id"])
+        c = station.read()
+        live = station.report()["live"]
+        if not (c["probes"] and ptt and os.getenv("GW_OWNER") == "mercurygw" and in_schedule(c)
+                and observation["call"] != c["callsign"] and discovery.WIRE_CALL.fullmatch(observation["call"])
+                and live.get("can_probe") and time.time() - live.get("updated", 0) < 5):
+            raise ValueError("Enable operator-directed tests and wait for an idle home channel.")
+        atomic(station.runtime / "probe-request", dict(id=observation["id"], revision=c["revision"],
+               visit=live["visit"], expires=time.monotonic() + 5))
+        result = {"requested": True}
+    elif action == "announce":
+        profile = station.read()
+        live = station.report()["live"]
+        if not (ptt and os.getenv("GW_OWNER") == "mercurygw" and profile["scan"]
+                and profile["announcements"] == "manual" and live.get("can_announce")
+                and time.time() - live.get("updated", 0) < 4 and in_schedule(profile)):
+            raise ValueError("Wait for a clear, eligible manual discovery visit.")
+        atomic(station.runtime / "request", dict(dial=live["dial"], revision=profile["revision"],
+               visit=live["visit"], expires=time.monotonic() + 5))
+        result = {"requested": True}
     elif action == "set":
         raw = sys.stdin.buffer.read(8193)
         if len(raw) > 8192:

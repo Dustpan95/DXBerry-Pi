@@ -32,9 +32,25 @@
       <p class="hint">Mercury's monitor uses extra CPU. Basic CQ reports are available without it.</p>
       <label><input id="beacon" type="checkbox"> Send automatic gateway beacons on this channel</label>
       <p class="hint" id="beacon-help"></p><label>Interval (seconds)<input type="number" id="interval" min="120" max="3600" required></label>
+      <label><input id="probes" type="checkbox"> Allow operator-directed ARQ link tests</label>
+      <p class="hint">Test a heard gateway from its log entry when the home channel is idle. The radio calls the advertised station, measures the link, disconnects and returns home.</p>
+      <h3>Calling-channel visits</h3>
+      <label><input id="scan" type="checkbox"> Visit calling frequencies between contacts</label>
+      <label>Calling frequencies (Hz, comma separated)<input id="calling" placeholder="Enter locally agreed dial frequencies"></label>
+      <div class="timer-pair"><label>Time at home between visits (s)<input id="visit_interval" type="number" min="30" max="86400" required></label>
+      <label>Time on each calling channel (s)<input id="dwell" type="number" min="15" max="3600" required></label>
+      <label>Random offset, plus or minus (s)<input id="jitter" type="number" min="0" max="86399" required></label></div>
+      <label>Calling-channel announcements<select id="announcements"><option value="off">Receive only</option>
+      <option value="manual">Only when I request one</option><option value="automatic">Once per eligible visit</option></select></label>
+      <p class="hint">An announcement advertises the home dial. Select a transmit option only if your station can legally beacon on every listed channel. While visiting, the gateway cannot hear its home channel.</p>
     </section>
     <div class="actions"><button class="btn primary" type="submit">Save settings</button><a href="/#dashboard">Choose program on radio desk</a></div>
   </fieldset><p id="message" role="status"></p></form>
+  <section class="card"><h2>Gateway heard list</h2><div class="actions"><button type="button" class="btn" id="announce" disabled>Announce on this visit</button>
+    <button type="button" class="btn" id="csv">Download CSV</button><button type="button" class="btn" id="json">Download JSON</button></div>
+    <p class="hint">Reports contain callsigns, locators, frequencies, contact measurements and UTC times. Download a copy to review before sharing.</p>
+    <div id="announcements-log"></div></section>
+  <section class="card"><h2>Discovery diagnostics</h2><div id="diagnostics"></div></section>
   <section class="card"><h2>Connection history</h2><div id="history"></div></section>
   <section class="card"><h2>Heard gateways and CQ calls</h2><div id="heard"></div></section>
   <section class="card"><h2>Public messages</h2><div id="posts-list"></div></section>

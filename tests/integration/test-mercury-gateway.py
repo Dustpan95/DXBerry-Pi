@@ -10,6 +10,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "provision/lib"))
 import mercury_gateway as gateway
+import mercury_gateway_discovery as discovery
 from mercury_gateway_bridge import ptt_value
 from mercury_gateway_host import Host, MODULATION, dial_ok, ini, tune
 
@@ -132,6 +133,190 @@ class GatewayTests(unittest.TestCase):
         self.assertEqual(len(self.st.report()["heard"]), 2)
         self.assertEqual(self.st.report()["heard"][0]["call"], "K2ABC")
         self.assertFalse(h.data.output or h.control.output)
+
+    def test_modem_version_report_strips_terminal_colors(self):
+        from mercury_gateway_host import version_line
+        self.assertEqual(version_line("\x1b[0;31mRhizomatica Mercury Version 1.9.27 (git 2433fa0d)\x1b[0m\n"),
+                         "Rhizomatica Mercury Version 1.9.27 (git 2433fa0d)")
+        self.assertIsNone(version_line("Not installed"))
+
+    def test_discovery_wire_and_legacy_snr_pairing(self):
+        c = dict(self.c, callsign="AB1", frequency=14105000, grid="AA00", bandwidth=500)
+        wire = bytes.fromhex("e2 51 af 00 00 00 00 a8 39 d7 00 01 00 01")
+        self.assertEqual(discovery.station_frame(c), wire)
+        values = discovery.decode_frame(wire)
+        self.assertEqual(values, ("AB1", 14105000, "AA00", 500))
+        self.assertEqual(discovery.decode_frame(wire[:7] + bytes(7)), ("AB1", None, None, None))
+        self.assertIsNone(discovery.decode_frame(bytes(14)))
+        h = self.host()
+        for monitor_first in (False, True):
+            if monitor_first:
+                h.on_control("MONITOR DATAC16 STATION LAYOUT=2 SNR=-5.5")
+            h.announcement(values, None, "KISS")
+            if not monitor_first:
+                h.on_control("MONITOR DATAC16 STATION LAYOUT=2 SNR=-5.5")
+        h.on_control("MONITOR MFSK STATION LAYOUT=2 CALL=AB2 FREQ=14100000 BW=500 SNR=-1")
+        h.on_control("MONITOR DATAC16 STATION LAYOUT=1 CALL=AB3 FREQ=14100000 BW=500 SNR=-1")
+        rows = discovery.report(self.st, True)["announcements"]
+        self.assertEqual(len(rows), 2)
+        self.assertTrue(all(r["snr_db"] == -5.5 and r["source"] == "KISS+MONITOR" for r in rows))
+        self.assertTrue(all(r["utc"].endswith("Z") and r["received_hz"] != r["advertised_hz"] for r in rows))
+
+    def test_discovery_profile_upgrade_bounds_and_offsets(self):
+        old = {k: v for k, v in self.c.items() if k not in discovery.DISCOVERY}
+        self.st.config.write_text(json.dumps(old))
+        self.assertFalse(self.st.read()["scan"])
+        c = dict(self.c, scan=True, calling=[10140000, 10141000], visit_interval=90, dwell=15, jitter=10)
+        saved = self.st.save(c, False, False)
+        for change in (dict(calling=[0]), dict(calling=[True]), dict(calling=[c["frequency"]]), dict(calling=[]),
+                       dict(jitter=90), dict(dwell=14), dict(announcements="automatic"), dict(beacon=True)):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                gateway.validate(dict(c, **change), False, False)
+        with patch("mercury_gateway_discovery.time.monotonic", return_value=100), patch("mercury_gateway_discovery.random.randint", return_value=-7):
+            plan = discovery.Visits(saved)
+            self.assertEqual(plan.deadline, 183)
+            plan.deadline = 99
+            self.assertEqual(plan.target(), 10140000)
+            plan.arrived(10140000)
+            self.assertEqual(plan.deadline, 115)
+            plan.deadline = 99
+            self.assertEqual(plan.target(), c["frequency"])
+
+    def test_busy_pending_tx_and_ack_race_hold_the_radio(self):
+        async def trial():
+            h = self.host(scan=True, calling=[10140000], answer=True)
+            h.visits.deadline = 0
+            h.on_control("BUFFER 0")
+            for event in ("BUSY ON", "PENDING", "PTT ON"):
+                h.on_control(event)
+                h.activity = 0
+                with patch("mercury_gateway_host.rig", side_effect=AssertionError("unsafe CAT access")):
+                    await h.visit_tick()
+                self.assertIsNone(h.target)
+                h.on_control({"BUSY ON": "BUSY OFF", "PENDING": "CANCELPENDING", "PTT ON": "PTT OFF"}[event])
+            h.activity = 0
+
+            async def reply(cmd):
+                if cmd == "LISTEN OFF":
+                    h.on_control("PENDING")
+                return True
+            h.tnc_ack = reply
+            with patch("mercury_gateway_host.dial_ok", return_value=True), patch("mercury_gateway_host.rig", return_value=["0"]):
+                await h.visit_tick()
+            self.assertTrue(h.hold)
+            self.assertIsNone(h.target)
+            self.assertIn("Channel busy", [r["detail"]["reason"] for r in self.st.report()["diagnostics"]])
+        asyncio.run(trial())
+
+    def test_observed_missed_calls_correlate_but_decoder_holds_do_not(self):
+        h = self.host(answer=True)
+        h.on_control("MONITOR DATAC16 STATION LAYOUT=2 CALL=K2ABC FREQ=7102500 GRID=CM87 BW=2300 SNR=-4.5")
+        for addressed in (False, True):
+            h.on_control("PENDING")
+            if addressed:
+                async def log():
+                    rd = asyncio.StreamReader()
+                    rd.feed_data(b"Incoming connection from K2ABC on W1XYZ (pending)\n")
+                    rd.feed_eof()
+                    await h.diagnostics(rd)
+                asyncio.run(log())
+            h.on_control("CANCELPENDING")
+        rows = [e for e in discovery.report(self.st, True)["diagnostics"] if e["kind"] == "missed_call"]
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["detail"]["announcement"]["advertised_hz"], 7102500)
+        h.on_control("PENDING")
+        h.on_control("CONNECTED K2ABC W1XYZ 500")
+        h.on_data(b"INFO\r")
+        h.on_control("DISCONNECTED")
+        stats = discovery.report(self.st, True)["contacts"][0]["stats"]
+        self.assertEqual(stats["announcement"]["id"], rows[0]["detail"]["announcement"]["id"])
+        self.assertGreaterEqual(stats["setup_s"], 0)
+        self.assertGreater(stats["host_bps"], 0)
+        self.assertNotIn("posts", discovery.report(self.st, True))
+
+    def test_hop_checks_physical_radio_and_waits_for_readback_without_resending(self):
+        from mercury_gateway_host import confirm_hop, hop
+        c = self.st.save(dict(self.c, scan=True, calling=[10140000]), False, False)
+        plan = discovery.Visits(c)
+        with patch("mercury_gateway_host.dial_ok", return_value=True), patch("mercury_gateway_host.rig", return_value=["1"]) as cat:
+            with self.assertRaisesRegex(ValueError, "Retune deferred"):
+                hop(self.st, plan, 10140000, None)
+            self.assertEqual([i.args for i in cat.call_args_list], [("t",)])
+        with patch("mercury_gateway_host.dial_ok", side_effect=[True, False, True]), patch("mercury_gateway_host.rig", return_value=["0"]) as cat:
+            hop(self.st, plan, 10140000, None)
+            self.assertEqual([i.args for i in cat.call_args_list if i.args[0] == "F"], [("F", "10140000")])
+        self.assertTrue(plan.away)
+        self.assertEqual(self.st.report()["diagnostics"][0]["kind"], "retune")
+        plan.confirming = (c["frequency"], None, 0)
+        with patch("mercury_gateway_host.dial_ok", return_value=False), patch("mercury_gateway_host.rig") as cat:
+            with self.assertRaisesRegex(ValueError, "readback"):
+                confirm_hop(self.st, plan)
+            cat.assert_not_called()
+        self.assertTrue(plan.away)
+        with patch("mercury_gateway_host.dial_ok", return_value=True), patch("mercury_gateway_host.rig", return_value=["0"]):
+            confirm_hop(self.st, plan)
+        self.assertFalse(plan.away)
+
+    def test_probe_failure_is_attributed_without_fabricated_throughput(self):
+        c = self.st.save(dict(self.c, probes=True), False, True)
+        plan = discovery.Visits(c)
+        observation = dict(id=10, call="K2ABC", advertised_hz=10141000, bandwidth=500)
+        plan.arrived(10141000, observation)
+        h = Host(self.st, c, plan)
+        h.ready = True
+        h.control = Writer()
+        h.on_control("BUFFER 0")
+        h.activity = 0
+        with patch("mercury_gateway_host.dial_ok", return_value=True), patch("mercury_gateway_host.rig", return_value=["0"]):
+            asyncio.run(h.probe_tick())
+        self.assertIn(b"CONNECT W1XYZ K2ABC\r", h.control.output)
+        h.on_control("WRONG")
+        row = discovery.report(self.st, True)["contacts"][0]
+        self.assertEqual(row["result"], "Modem refused connect")
+        self.assertFalse(row["stats"]["connected"])
+        self.assertEqual(row["stats"]["announcement"]["id"], 10)
+        self.assertIsNone(row["stats"]["host_bps"])
+        self.assertGreaterEqual(row["stats"]["attempt_s"], 0)
+
+    def test_scheduled_announcement_defaults_and_single_submission(self):
+        async def trial():
+            c = self.st.save(dict(self.c, scan=True, calling=[10140000], announcements="automatic"), False, True)
+            plan = discovery.Visits(c)
+            plan.arrived(10140000)
+            h = Host(self.st, c, plan)
+            h.ready = True
+            h.broadcast = Writer()
+            h.on_control("BUFFER 0")
+            h.activity = 0
+            await h.visit_tick()
+            self.assertFalse(h.broadcast.output)  # no modem capability acknowledgment
+            h.wire_ready = True
+            h.on_control("BUSY ON")
+            h.activity = 0
+            await h.visit_tick()
+            self.assertFalse(h.broadcast.output)
+            h.on_control("BUSY OFF")
+            h.activity = 0
+            with patch("mercury_gateway_host.rig", return_value=["0"]), patch("mercury_gateway_host.dial_ok", return_value=True):
+                await h.visit_tick()
+                await h.visit_tick()
+            self.assertEqual(h.broadcast.output, discovery.kiss_frame(discovery.station_frame(c)))
+            self.assertTrue(Host(self.st, c, plan).attempted)
+            h.on_control("PENDING")
+            self.assertFalse((self.st.runtime / "permit").exists())
+        asyncio.run(trial())
+
+    def test_partial_kiss_stream_and_nonstation_frames(self):
+        async def receive():
+            rd = asyncio.StreamReader()
+            wire = discovery.station_frame(dict(self.c, frequency=0x00dbc000))
+            rd.feed_data(b"\xc0\x00wrong\xc0\x03\xdb\x01\xc0")
+            for b in discovery.kiss_frame(wire):
+                rd.feed_data(bytes([b]))
+            rd.feed_eof()
+            result = await anext(discovery.station_messages(rd))
+            self.assertEqual(result[1], 0x00dbc000)
+        asyncio.run(receive())
 
     def test_tnc_setup_acknowledges_every_command(self):
         async def check(answer, replies):

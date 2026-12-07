@@ -4,11 +4,13 @@ import contextlib
 import json
 import os
 import re
+import secrets
 import signal
 import socket
 import subprocess
 import time
 
+import mercury_gateway_discovery as discovery
 from mercury_gateway import CALL, GRID, atomic, in_schedule, supports_beacon, validate
 
 MODULATION = {1: "DATAC1", 3: "DATAC3", 4: "DATAC4", 15: "DATAC15", 16: "DATAC16",
@@ -58,6 +60,8 @@ def dial_ok(c, address=("127.0.0.1", 4532)):
 
 
 def tune(c):
+    if (c["scan"] or c["probes"]) and rig("s")[:1] != ["0"]:
+        raise ValueError("Discovery requires a confirmed simplex VFO before tuning.")
     if not c["answer"] and dial_ok(c):
         return
     ptt = rig("t")
@@ -70,6 +74,39 @@ def tune(c):
         raise ValueError("The radio did not confirm the configured dial and sideband.")
 
 
+def confirm_hop(station, visits):
+    target, probe, since = visits.confirming
+    while True:
+        if dial_ok(dict(visits.c, frequency=target, answer=True)) and rig("t") == ["0"]:
+            discovery.note(station, "retune", target, from_hz=visits.dial,
+                           latency_ms=round(1000 * (time.monotonic() - since)))
+            if not visits.away and not probe:
+                visits.index += 1
+            visits.arrived(target, probe)
+            return
+        if time.monotonic() - since >= 2:
+            raise ValueError("Waiting for scheduled dial readback. The modem is stopped.")
+        time.sleep(.1)
+
+
+def hop(station, visits, target, probe):
+    # The old modem has exited. Verify the old dial before writing and the new
+    # dial before enabling any modem. An ambiguous write is never repeated.
+    profile = visits.c
+    if station.read() != profile or not in_schedule(profile):
+        raise ValueError("Profile or operating window changed before the visit.")
+    if not dial_ok(dict(profile, frequency=visits.dial, answer=True)) or rig("t") != ["0"]:
+        raise ValueError("Retune deferred: the expected simplex dial and idle PTT are required.")
+    visits.confirming = (target, probe, time.monotonic())
+    try:
+        if target != visits.dial:
+            rig("F", str(target))
+    except ValueError:
+        visits.confirming = None  # An explicit negative rigctld acknowledgment.
+        raise
+    confirm_hop(station, visits)
+
+
 def check_audio(c, env):
     for kind, key in (("sources", "PULSE_SOURCE"), ("sinks", "PULSE_SINK")):
         if kind == "sinks" and not c["answer"]:
@@ -80,10 +117,10 @@ def check_audio(c, env):
             raise ValueError("Waiting for the registered radio audio " + kind + ".")
 
 
-def ini(c):
+def ini(c, announcement_ptt=False):
     # Every key comes from the gateway profile. No interactive Mercury keys or
     # station encryption keys are read. The modem's own beacon is the only timer.
-    ptt = "hamlib" if c["answer"] else "none"
+    ptt = "hamlib" if c["answer"] or announcement_ptt else "none"
     enabled = str(c["beacon"]).lower()
     return f"""[main]
 callsign = {c['callsign']}
@@ -117,8 +154,29 @@ frequency_hz = {c['frequency']}
 
 
 class Host:
-    def __init__(self, station, c):
-        self.station, self.c = station, c
+    def __init__(self, station, c, visits=None):
+        self.station, self.profile = station, c
+        self.visits = visits or discovery.Visits(c)
+        self.away = self.visits.away
+        self.c = dict(c, frequency=self.visits.dial, answer=c["answer"] and not self.away,
+                      monitor=c["monitor"] or c["scan"], beacon=c["beacon"] and not c["scan"])
+        self.probe = self.visits.probe
+        self.next_probe_call = None
+        if self.probe:
+            self.c["bandwidth"] = self.probe["bandwidth"]
+        self.visit = secrets.token_hex(8)
+        self.target = self.ack = self.broadcast = None
+        self.wire_ready = self.hold = False
+        self.attempted = self.visits.attempted
+        self.activity = time.monotonic()
+        self.pend_start = self.incoming = None
+        self.version = None
+        self.buffer_at = 0
+        self.defer_reason = None
+        self.tx_deferred = False
+        self.raw_observation = self.sparse_monitor = None
+        self.last_measure = 0
+        self.cpu = None
         self.peer = self.contact = None
         self.ready = False
         self.control = self.data = None
@@ -137,10 +195,28 @@ class Host:
             return
         self.last_saved = time.monotonic()
         atomic(self.station.live, dict(state=self.state, peer=self.peer, busy=self.channel_busy,
-               updated=int(time.time()), stats=self.stats, keyed=self.keyed is not None))
+               updated=int(time.time()), stats=self.stats, keyed=self.keyed is not None,
+               dial=self.visits.dial, home=self.profile["frequency"], visit=self.visit, away=self.away,
+               pending=self.hold, can_probe=self.profile["probes"] and not self.away and not self.blocked(),
+               can_announce=self.eligible() and self.profile["announcements"] == "manual",
+               datac16_tx =self.wire_ready if self.away and not self.probe and self.profile["announcements"] != "off" else None,
+               broadcast_connected=self.broadcast is not None, version=self.version, defer_reason=self.defer_reason,
+               next_visit_utc=int(time.time() + max(0, self.visits.deadline - time.monotonic())) if self.profile["scan"] and not self.probe else None))
+
+    def begin_contact(self, result):
+        with self.station.database() as db:
+            self.contact = db.execute("""INSERT INTO contacts(start,peer,frequency,bandwidth,result,stats)
+                  VALUES(?,?,?,?,?,?)""", (int(time.time()), self.peer, self.visits.dial,
+                  self.c["bandwidth"] if self.probe else self.stats["link_bandwidth"], result, json.dumps(self.stats))).lastrowid
+            db.execute("DELETE FROM contacts WHERE id NOT IN (SELECT id FROM contacts ORDER BY id DESC LIMIT 200)")
 
     def finish(self, reason):
         if self.contact:
+            elapsed = max(time.monotonic() - self.started, .001)
+            if self.probe and not self.stats.get("connected"):
+                self.stats.update(attempt_s=round(elapsed, 2), duration_s=None, host_bps=None)
+            else:
+                self.stats.update(duration_s=round(elapsed, 2), host_bps=round(8 * (self.stats["tx_bytes"] + self.stats["rx_bytes"]) / elapsed, 2))
             with self.station.database() as db:
                 db.execute("UPDATE contacts SET end=?,result=?,stats=? WHERE id=?",
                            (int(time.time()), reason, json.dumps(self.stats), self.contact))
@@ -165,27 +241,56 @@ class Host:
         if not parts:
             return
         cmd = parts[0]
+        if line in ("OK", "WRONG", "BUSY") and self.ack and not self.ack.done():
+            self.ack.set_result(line)
+        if cmd in ("PENDING", "CANCELPENDING", "CONNECTED", "DISCONNECTED", "PTT", "BUSY", "MONITOR", "CQFRAME"):
+            self.activity = time.monotonic()
+            if line != "PTT ON":
+                (self.station.runtime / "permit").unlink(missing_ok=True)
+                if self.away and self.attempted:
+                    (self.station.runtime / "inhibit").touch()
+        if line == "PENDING":
+            if not self.hold:
+                self.pend_start = time.monotonic()
+            self.hold = True
+        elif line == "CANCELPENDING":
+            self.end_pending("cancelled")
+        if self.probe and self.contact and not self.stats.get("connected") and line in ("WRONG", "BUSY") and self.ack is None:
+            self.finish("Modem refused connect" if line == "WRONG" else "Channel busy at connect")
         if cmd == "CONNECTED" and len(parts) == 4:
             peer, dest, bw = parts[1:]
+            if self.probe and self.contact:
+                if peer != self.c["callsign"] or dest != self.probe["call"] or not self.attempted:
+                    raise ValueError("Unexpected peer for the operator-directed test.")
+                self.stats.update(connected=True, setup_s=round(time.monotonic() - self.started, 2))
+                with self.station.database() as db:
+                    db.execute("UPDATE contacts SET result='Connected',stats=? WHERE id=?", (json.dumps(self.stats), self.contact))
+                self.started = time.monotonic()
+                self.hold = False
+                self.state = "ARQ test connected"
+                self.publish(True)
+                return
             if not self.ready or not self.c["answer"] or dest != self.c["callsign"] or not CALL.fullmatch(peer) or bw not in ("500", "2300", "2750"):
                 raise ValueError("Unexpected ARQ connection. Modem stopped.")
             self.finish("Replaced")
             self.peer = peer
             self.started = time.monotonic()
-            self.stats = dict(rx_bytes=0, tx_bytes=0, disconnect_retries=0, repeat_requests=0)
-            with self.station.database() as db:
-                self.contact = db.execute("INSERT INTO contacts(start,peer,frequency,bandwidth,result) VALUES(?,?,?,?,?)",
-                        (int(time.time()), peer, self.c["frequency"], int(bw), "In progress")).lastrowid
-                db.execute("DELETE FROM contacts WHERE id NOT IN (SELECT id FROM contacts ORDER BY id DESC LIMIT 200)")
+            self.stats = dict(rx_bytes=0, tx_bytes=0, disconnect_retries=0, repeat_requests=0,
+                              direction="inbound", connected=True, link_bandwidth=int(bw), version=self.version, announcement=discovery.preceding(self.station, peer),
+                              setup_s=round(self.started - self.pend_start, 2) if self.pend_start is not None else None)
+            self.hold = False
+            self.incoming = self.pend_start = None
+            self.begin_contact("In progress")
             self.state = "Connected"
             self.reply(self.c["callsign"] + " Mercury gateway. Type HELP.")
         elif cmd == "DISCONNECTED":
-            self.finish("Disconnected")
+            self.end_pending("disconnected")
+            self.finish("No connection" if self.probe and not self.stats.get("connected") else "Disconnected")
             self.state = "Listening" if self.c["answer"] else "Monitoring"
         elif line in ("BUSY ON", "BUSY OFF"):
             self.channel_busy = line.endswith("ON")
         elif line == "PTT ON":
-            if not self.c["answer"]:
+            if not self.c["answer"] and not (self.away and self.attempted):
                 raise ValueError("Unexpected modem PTT request in monitor mode.")
             if self.keyed is None:
                 self.keyed = time.monotonic()
@@ -197,18 +302,209 @@ class Host:
             code, rate = map(int, m.groups())
             self.stats.update(bps=rate, modulation=MODULATION.get(code, f"Code {code}"))
         elif cmd == "BUFFER" and len(parts) == 2 and re.fullmatch(r"\d{1,10}", parts[1]):
+            self.buffer_at = time.monotonic()
             self.stats["queued_bytes"] = int(parts[1])
         elif cmd == "CQFRAME" and len(parts) == 3 and parts[2].isdigit():
             self.heard(parts[1], self.c["frequency"], "", int(parts[2]), None)
-        elif cmd == "MONITOR" and len(parts) >= 4 and parts[2] in ("CQ", "STATION"):
+        elif cmd == "MONITOR" and len(parts) >= 4:
             fields = dict(s.split("=", 1) for s in parts[3:] if "=" in s)
-            freq = fields.get("FREQ", str(self.c["frequency"]))
-            grid = fields.get("GRID", "")
-            snr, bw = fields.get("SNR", ""), fields.get("BW", "")
-            if (freq.isdigit() and bw.isdigit() and (not grid or GRID.fullmatch(grid))
-                    and re.fullmatch(r"-?\d{1,3}(?:\.\d+)?", snr)):
-                self.heard(fields.get("CALL", fields.get("FROM", "")), int(freq), grid, int(bw), float(snr))
+            snr = fields.get("SNR", "")
+            if re.fullmatch(r"-?\d{1,3}(?:\.\d+)?", snr):
+                bw = fields.get("BW", "")
+                if parts[1:3] == ["DATAC16", "STATION"] and fields.get("LAYOUT") == "2":
+                    call, grid, freq = fields.get("CALL", ""), fields.get("GRID"), fields.get("FREQ", "")
+                    if not call and not freq and not grid and not bw:
+                        self.sparse_snr(float(snr))
+                    elif (discovery.WIRE_CALL.fullmatch(call) and (grid is None or GRID.fullmatch(grid))
+                            and (not freq or (freq.isdigit() and int(freq) <= 4294967295))
+                            and (not bw or bw in ("500", "2300", "2750"))):
+                        self.announcement((call, (int(freq) or None) if freq else None, grid, int(bw) if bw else None),
+                                          float(snr), "MONITOR")
+                elif parts[2] == "CQ" and bw in ("500", "2300", "2750"):
+                    self.heard(fields.get("FROM", ""), self.visits.dial, "", int(bw), float(snr))
         self.publish()
+
+    def announcement(self, values, snr, source):
+        now = time.monotonic()
+        if source == "KISS" and self.sparse_monitor and now - self.sparse_monitor[0] < 1.5:
+            snr, source = self.sparse_monitor[1], "KISS+MONITOR"
+            self.sparse_monitor = None
+        observation = discovery.record(self.station, self.visits.dial, values, snr, source)
+        self.raw_observation = (now, observation, values) if source == "KISS" else None
+        call, freq, grid, bw = values
+        if freq and bw:
+            self.heard(call, freq, grid or "", bw, snr)
+
+    def sparse_snr(self, snr):
+        # Old monitors name the layout but supply no identity. Pair opposite
+        # socket deliveries within less than half one 3.1 s DATAC16 frame.
+        now = time.monotonic()
+        if self.raw_observation and now - self.raw_observation[0] < 1.5:
+            _, ident, (call, freq, grid, bw) = self.raw_observation
+            with self.station.database() as db:
+                db.execute("UPDATE announcements SET snr_db=?,source='KISS+MONITOR' WHERE id=?", (snr, ident))
+                db.execute("UPDATE gateway_heard SET snr_db=?,source='KISS+MONITOR' WHERE id=?", (snr, ident))
+            if freq and bw:
+                self.heard(call, freq, grid or "", bw, snr)
+            self.raw_observation = None
+        else:
+            self.sparse_monitor = (now, snr)
+
+    def end_pending(self, reason):
+        if self.incoming and not self.contact:
+            discovery.note(self.station, "missed_call", self.visits.dial, peer=self.incoming,
+                           reason=reason, announcement=discovery.preceding(self.station, self.incoming),
+                           wait_s=round(time.monotonic() - self.pend_start, 2) if self.pend_start is not None else None)
+        self.incoming = self.pend_start = None
+        self.hold = False
+
+    def blocked(self):
+        if self.peer or self.stopping:
+            return "ARQ session"
+        if self.hold or self.incoming:
+            return "Pending call or decoder hold"
+        if self.keyed is not None:
+            return "Transmitting"
+        if self.channel_busy:
+            return "Channel busy"
+        if not self.ready or time.monotonic() - self.buffer_at > 15 or self.stats.get("queued_bytes") != 0:
+            return "Waiting for an idle modem report"
+        if time.monotonic() - self.activity < discovery.QUIET:
+            return "Waiting for a quiet channel"
+        return None
+
+    def eligible(self):
+        return (self.away and not self.probe and self.profile["announcements"] != "off" and self.wire_ready and
+                self.broadcast is not None and not self.attempted and self.target is None and not self.blocked())
+
+    async def broadcast_rx(self):
+        while True:
+            writer = None
+            try:
+                reader, writer = await asyncio.open_connection("127.0.0.1", 8100, limit=8192)
+                self.broadcast = writer
+                async for values in discovery.station_messages(reader):
+                    self.activity = time.monotonic()
+                    (self.station.runtime / "permit").unlink(missing_ok=True)
+                    self.announcement(values, None, "KISS")
+            except (OSError, asyncio.IncompleteReadError, asyncio.LimitOverrunError):
+                pass  # Loss of the optional broadcast port must not end ARQ.
+            finally:
+                self.broadcast = None
+                if writer:
+                    writer.close()
+            await asyncio.sleep(5)
+
+    async def tnc_ack(self, command):
+        self.ack = asyncio.get_running_loop().create_future()
+        try:
+            self.control.write(command.encode("ascii") + b"\r")
+            await self.control.drain()
+            return await asyncio.wait_for(self.ack, 4) == "OK"
+        finally:
+            self.ack = None
+
+    def requested_probe(self):
+        path = self.station.runtime / "probe-request"
+        if self.away or not self.profile["probes"] or not path.exists():
+            return None
+        try:
+            req = json.loads(path.read_text())
+            path.unlink(missing_ok=True)
+            if (req["revision"] == self.profile["revision"] and req["visit"] == self.visit
+                    and time.monotonic() < req["expires"] and not self.blocked()):
+                return discovery.heard_station(self.station, req["id"])
+        except (FileNotFoundError, KeyError, ValueError):
+            pass
+        return None
+
+    async def probe_tick(self):
+        if not self.attempted:
+            if self.blocked():
+                # A busy remote channel is a measured deferral. Do not leave a
+                # request armed indefinitely for a caller who has left the page.
+                if time.monotonic() >= self.visits.deadline:
+                    discovery.note(self.station, "probe_deferred", self.visits.dial, reason=self.blocked(), announcement=self.probe)
+                    self.attempted = self.visits.attempted = True
+                return
+            if (not await asyncio.to_thread(dial_ok, dict(self.c, answer=True)) or
+                    await asyncio.to_thread(rig, "t") != ["0"] or self.blocked() or
+                    self.station.read() != self.profile or not in_schedule(self.profile)):
+                return
+            self.attempted = self.visits.attempted = True
+            self.started = time.monotonic()
+            self.peer = self.probe["call"]
+            self.stats = dict(rx_bytes=0, tx_bytes=0, direction="outbound test", announcement=self.probe,
+                              version=self.version, connected=False)
+            self.begin_contact("Testing link")
+            atomic(self.station.runtime / "probe-ptt", dict(visit=self.visit, revision=self.profile["revision"],
+                   id=self.probe["id"], dial=self.visits.dial, expires=time.monotonic() + 135))
+            self.control.write(f"CONNECT {self.c['callsign']} {self.peer}\r".encode("ascii"))
+            await self.control.drain()
+            self.state = "Testing ARQ link"
+        elif self.contact:
+            elapsed = time.monotonic() - self.started
+            limit = 10 if self.stats.get("connected") else 60
+            if elapsed > limit:
+                self.hangup()
+            if elapsed > limit + 45:
+                raise ValueError("Operator-directed ARQ test timed out.")
+
+    async def visit_tick(self):
+        request = self.requested_probe()
+        if self.probe:
+            await self.probe_tick()
+        target = request["advertised_hz"] if request else self.visits.target()
+        if target:
+            reason = self.blocked()
+            if reason != self.defer_reason and reason:
+                discovery.note(self.station, "visit_deferred", self.visits.dial, reason=reason, target_hz=target)
+            self.defer_reason = reason
+            if reason:
+                return
+            before = self.activity
+            if not await asyncio.to_thread(dial_ok, dict(self.c, answer=True)) or await asyncio.to_thread(rig, "t") != ["0"]:
+                self.defer_reason = "Radio dial, simplex or PTT unavailable"
+                return
+            if self.activity != before or self.blocked():
+                return
+            if not await self.tnc_ack("LISTEN OFF"):
+                self.activity = time.monotonic()
+                return
+            if self.blocked() or self.activity != before:
+                if self.c["answer"] and not self.peer:
+                    if not await self.tnc_ack("LISTEN ON"):
+                        raise ValueError("Could not restore incoming listening.")
+                return
+            self.next_probe_call = request
+            self.target = target
+            return
+        if (self.away and not self.probe and self.profile["announcements"] == "automatic" and not self.attempted
+                and self.channel_busy and not self.tx_deferred):
+            discovery.note(self.station, "announcement_deferred", self.visits.dial, reason="Channel busy")
+            self.tx_deferred = True
+        if not self.eligible():
+            return
+        if self.profile["announcements"] == "manual":
+            path = self.station.runtime / "request"
+            try:
+                req = json.loads(path.read_text())
+            except FileNotFoundError:
+                return
+            path.unlink(missing_ok=True)
+            if (req.get("visit") != self.visit or req.get("revision") != self.profile["revision"] or
+                    req.get("dial") != self.visits.dial or time.monotonic() >= req.get("expires", 0)):
+                return
+        if (await asyncio.to_thread(rig, "t") != ["0"] or not await asyncio.to_thread(dial_ok, dict(self.c, answer=True))
+                or not self.eligible() or self.station.read() != self.profile or not in_schedule(self.profile)):
+            return
+        self.attempted = self.visits.attempted = True
+        self.activity = time.monotonic()
+        atomic(self.station.runtime / "permit", dict(revision=self.profile["revision"], dial=self.visits.dial,
+               visit=self.visit, expires=time.monotonic() + 2))
+        self.broadcast.write(discovery.kiss_frame(discovery.station_frame(self.profile)))
+        await self.broadcast.drain()
+        discovery.note(self.station, "announcement_submitted", self.visits.dial, advertised_hz=self.profile["frequency"])
 
     def hangup(self):
         if self.peer and not self.stopping:
@@ -230,6 +526,8 @@ class Host:
         if not self.peer or self.stopping:
             return
         self.stats["rx_bytes"] += len(chunk)
+        if self.probe:
+            return  # Measure the greeting without executing or answering its contents.
         for byte in chunk:
             if byte in (10, 13):
                 if self.pending:
@@ -285,8 +583,18 @@ class Host:
                 if line in ("WRONG", "BUSY"):
                     raise ValueError("Modem rejected " + cmd.split()[0])
                 self.on_control(line)
+        if self.away and not self.probe and self.profile["announcements"] != "off":
+            # A positive command response from the running modem is required.
+            self.control.write(b"BEACONMODE 8\r")
+            await self.control.drain()
+            while True:
+                line = (await rd.readuntil(b"\r")).decode("ascii", "replace").strip()
+                if line in ("OK", "WRONG", "BUSY"):
+                    self.wire_ready = line == "OK"
+                    break
+                self.on_control(line)
         self.ready = True
-        self.state = "Listening" if self.c["answer"] else "Monitoring"
+        self.state = "Discovery visit" if self.away else "Listening" if self.c["answer"] else "Monitoring"
         self.publish(True)
 
     async def controls(self, reader):
@@ -304,18 +612,28 @@ class Host:
 
     async def diagnostics(self, reader):
         while line := await reader.readline():
+            m = re.search(rb"Incoming connection from ([A-Z0-9-]{1,9}) on ([A-Z0-9-]+|\(primary\)) \(pending\)", line)
+            if m and not self.peer and self.c["answer"] and m[2].decode() in (self.c["callsign"], "(primary)"):
+                self.incoming = m[1].decode()
+                self.hold = True
+                if self.pend_start is None:
+                    self.pend_start = time.monotonic()
+            if re.search(rb"(audio|pulse|capture|playback).{0,45}(error|failed|overrun|underrun|xrun)", line, re.I):
+                if time.monotonic() - getattr(self, "last_audio_error", 0) > 5:
+                    discovery.note(self.station, "audio_error", self.visits.dial, reason="modem reported an audio error")
+                    self.last_audio_error = time.monotonic()
             if not self.contact:
                 continue
             if b"Disconnect tx retry=" in line:
-                self.stats["disconnect_retries"] += 1
+                self.stats["disconnect_retries"] = self.stats.get("disconnect_retries", 0) + 1
             elif re.search(rb"rx round lv=\d+ unheard: asking again", line):
-                self.stats["repeat_requests"] += 1
+                self.stats["repeat_requests"] = self.stats.get("repeat_requests", 0) + 1
 
     async def guard(self, env):
         next_probe = next_ping = 0
         while True:
             await asyncio.sleep(1)
-            if self.station.read() != self.c or not in_schedule(self.c):
+            if self.station.read() != self.profile or not in_schedule(self.profile):
                 return
             if time.monotonic() >= next_ping:
                 self.control.write(b"BUFFER\r")
@@ -330,18 +648,36 @@ class Host:
                 if time.monotonic() - self.started > 940:
                     raise ValueError("ARQ session time limit expired.")
             if time.monotonic() >= next_probe:
-                await asyncio.to_thread(check_audio, self.c, env)
+                await asyncio.to_thread(check_audio, dict(self.c, answer=self.c["answer"] or self.probe is not None
+                                            or (self.away and self.profile["announcements"] != "off")), env)
                 if not await asyncio.to_thread(dial_ok, self.c):
                     raise ValueError("Dial or mode changed. Waiting for the configured channel.")
                 next_probe = time.monotonic() + 3
+            if self.profile["scan"] or self.profile["probes"]:
+                await self.visit_tick()
+                if self.target:
+                    return
+            if self.cpu and time.monotonic() - self.last_measure >= 60:
+                self.stats["cpu_pct"] = self.cpu.percent()
+                discovery.note(self.station, "modem_sample", self.visits.dial, cpu_pct=self.stats["cpu_pct"], version=self.version)
+                self.last_measure = time.monotonic()
             self.publish()
 
     async def run(self, env):
         cfg = self.station.runtime / "gateway.ini"
-        cfg.write_text(ini(self.c))
+        announce = self.away and (self.probe is not None or self.profile["announcements"] != "off")
+        cfg.write_text(ini(self.c, announcement_ptt=announce))
+        for name in ("permit", "request", "inhibit", "probe-request", "probe-ptt"):
+            (self.station.runtime / name).unlink(missing_ok=True)
+        if self.away:
+            atomic(self.station.runtime / "visit", dict(visit=self.visit, dial=self.visits.dial, probe=self.probe["id"] if self.probe else None))
+        else:
+            (self.station.runtime / "visit").unlink(missing_ok=True)
         proc = await asyncio.create_subprocess_exec("mercury", "-C", str(cfg), "-v", env=env,
                  cwd=self.station.runtime, stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE,
                  stderr=asyncio.subprocess.STDOUT)
+        self.cpu = discovery.CPU(proc.pid)
+        self.cpu.percent()
         tasks = [asyncio.create_task(self.diagnostics(proc.stdout)), asyncio.create_task(proc.wait())]
         try:
             for _ in range(60):
@@ -356,13 +692,17 @@ class Host:
                 raise ValueError("Mercury did not open its control socket.")
             data, self.data = await asyncio.open_connection("127.0.0.1", PORT + 1)
             await asyncio.wait_for(self.startup(rd), 15)
-            tasks.extend(asyncio.create_task(coro) for coro in (self.controls(rd), self.payloads(data), self.guard(env)))
+            tasks.extend(asyncio.create_task(coro) for coro in (self.controls(rd), self.payloads(data)))
+            tasks.append(asyncio.create_task(self.broadcast_rx()))
+            tasks.append(asyncio.create_task(self.guard(env)))
             done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
             for task in done:
                 task.result()
             if tasks[-1] not in done:
                 raise ConnectionError("Mercury stopped or disconnected.")
         finally:
+            (self.station.runtime / "permit").unlink(missing_ok=True)
+            (self.station.runtime / "probe-ptt").unlink(missing_ok=True)
             for task in tasks:
                 task.cancel()
             if proc.returncode is None:
@@ -376,10 +716,18 @@ class Host:
                 if writer:
                     writer.close()
             await asyncio.gather(*tasks, return_exceptions=True)
-            if self.c["answer"]:
+            if self.target is None and (self.c["answer"] or announce):
                 with contextlib.suppress(OSError, ValueError, subprocess.SubprocessError):
                     await asyncio.to_thread(rig, "T", "0")
+            self.end_pending("modem stopped")
             self.finish("Modem stopped")
+
+
+def version_line(banner):
+    # -V on the signed ARM64 package colors its banner even when redirected.
+    clean = re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]", "", banner)
+    return next((line.strip()[:100] for line in clean.splitlines()
+                 if re.search(r"\d+\.\d+",line)),None)
 
 
 async def supervise(station):
@@ -394,6 +742,12 @@ async def supervise(station):
     previous = None
     tuned = False
     capable = supports_beacon()
+    try:
+        result = subprocess.run(["mercury", "-V"], capture_output=True, text=True, timeout=3)
+        version = version_line(result.stdout + "\n" + result.stderr)
+    except (OSError, subprocess.SubprocessError):
+        version = None
+    last_error = None
     with station.database() as db:
         db.execute("UPDATE contacts SET end=?, result='Station restarted' WHERE end IS NULL", (int(time.time()),))
     try:
@@ -403,6 +757,7 @@ async def supervise(station):
             try:
                 c = validate(station.read(), capable, os.getenv("GW_PTT") == "true")
                 if previous != c or not in_schedule(c):
+                    visits = discovery.Visits(c)
                     tuned = False
                 previous = c
                 if not in_schedule(c):
@@ -410,20 +765,32 @@ async def supervise(station):
                 elif not (station.runtime / "cat").exists():
                     message = "Waiting for the radio session"
                 else:
-                    await asyncio.to_thread(check_audio, c, env)
+                    if visits.confirming:
+                        await asyncio.to_thread(confirm_hop, station, visits)
+                    current = dict(c, frequency=visits.dial, answer=c["answer"] or c["announcements"] != "off" or visits.probe is not None)
+                    await asyncio.to_thread(check_audio, current, env)
                     if not tuned:
-                        await asyncio.to_thread(tune, c)
+                        await asyncio.to_thread(tune, current)
                         tuned = True
-                    if not await asyncio.to_thread(dial_ok, c):
+                    if not await asyncio.to_thread(dial_ok, current):
                         raise ValueError("Waiting for the configured dial and mode.")
-                    host = Host(station, c)
+                    host = Host(station, c, visits)
+                    host.version = version
+                    last_error = None
                     await host.run(env)
+                    if host.target:
+                        # Recheck ownership, PTT, split and readback after the
+                        # modem exits. No delayed broadcast can follow this hop.
+                        await asyncio.to_thread(hop, station, visits, host.target, host.next_probe_call)
                     continue
             except RadioOffline as error:
                 tuned = False
                 message = str(error)
             except (ValueError, OSError, asyncio.IncompleteReadError, asyncio.LimitOverrunError, subprocess.SubprocessError) as error:
                 message = str(error) or "Modem timed out."
+            if previous and message != last_error and "audio" in message.lower():
+                discovery.note(station, "audio_error", visits.dial, reason=message[:120])
+            last_error = message
             atomic(station.live, {"state": message, "updated": int(time.time())})
             await asyncio.sleep(4)
     finally:
@@ -437,6 +804,7 @@ def serve(station):
         raise ValueError("The gateway must start through its assigned radio session.")
     if {name for _, name in socket.if_nameindex()} != {"lo"}:
         raise ValueError("A private modem network is required.")
+
     async def service():
         task = asyncio.create_task(supervise(station))
         asyncio.get_running_loop().add_signal_handler(signal.SIGTERM, task.cancel)
