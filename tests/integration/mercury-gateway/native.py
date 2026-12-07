@@ -9,6 +9,7 @@ import time
 
 from mercury_gateway import DEFAULT, Station
 from mercury_gateway_host import ini
+from mercury_gateway_discovery import kiss_frame, station_frame, station_messages
 
 async def wait_for(fn, deadline, label):
     while time.monotonic() < deadline:
@@ -86,6 +87,14 @@ async def trial():
                 if line=="WRONG": raise ValueError("Peer refused TNC command")
         for cmd in ("MYCALL K2ABC","BW2300"):
             ctrl.write((cmd+"\r").encode()); await asyncio.wait_for(until("OK"),10)
+        peer_rx, peer_tx = await asyncio.open_connection("127.0.0.1",8110)
+        peer_profile = dict(profile,callsign="K2ABC",frequency=10141000,grid="FN42")
+        peer_tx.write(kiss_frame(station_frame(peer_profile)))
+        await peer_tx.drain()
+        await wait_for(lambda:st.report()["announcements"],time.monotonic()+55,"raw gateway announcement")
+        heard = st.report()["announcements"][0]
+        assert heard["call"]=="K2ABC" and heard["advertised_hz"]==10141000 and heard["received_hz"]==10135000
+        print("Decoded upstream layout 2 over native DATAC16, including independent advertised dial.")
         ctrl.write(b"CONNECT K2ABC W1XYZ\r")
         await asyncio.wait_for(until("CONNECTED "),160)
         print("Incoming call automatically accepted across the audio circuit.")
@@ -99,10 +108,40 @@ async def trial():
         row = st.report()["history"][0]
         assert row["peer"]=="K2ABC" and row["stats"]["rx_bytes"]>=5 and row["stats"]["tx_bytes"]>=12
         assert row["stats"].get("modulation") and row["stats"].get("bps") is not None
+        assert row["stats"]["announcement"]["id"]==heard["id"] and row["stats"]["duration_s"]>0
+        assert row["stats"]["host_bps"]>0
+        profile.update(scan=True,calling=[10140000],visit_interval=30,dwell=25,jitter=0,announcements="manual")
+        profile = st.save(profile,False,True)
+        await wait_for(lambda:st.report()["live"].get("can_announce"),time.monotonic()+90,"manual discovery visit")
+        assert st.report()["live"]["dial"]==10140000
+        assert not any(e["kind"]=="announcement_key_authorized" for e in st.report()["diagnostics"])
+        req = await asyncio.create_subprocess_exec("python3","/opt/dxberry/lib/mercury_gateway.py","announce","bench",
+            env=dict(os.environ,GW_OWNER="mercurygw"),stdout=asyncio.subprocess.DEVNULL)
+        assert await req.wait()==0
+        frame = await asyncio.wait_for(anext(station_messages(peer_rx)),25)
+        assert frame == ("W1XYZ",10135000,"FN31",2300),frame
+        await wait_for(lambda:state()=="Listening" and st.report()["live"].get("dial")==10135000,time.monotonic()+60,"home dial")
+        assert any(e["kind"]=="announcement_key_authorized" for e in st.report()["diagnostics"])
+        print("Native visit, one operator-requested frame advertising the home dial, return and contact correlation verified.")
         profile.update(start="00:00",end="00:01",timezone="UTC")
         import datetime
         if datetime.datetime.now(datetime.timezone.utc).hour==0:
-            profile.update(start="02:00",end="02:01")
+            assert row["stats"]["announcement"]["id"]==heard["id"] and row["stats"]["duration_s"]>0
+        assert row["stats"]["host_bps"]>0
+        profile.update(scan=True,calling=[10140000],visit_interval=30,dwell=25,jitter=0,announcements="manual")
+        profile = st.save(profile,False,True)
+        await wait_for(lambda:st.report()["live"].get("can_announce"),time.monotonic()+90,"manual discovery visit")
+        assert st.report()["live"]["dial"]==10140000
+        assert not any(e["kind"]=="announcement_key_authorized" for e in st.report()["diagnostics"])
+        req = await asyncio.create_subprocess_exec("python3","/opt/dxberry/lib/mercury_gateway.py","announce","bench",
+            env=dict(os.environ,GW_OWNER="mercurygw"),stdout=asyncio.subprocess.DEVNULL)
+        assert await req.wait()==0
+        frame = await asyncio.wait_for(anext(station_messages(peer_rx)),25)
+        assert frame == ("W1XYZ",10135000,"FN31",2300),frame
+        await wait_for(lambda:state()=="Listening" and st.report()["live"].get("dial")==10135000,time.monotonic()+60,"home dial")
+        assert any(e["kind"]=="announcement_key_authorized" for e in st.report()["diagnostics"])
+        print("Native visit, one operator-requested frame advertising the home dial, return and contact correlation verified.")
+        profile.update(start="02:00",end="02:01")
         st.save(profile,False,True)
         await wait_for(lambda:state()=="Outside operating schedule" and modem() is None,time.monotonic()+25,"scheduled close")
         print("Connection history, host byte counts, modulation and scheduled close verified.")

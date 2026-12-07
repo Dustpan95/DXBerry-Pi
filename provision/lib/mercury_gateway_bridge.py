@@ -1,10 +1,13 @@
 """Per-radio CAT relay. Physically key only on the configured simplex channel."""
 import asyncio
 import contextlib
+import json
 import os
+import time
 import re
 
 from mercury_gateway import in_schedule
+from mercury_gateway_discovery import note
 from mercury_gateway_host import dial_ok, rig
 
 
@@ -27,8 +30,27 @@ async def relay(station, addr, reader, client):
             value = ptt_value(raw)
             if value:
                 c = station.read()
-                if not c["answer"] or not in_schedule(c) or not await asyncio.to_thread(dial_ok, c, addr):
-                    raise ValueError("Refused PTT outside the confirmed gateway channel or schedule.")
+                if not in_schedule(c) or os.getenv("GW_PTT") != "true":
+                    raise ValueError("PTT is unavailable for this schedule or interface.")
+                marker = station.runtime / "visit"
+                if marker.exists():
+                    try:
+                        visit = json.loads(marker.read_text())
+                        path = station.runtime / "permit"
+                        permit = json.loads(path.read_text())
+                        path.unlink()  # one physical key-on per announcement
+                    except (OSError,ValueError) as error:
+                        raise ValueError("Discovery visit is receive-only.") from error
+                    dial = permit.get("dial")
+                    if not (c["scan"] and c["announcements"] != "off" and dial in c["calling"]
+                            and permit.get("revision")==c["revision"] and visit==dict(dial=dial,visit=permit.get("visit"))
+                            and await asyncio.to_thread(dial_ok,dict(c,frequency=dial,answer=True),addr)
+                            and time.monotonic()<permit.get("expires",0) and station.read()==c
+                            and in_schedule(c) and not (station.runtime/"inhibit").exists()):
+                        raise ValueError("Discovery PTT permit expired or the channel changed.")
+                    note(station,"announcement_key_authorized",dial,advertised_hz=c["frequency"])
+                elif not c["answer"] or not await asyncio.to_thread(dial_ok, c, addr):
+                    raise ValueError("Refused PTT outside the confirmed service channel.")
                 keyed = True
             upstream.write(raw)
             await upstream.drain()
