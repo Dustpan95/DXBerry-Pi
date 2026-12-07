@@ -24,6 +24,10 @@ class RadioOffline(ConnectionError):
     """The assigned CAT service stopped answering; its VFO may reset on reconnect."""
 
 
+class DialMismatch(ValueError):
+    """Wait for a matching readback or a revised profile before writing again."""
+
+
 def rig(*commands, address=("127.0.0.1", 4532)):
     # Speak to the already-owned rigctld directly. A second Hamlib client
     # handle may apply its own local PTT type instead of querying the server.
@@ -37,6 +41,8 @@ def rig(*commands, address=("127.0.0.1", 4532)):
                 if not raw.endswith(b"\n"):
                     raise RadioOffline("Incomplete response from the radio.")
                 line = raw.decode("ascii").strip()
+                if line in ("RPRT -5", "RPRT -6"):  # Hamlib timeout or I/O error
+                    raise RadioOffline("Waiting for the assigned radio to answer CAT.")
                 if line.startswith("RPRT") and line != "RPRT 0":
                     raise ValueError(f"CAT {commands[0]} failed ({line}).")
                 lines.append(line)
@@ -47,16 +53,42 @@ def rig(*commands, address=("127.0.0.1", 4532)):
     return lines
 
 
-def dial_ok(c, address=("127.0.0.1", 4532)):
-    freq = rig("f", address=address)
-    mode = rig("m", address=address)
-    if not freq or not mode or int(float(freq[0])) != c["frequency"] or mode[0] != c["mode"]:
-        return False
+def read_dial(address=("127.0.0.1", 4532)):
+    freq = int(float(rig("f", address=address)[0]))
+    mode = rig("m", address=address)[0]
+    return freq, mode
+
+
+def dial_problem(c, address=("127.0.0.1", 4532)):
+    freq, mode = read_dial(address)
+    differences = []
+    if freq != c["frequency"]:
+        differences.append(f"Dial requested {c['frequency']:,} Hz, radio reports {freq:,} Hz. Check the frequency units.")
+    if mode != c["mode"]:
+        differences.append(f"Mode requested {c['mode']}, radio reports {mode}. Choose a supported upper-sideband mode.")
+    if differences:
+        return " ".join(differences)
     if c["answer"]:
         split = rig("s", address=address)
         if not split or split[0] != "0":
             raise ValueError("A confirmed simplex VFO is required for automatic replies.")
-    return True
+    return None
+
+
+def dial_ok(c, address=("127.0.0.1", 4532)):
+    return dial_problem(c, address) is None
+
+
+def require_dial(c):
+    problem = dial_problem(c)
+    if problem:
+        raise DialMismatch(problem)
+
+
+def require_idle():
+    ptt = rig("t")
+    if ptt != ["0"]:
+        raise ValueError(f"Waiting for an idle radio (PTT {ptt[0]}).")
 
 
 def tune(c):
@@ -64,14 +96,29 @@ def tune(c):
         raise ValueError("Discovery requires a confirmed simplex VFO before tuning.")
     if not c["answer"] and dial_ok(c):
         return
-    ptt = rig("t")
-    if ptt != ["0"]:
-        raise ValueError(f"Waiting for an idle radio before tuning (PTT {ptt[0]}).")
-    if not dial_ok(c):
-        rig("M", c["mode"], "0")
+    require_idle()
+    if c["answer"] and rig("s")[:1] != ["0"]:
+        raise ValueError("A confirmed simplex VFO is required before tuning for automatic replies.")
+    freq, mode = read_dial()
+    if (freq, mode) == (c["frequency"], c["mode"]):
+        return
+    try:
+        if mode != c["mode"]:
+            rig("M", c["mode"], "0")
         rig("F", str(c["frequency"]))
-    if not dial_ok(c):
-        raise ValueError("The radio did not confirm the configured dial and sideband.")
+    except ValueError as error:
+        detail = dial_problem(c)
+        raise DialMismatch(f"{error} {detail or 'Check the radio settings.'}") from error
+    # Some rigs acknowledge a write before the new VFO is readable. Poll only,
+    # then leave the modem stopped if the radio has held its previous setting.
+    until = time.monotonic() + 2
+    while True:
+        problem = dial_problem(c)
+        if not problem:
+            return
+        if time.monotonic() >= until:
+            raise DialMismatch(problem)
+        time.sleep(.1)
 
 
 def confirm_hop(station, visits):
@@ -650,8 +697,7 @@ class Host:
             if time.monotonic() >= next_probe:
                 await asyncio.to_thread(check_audio, dict(self.c, answer=self.c["answer"] or self.probe is not None
                                             or (self.away and self.profile["announcements"] != "off")), env)
-                if not await asyncio.to_thread(dial_ok, self.c):
-                    raise ValueError("Dial or mode changed. Waiting for the configured channel.")
+                await asyncio.to_thread(require_dial, self.c)
                 next_probe = time.monotonic() + 3
             if self.profile["scan"] or self.profile["probes"]:
                 await self.visit_tick()
@@ -772,8 +818,9 @@ async def supervise(station):
                     if not tuned:
                         await asyncio.to_thread(tune, current)
                         tuned = True
-                    if not await asyncio.to_thread(dial_ok, current):
-                        raise ValueError("Waiting for the configured dial and mode.")
+                    await asyncio.to_thread(require_dial, current)
+                    if current["answer"]:
+                        await asyncio.to_thread(require_idle)
                     host = Host(station, c, visits)
                     host.version = version
                     last_error = None
@@ -783,6 +830,9 @@ async def supervise(station):
                         # modem exits. No delayed broadcast can follow this hop.
                         await asyncio.to_thread(hop, station, visits, host.target, host.next_probe_call)
                     continue
+            except DialMismatch as error:
+                tuned = True  # Observe the VFO; do not reissue the rejected tune every four seconds.
+                message = str(error)
             except RadioOffline as error:
                 tuned = False
                 message = str(error)

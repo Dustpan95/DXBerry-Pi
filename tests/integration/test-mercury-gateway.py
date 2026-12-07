@@ -6,13 +6,13 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import AsyncMock, Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "provision/lib"))
 import mercury_gateway as gateway
 import mercury_gateway_discovery as discovery
 from mercury_gateway_bridge import ptt_value
-from mercury_gateway_host import Host, MODULATION, dial_ok, ini, tune
+from mercury_gateway_host import DialMismatch, Host, MODULATION, dial_ok, ini, require_dial, supervise, tune
 
 
 class Writer:
@@ -80,6 +80,53 @@ class GatewayTests(unittest.TestCase):
         cat.assert_called_once_with("t")
         with patch("mercury_gateway_host.rig", side_effect=[[str(self.c["frequency"])], ["USB", "2400"], ["1", "VFOB"]]), self.assertRaises(ValueError):
             dial_ok(dict(self.c, answer=True))
+
+    def test_dial_readback_reports_the_actual_difference(self):
+        profile = dict(self.c, frequency=10135, mode="PKTUSB")
+        with patch("mercury_gateway_host.read_dial", return_value=(10135000, "PKTUSB")):
+            with self.assertRaises(DialMismatch) as error:
+                require_dial(profile)
+            self.assertIn("10,135 Hz, radio reports 10,135,000 Hz", str(error.exception))
+            self.assertNotIn("Mode requested", str(error.exception))
+        with patch("mercury_gateway_host.read_dial", return_value=(10135, "USB")):
+            with self.assertRaisesRegex(DialMismatch, "Mode requested PKTUSB, radio reports USB"):
+                require_dial(profile)
+
+    def test_slow_cat_readback_does_not_repeat_the_write(self):
+        old = (self.c["frequency"] - 1000, "USB")
+        with patch("mercury_gateway_host.read_dial", side_effect=[old, old, (self.c["frequency"], "USB")]), \
+                patch("mercury_gateway_host.rig", side_effect=lambda op, *args, **kw: ["0"] if op in ("t", "s") else ["RPRT 0"]) as cat:
+            tune(dict(self.c, answer=True))
+        writes = [args for args, _ in cat.call_args_list if args[0] in ("M", "F", "T")]
+        self.assertEqual(writes, [("F", str(self.c["frequency"]))])
+
+    def test_failed_tune_stops_with_readback_and_split_never_writes(self):
+        c = dict(self.c, answer=True)
+        with patch("mercury_gateway_host.read_dial", return_value=(c["frequency"] + 1000, "PKTUSB")), \
+                patch("mercury_gateway_host.rig", return_value=["0"]) as cat, \
+                patch("mercury_gateway_host.time.monotonic", side_effect=[0, 3]):
+            with self.assertRaisesRegex(DialMismatch, "radio reports 10,136,000 Hz.*radio reports PKTUSB"):
+                tune(c)
+            self.assertEqual([args[0] for args, _ in cat.call_args_list], ["t", "s", "M", "F"])
+        with patch("mercury_gateway_host.rig", side_effect=[["0"], ["1", "VFOB"]]) as cat, \
+                self.assertRaisesRegex(ValueError, "simplex"):
+            tune(c)
+        self.assertEqual([args[0] for args, _ in cat.call_args_list], ["t", "s"])
+
+    def test_supervisor_observes_after_a_rejected_tune_until_readback_matches(self):
+        self.st.save(self.c, False, False)
+        (self.st.runtime / "cat").touch()
+        proxy = Mock(returncode=None, wait=AsyncMock())
+        with patch("mercury_gateway_host.asyncio.create_subprocess_exec", AsyncMock(return_value=proxy)), \
+                patch("mercury_gateway_host.subprocess.run", return_value=Mock(stdout="", stderr="")), \
+                patch("mercury_gateway_host.check_audio"), patch("mercury_gateway_host.asyncio.sleep", AsyncMock()), \
+                patch("mercury_gateway_host.tune", side_effect=DialMismatch("wrong dial")) as write, \
+                patch("mercury_gateway_host.require_dial", side_effect=[DialMismatch("still wrong"), None]) as read, \
+                patch.object(Host, "run", AsyncMock(side_effect=RuntimeError("modem started"))), \
+                self.assertRaisesRegex(RuntimeError, "modem started"):
+            asyncio.run(supervise(self.st))
+        write.assert_called_once()
+        self.assertEqual(read.call_count, 2)
 
     def host(self, **fields):
         h = Host(self.st, dict(self.c, **fields))
