@@ -228,6 +228,78 @@ class GatewayTests(unittest.TestCase):
         self.assertGreater(stats["host_bps"], 0)
         self.assertNotIn("posts", discovery.report(self.st, True))
 
+    def test_hop_checks_physical_radio_and_waits_for_readback_without_resending(self):
+        from mercury_gateway_host import confirm_hop, hop
+        c = self.st.save(dict(self.c, scan=True, calling=[10140000]), False, False)
+        plan = discovery.Visits(c)
+        with patch("mercury_gateway_host.dial_ok", return_value=True), patch("mercury_gateway_host.rig", return_value=["1"]) as cat:
+            with self.assertRaisesRegex(ValueError, "Retune deferred"):
+                hop(self.st, plan, 10140000, None)
+            self.assertEqual([i.args for i in cat.call_args_list], [("t",)])
+        with patch("mercury_gateway_host.dial_ok", side_effect=[True, False, True]), patch("mercury_gateway_host.rig", return_value=["0"]) as cat:
+            hop(self.st, plan, 10140000, None)
+            self.assertEqual([i.args for i in cat.call_args_list if i.args[0] == "F"], [("F", "10140000")])
+        self.assertTrue(plan.away)
+        self.assertEqual(self.st.report()["diagnostics"][0]["kind"], "retune")
+        plan.confirming = (c["frequency"], None, 0)
+        with patch("mercury_gateway_host.dial_ok", return_value=False), patch("mercury_gateway_host.rig") as cat:
+            with self.assertRaisesRegex(ValueError, "readback"):
+                confirm_hop(self.st, plan)
+            cat.assert_not_called()
+        self.assertTrue(plan.away)
+        with patch("mercury_gateway_host.dial_ok", return_value=True), patch("mercury_gateway_host.rig", return_value=["0"]):
+            confirm_hop(self.st, plan)
+        self.assertFalse(plan.away)
+
+    def test_probe_failure_is_attributed_without_fabricated_throughput(self):
+        c = self.st.save(dict(self.c, probes=True), False, True)
+        plan = discovery.Visits(c)
+        observation = dict(id=10, call="K2ABC", advertised_hz=10141000, bandwidth=500)
+        plan.arrived(10141000, observation)
+        h = Host(self.st, c, plan)
+        h.ready = True
+        h.control = Writer()
+        h.on_control("BUFFER 0")
+        h.activity = 0
+        with patch("mercury_gateway_host.dial_ok", return_value=True), patch("mercury_gateway_host.rig", return_value=["0"]):
+            asyncio.run(h.probe_tick())
+        self.assertIn(b"CONNECT W1XYZ K2ABC\r", h.control.output)
+        h.on_control("WRONG")
+        row = discovery.report(self.st, True)["contacts"][0]
+        self.assertEqual(row["result"], "Modem refused connect")
+        self.assertFalse(row["stats"]["connected"])
+        self.assertEqual(row["stats"]["announcement"]["id"], 10)
+        self.assertIsNone(row["stats"]["host_bps"])
+        self.assertGreaterEqual(row["stats"]["attempt_s"], 0)
+
+    def test_scheduled_announcement_defaults_and_single_submission(self):
+        async def trial():
+            c = self.st.save(dict(self.c, scan=True, calling=[10140000], announcements="automatic"), False, True)
+            plan = discovery.Visits(c)
+            plan.arrived(10140000)
+            h = Host(self.st, c, plan)
+            h.ready = True
+            h.broadcast = Writer()
+            h.on_control("BUFFER 0")
+            h.activity = 0
+            await h.visit_tick()
+            self.assertFalse(h.broadcast.output)  # no modem capability acknowledgment
+            h.wire_ready = True
+            h.on_control("BUSY ON")
+            h.activity = 0
+            await h.visit_tick()
+            self.assertFalse(h.broadcast.output)
+            h.on_control("BUSY OFF")
+            h.activity = 0
+            with patch("mercury_gateway_host.rig", return_value=["0"]), patch("mercury_gateway_host.dial_ok", return_value=True):
+                await h.visit_tick()
+                await h.visit_tick()
+            self.assertEqual(h.broadcast.output, discovery.kiss_frame(discovery.station_frame(c)))
+            self.assertTrue(Host(self.st, c, plan).attempted)
+            h.on_control("PENDING")
+            self.assertFalse((self.st.runtime / "permit").exists())
+        asyncio.run(trial())
+
     def test_partial_kiss_stream_and_nonstation_frames(self):
         async def receive():
             rd = asyncio.StreamReader()

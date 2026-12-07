@@ -830,3 +830,17 @@ test_pulse_program_gets_PULSE_SERVER() {
 test_no_private_pulse_in_session() {
   assert_eq "$(grep -cF -e pulse.sock -e module-alsa-sink -e '${pa[' "$DXB_ROOT/provision/lib/screen.sh")" "0"
 }
+
+test_headless_gateway_session_exports_its_prepared_ptt_permission() (
+  sc_env
+  sc_fakes
+  mkdir -p "$DXB_SESSIONS_DIR/mercurygw-radio2.d"
+  cat > "$DXB_APPS_DIR/mercurygw.sh" <<'APP'
+app_mercurygw_command() { printf '%s\n' /bin/sh -c 'echo "$GW_PTT" > "$TEST_TMP/gateway-ptt"'; }
+APP
+  for ptt in false true; do
+    printf 'APP=mercurygw\nRADIO=radio2\nSCREEN=no\nGW_PTT=%s\n' "$ptt" > "$DXB_SESSIONS_DIR/mercurygw-radio2.env"
+    GW_PTT=invalid DXB_FAKE_EUID=900 "$DXB_ROOT/provision/bin/dxberry-app" session mercurygw-radio2
+    assert_eq "$(cat "$TEST_TMP/gateway-ptt")" "$ptt"
+  done
+)

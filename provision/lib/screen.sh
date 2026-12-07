@@ -614,6 +614,7 @@ dxb_screen_session_run() {
   export HOME=$DXB_APPS_HOME XDG_RUNTIME_DIR=$dir PULSE_SERVER="unix:$ps" PULSE_CLIENTCONFIG="$dir/client.conf" \
     APP=$a RADIO=$r INDEX=${DXB_SCREEN_ENV[INDEX]:-} DEVICE=${DXB_SCREEN_ENV[DEVICE]:-} CARD=${DXB_SCREEN_ENV[CARD]:-} \
     RIGCTLD=${DXB_SCREEN_ENV[RIGCTLD]:-} DXB_APPS_OPT
+  if [[ $a == mercurygw ]]; then export GW_PTT=${DXB_SCREEN_ENV[GW_PTT]:-false}; fi
   unset DISPLAY XAUTHORITY
   _DXB_SCREEN_TERM=0
   trap '_DXB_SCREEN_TERM=1' TERM INT HUP

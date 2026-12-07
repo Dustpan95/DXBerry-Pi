@@ -120,6 +120,8 @@ def schema(db):
         CREATE TABLE IF NOT EXISTS announcements(id INTEGER PRIMARY KEY, ts INTEGER, call TEXT,
             received_hz INTEGER, advertised_hz INTEGER, grid TEXT, bandwidth INTEGER, snr_db REAL, source TEXT);
         CREATE INDEX IF NOT EXISTS announcement_peer ON announcements(call,ts);
+        CREATE TABLE IF NOT EXISTS gateway_heard(call TEXT, service INTEGER, id INTEGER, ts INTEGER, received_hz INTEGER,
+            advertised_hz INTEGER, grid TEXT, bandwidth INTEGER, snr_db REAL, source TEXT, PRIMARY KEY(call,service));
         CREATE TABLE IF NOT EXISTS measurements(id INTEGER PRIMARY KEY, ts INTEGER, kind TEXT, dial INTEGER, detail TEXT);
     """)
 
@@ -141,17 +143,21 @@ def record(station, dial, values, snr, source):
             (call, dial, freq, grid, bw, now - 2)).fetchone()
         if row and row["source"] != source and row["source"] != "KISS+MONITOR":
             db.execute("UPDATE announcements SET snr_db=coalesce(?,snr_db),source='KISS+MONITOR' WHERE id=?", (snr, row["id"]))
-            return row["id"]
+            ident = row["id"]
         else:
             inserted = db.execute("""INSERT INTO announcements(ts,call,received_hz,advertised_hz,grid,bandwidth,snr_db,source)
                 VALUES(?,?,?,?,?,?,?,?)""", (now, call, dial, freq, grid, bw, snr, source))
             db.execute("DELETE FROM announcements WHERE id <= (SELECT max(id)-400 FROM announcements)")
-            return inserted.lastrowid
+            ident = inserted.lastrowid
+        db.execute("""INSERT OR REPLACE INTO gateway_heard SELECT call,coalesce(advertised_hz,0),id,ts,received_hz,
+            advertised_hz,grid,bandwidth,snr_db,source FROM announcements WHERE id=?""", (ident,))
+        db.execute("DELETE FROM gateway_heard WHERE rowid NOT IN (SELECT rowid FROM gateway_heard ORDER BY ts DESC,id DESC LIMIT 200)")
+        return ident
 
 
 def preceding(station, peer):
     with station.database() as db:
-        row = db.execute("SELECT * FROM announcements WHERE call=? AND ts BETWEEN ? AND ? ORDER BY id DESC LIMIT 1",
+        row = db.execute("SELECT * FROM gateway_heard WHERE call=? AND ts BETWEEN ? AND ? ORDER BY id DESC LIMIT 1",
                          (peer, int(time.time()) - 86400, int(time.time()))).fetchone()
     return dict(row) if row else None
 
@@ -160,6 +166,9 @@ def heard_station(station, ident):
     with station.database() as db:
         row = db.execute("SELECT * FROM announcements WHERE id=? AND ts BETWEEN ? AND ?",
                          (ident, int(time.time()) - 86400, int(time.time()))).fetchone()
+        if not row:
+            row = db.execute("SELECT * FROM gateway_heard WHERE id=? AND ts BETWEEN ? AND ?",
+                             (ident, int(time.time()) - 86400, int(time.time()))).fetchone()
     if not row or not row["advertised_hz"] or row["bandwidth"] not in (500, 2300, 2750):
         raise ValueError("Choose a gateway heard within 24 hours with an advertised dial and bandwidth.")
     return dict(row)
@@ -173,16 +182,20 @@ def report(station, export=False):
     limit = 600 if export else 25
     with station.database() as db:
         heard = [dict(r) for r in db.execute("SELECT * FROM announcements ORDER BY id DESC LIMIT ?", (limit,))]
+        unique = [dict(r) for r in db.execute("SELECT * FROM gateway_heard ORDER BY ts DESC,id DESC LIMIT ?", (200 if export else 50,))]
         events = [dict(r) for r in db.execute("SELECT * FROM measurements ORDER BY id DESC LIMIT ?", (limit,))]
-        for r in heard + events:
+        for r in heard + events + unique:
             r["utc"] = utc(r["ts"])
         for r in events:
             r["detail"] = json.loads(r["detail"])
-        result = dict(announcements=heard, diagnostics=events)
+        result = dict(announcements=heard, gateways=unique, diagnostics=events)
         if export:
             contacts = [dict(r) for r in db.execute("SELECT * FROM contacts ORDER BY id DESC LIMIT 200")]
             for c in contacts:
                 c["utc"] = utc(c["start"])
                 c["stats"] = json.loads(c["stats"] or "{}")
-            result.update(schema_version=1, generated_utc=utc(time.time()), contacts=contacts)
+            c = station.read()
+            result.update(schema_version=1, generated_utc=utc(time.time()), contacts=contacts,
+                          station={"call": c["callsign"], "grid": c["grid"], "service_hz": c["frequency"],
+                                   "bandwidth": c["bandwidth"], "mode": c["mode"], "calling_hz": c["calling"]})
         return result

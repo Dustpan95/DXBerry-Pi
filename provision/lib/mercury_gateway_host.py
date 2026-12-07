@@ -60,7 +60,7 @@ def dial_ok(c, address=("127.0.0.1", 4532)):
 
 
 def tune(c):
-    if c["scan"] and rig("s")[:1] != ["0"]:
+    if (c["scan"] or c["probes"]) and rig("s")[:1] != ["0"]:
         raise ValueError("Discovery requires a confirmed simplex VFO before tuning.")
     if not c["answer"] and dial_ok(c):
         return
@@ -74,19 +74,37 @@ def tune(c):
         raise ValueError("The radio did not confirm the configured dial and sideband.")
 
 
-def hop(station, profile, source, target):
-    # The previous modem has exited and its process has been reaped. Never
-    # overwrite a manual dial change or use the tuning helper to repair split.
+def confirm_hop(station, visits):
+    target, probe, since = visits.confirming
+    while True:
+        if dial_ok(dict(visits.c, frequency=target, answer=True)) and rig("t") == ["0"]:
+            discovery.note(station, "retune", target, from_hz=visits.dial,
+                           latency_ms=round(1000 * (time.monotonic() - since)))
+            if not visits.away and not probe:
+                visits.index += 1
+            visits.arrived(target, probe)
+            return
+        if time.monotonic() - since >= 2:
+            raise ValueError("Waiting for scheduled dial readback. The modem is stopped.")
+        time.sleep(.1)
+
+
+def hop(station, visits, target, probe):
+    # The old modem has exited. Verify the old dial before writing and the new
+    # dial before enabling any modem. An ambiguous write is never repeated.
+    profile = visits.c
     if station.read() != profile or not in_schedule(profile):
         raise ValueError("Profile or operating window changed before the visit.")
-    current = dict(profile, frequency=source, answer=True)
-    if not dial_ok(current) or rig("t") != ["0"]:
+    if not dial_ok(dict(profile, frequency=visits.dial, answer=True)) or rig("t") != ["0"]:
         raise ValueError("Retune deferred: the expected simplex dial and idle PTT are required.")
-    since = time.monotonic()
-    rig("F", str(target))
-    if not dial_ok(dict(current, frequency=target)):
-        raise ValueError("The radio did not confirm the scheduled dial.")
-    discovery.note(station, "retune", target, from_hz=source, latency_ms=round(1000 * (time.monotonic() - since)))
+    visits.confirming = (target, probe, time.monotonic())
+    try:
+        if target != visits.dial:
+            rig("F", str(target))
+    except ValueError:
+        visits.confirming = None  # An explicit negative rigctld acknowledgment.
+        raise
+    confirm_hop(station, visits)
 
 
 def check_audio(c, env):
@@ -155,6 +173,7 @@ class Host:
         self.version = None
         self.buffer_at = 0
         self.defer_reason = None
+        self.tx_deferred = False
         self.raw_observation = self.sparse_monitor = None
         self.last_measure = 0
         self.cpu = None
@@ -180,12 +199,24 @@ class Host:
                dial=self.visits.dial, home=self.profile["frequency"], visit=self.visit, away=self.away,
                pending=self.hold, can_probe=self.profile["probes"] and not self.away and not self.blocked(),
                can_announce=self.eligible() and self.profile["announcements"] == "manual",
-               datac16_tx=self.wire_ready, version=self.version, defer_reason=self.defer_reason))
+               datac16_tx =self.wire_ready if self.away and not self.probe and self.profile["announcements"] != "off" else None,
+               broadcast_connected=self.broadcast is not None, version=self.version, defer_reason=self.defer_reason,
+               next_visit_utc=int(time.time() + max(0, self.visits.deadline - time.monotonic())) if self.profile["scan"] and not self.probe else None))
+
+    def begin_contact(self, result):
+        with self.station.database() as db:
+            self.contact = db.execute("""INSERT INTO contacts(start,peer,frequency,bandwidth,result,stats)
+                  VALUES(?,?,?,?,?,?)""", (int(time.time()), self.peer, self.visits.dial,
+                  self.c["bandwidth"] if self.probe else self.stats["link_bandwidth"], result, json.dumps(self.stats))).lastrowid
+            db.execute("DELETE FROM contacts WHERE id NOT IN (SELECT id FROM contacts ORDER BY id DESC LIMIT 200)")
 
     def finish(self, reason):
         if self.contact:
             elapsed = max(time.monotonic() - self.started, .001)
-            self.stats.update(duration_s=round(elapsed, 2), host_bps=round(8 * (self.stats["tx_bytes"] + self.stats["rx_bytes"]) / elapsed, 2))
+            if self.probe and not self.stats.get("connected"):
+                self.stats.update(attempt_s=round(elapsed, 2), duration_s=None, host_bps=None)
+            else:
+                self.stats.update(duration_s=round(elapsed, 2), host_bps=round(8 * (self.stats["tx_bytes"] + self.stats["rx_bytes"]) / elapsed, 2))
             with self.station.database() as db:
                 db.execute("UPDATE contacts SET end=?,result=?,stats=? WHERE id=?",
                            (int(time.time()), reason, json.dumps(self.stats), self.contact))
@@ -224,12 +255,16 @@ class Host:
             self.hold = True
         elif line == "CANCELPENDING":
             self.end_pending("cancelled")
+        if self.probe and self.contact and not self.stats.get("connected") and line in ("WRONG", "BUSY") and self.ack is None:
+            self.finish("Modem refused connect" if line == "WRONG" else "Channel busy at connect")
         if cmd == "CONNECTED" and len(parts) == 4:
             peer, dest, bw = parts[1:]
             if self.probe and self.contact:
                 if peer != self.c["callsign"] or dest != self.probe["call"] or not self.attempted:
                     raise ValueError("Unexpected peer for the operator-directed test.")
                 self.stats.update(connected=True, setup_s=round(time.monotonic() - self.started, 2))
+                with self.station.database() as db:
+                    db.execute("UPDATE contacts SET result='Connected',stats=? WHERE id=?", (json.dumps(self.stats), self.contact))
                 self.started = time.monotonic()
                 self.hold = False
                 self.state = "ARQ test connected"
@@ -241,14 +276,11 @@ class Host:
             self.peer = peer
             self.started = time.monotonic()
             self.stats = dict(rx_bytes=0, tx_bytes=0, disconnect_retries=0, repeat_requests=0,
-                              direction="inbound", version=self.version, announcement=discovery.preceding(self.station, peer),
+                              direction="inbound", connected=True, link_bandwidth=int(bw), version=self.version, announcement=discovery.preceding(self.station, peer),
                               setup_s=round(self.started - self.pend_start, 2) if self.pend_start is not None else None)
             self.hold = False
             self.incoming = self.pend_start = None
-            with self.station.database() as db:
-                self.contact = db.execute("INSERT INTO contacts(start,peer,frequency,bandwidth,result) VALUES(?,?,?,?,?)",
-                        (int(time.time()), peer, self.c["frequency"], int(bw), "In progress")).lastrowid
-                db.execute("DELETE FROM contacts WHERE id NOT IN (SELECT id FROM contacts ORDER BY id DESC LIMIT 200)")
+            self.begin_contact("In progress")
             self.state = "Connected"
             self.reply(self.c["callsign"] + " Mercury gateway. Type HELP.")
         elif cmd == "DISCONNECTED":
@@ -311,6 +343,7 @@ class Host:
             _, ident, (call, freq, grid, bw) = self.raw_observation
             with self.station.database() as db:
                 db.execute("UPDATE announcements SET snr_db=?,source='KISS+MONITOR' WHERE id=?", (snr, ident))
+                db.execute("UPDATE gateway_heard SET snr_db=?,source='KISS+MONITOR' WHERE id=?", (snr, ident))
             if freq and bw:
                 self.heard(call, freq, grid or "", bw, snr)
             self.raw_observation = None
@@ -403,10 +436,7 @@ class Host:
             self.peer = self.probe["call"]
             self.stats = dict(rx_bytes=0, tx_bytes=0, direction="outbound test", announcement=self.probe,
                               version=self.version, connected=False)
-            with self.station.database() as db:
-                self.contact = db.execute("INSERT INTO contacts(start,peer,frequency,bandwidth,result) VALUES(?,?,?,?,?)",
-                        (int(time.time()), self.peer, self.visits.dial, self.c["bandwidth"], "Testing link")).lastrowid
-                db.execute("DELETE FROM contacts WHERE id NOT IN (SELECT id FROM contacts ORDER BY id DESC LIMIT 200)")
+            self.begin_contact("Testing link")
             atomic(self.station.runtime / "probe-ptt", dict(visit=self.visit, revision=self.profile["revision"],
                    id=self.probe["id"], dial=self.visits.dial, expires=time.monotonic() + 135))
             self.control.write(f"CONNECT {self.c['callsign']} {self.peer}\r".encode("ascii"))
@@ -449,6 +479,10 @@ class Host:
             self.next_probe_call = request
             self.target = target
             return
+        if (self.away and not self.probe and self.profile["announcements"] == "automatic" and not self.attempted
+                and self.channel_busy and not self.tx_deferred):
+            discovery.note(self.station, "announcement_deferred", self.visits.dial, reason="Channel busy")
+            self.tx_deferred = True
         if not self.eligible():
             return
         if self.profile["announcements"] == "manual":
@@ -614,7 +648,8 @@ class Host:
                 if time.monotonic() - self.started > 940:
                     raise ValueError("ARQ session time limit expired.")
             if time.monotonic() >= next_probe:
-                await asyncio.to_thread(check_audio, self.c, env)
+                await asyncio.to_thread(check_audio, dict(self.c, answer=self.c["answer"] or self.probe is not None
+                                            or (self.away and self.profile["announcements"] != "off")), env)
                 if not await asyncio.to_thread(dial_ok, self.c):
                     raise ValueError("Dial or mode changed. Waiting for the configured channel.")
                 next_probe = time.monotonic() + 3
@@ -724,6 +759,8 @@ async def supervise(station):
                 elif not (station.runtime / "cat").exists():
                     message = "Waiting for the radio session"
                 else:
+                    if visits.confirming:
+                        await asyncio.to_thread(confirm_hop, station, visits)
                     current = dict(c, frequency=visits.dial, answer=c["answer"] or c["announcements"] != "off" or visits.probe is not None)
                     await asyncio.to_thread(check_audio, current, env)
                     if not tuned:
@@ -738,10 +775,7 @@ async def supervise(station):
                     if host.target:
                         # Recheck ownership, PTT, split and readback after the
                         # modem exits. No delayed broadcast can follow this hop.
-                        await asyncio.to_thread(hop, station, c, visits.dial, host.target)
-                        if not visits.away and not host.next_probe_call:
-                            visits.index += 1
-                        visits.arrived(host.target, host.next_probe_call)
+                        await asyncio.to_thread(hop, station, visits, host.target, host.next_probe_call)
                     continue
             except RadioOffline as error:
                 tuned = False

@@ -25,6 +25,8 @@
       `Current program: ${r.owner || "none"}. Save the profile, then choose Mercury HF Gateway under Switch program.`;
     const items = [["Peer", v.peer || "—"], ["Channel", v.busy == null ? "Unknown" : v.busy ? "Busy" : "Clear"],
       ["Dial", shown(v.dial, " Hz")], ["Modem", v.version || "—"], ["Modem CPU", shown(s.cpu_pct, "%")],
+      ["Visit due", v.next_visit_utc ? when(v.next_visit_utc) : "—"],
+      ["DATAC16 send mode", v.datac16_tx == null ? "—" : v.datac16_tx ? "Confirmed" : "Unavailable"],
       ["Scan hold", v.defer_reason || (v.pending ? "Pending" : "—")], ["Signal", shown(s.snr, " dB")], ["Throughput", shown(s.bps, " bps")], ["Modulation", s.modulation || "—"],
       ["Received / sent (host bytes)", shown(s.rx_bytes) + " / " + shown(s.tx_bytes)],
       ["Queued bytes", shown(s.queued_bytes)], ["Observed disconnect retries", shown(s.disconnect_retries)],
@@ -46,7 +48,7 @@
       return button;
     }
     table("announcements-log", ["UTC","Station","Received on (Hz)","Advertised dial (Hz)","Grid","BW (Hz)","SNR (dB)","Link test"],
-      (r.announcements || []).map(a => [a.utc,a.call,a.received_hz,shown(a.advertised_hz),shown(a.grid),shown(a.bandwidth),shown(a.snr_db),probeButton(a)]),
+      (r.gateways || r.announcements || []).map(a => [a.utc,a.call,a.received_hz,shown(a.advertised_hz),shown(a.grid),shown(a.bandwidth),shown(a.snr_db),probeButton(a)]),
       "No DATAC16 gateway announcements received.");
     table("diagnostics", ["UTC","Event","Dial (Hz)","Details"], (r.diagnostics || []).map(e=>[e.utc,e.kind.replaceAll("_"," "),
       e.dial,Object.entries(e.detail).filter(([k,v])=>v!=null && typeof v!=="object").map(([k,v])=>k.replaceAll("_"," ")+" "+v).join(" · ")]),"No measurements recorded.");
@@ -106,6 +108,7 @@
       let content = JSON.stringify(report,null,2);
       if (format === "csv") {
         const rows = Object.entries(report).filter(([,v])=>Array.isArray(v)).flatMap(([kind,v])=>v.map(x=>flatten({record_type:kind,...x})));
+        rows.unshift(flatten({record_type:"station",schema_version:report.schema_version,utc:report.generated_utc,...report.station}));
         const keys = [...new Set(["record_type","utc",...rows.flatMap(Object.keys)])];
         const quote = v => {
           let value = String(v ?? "");

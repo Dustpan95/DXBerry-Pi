@@ -181,7 +181,7 @@ def main(args):
         c = station.read()
         live = station.report()["live"]
         if not (c["probes"] and ptt and os.getenv("GW_OWNER") == "mercurygw" and in_schedule(c)
-                and observation["call"] != c["callsign"] and CALL.fullmatch(observation["call"])
+                and observation["call"] != c["callsign"] and discovery.WIRE_CALL.fullmatch(observation["call"])
                 and live.get("can_probe") and time.time() - live.get("updated", 0) < 5):
             raise ValueError("Enable operator-directed tests and wait for an idle home channel.")
         atomic(station.runtime / "probe-request", dict(id=observation["id"], revision=c["revision"],

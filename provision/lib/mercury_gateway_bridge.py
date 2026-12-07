@@ -27,6 +27,7 @@ async def relay(station, addr, reader, client):
     async def requests():
         nonlocal keyed
         while raw := await reader.readline():
+            announcement = None
             value = ptt_value(raw)
             if value:
                 c = station.read()
@@ -53,12 +54,14 @@ async def relay(station, addr, reader, client):
                     if not visit.get("probe"):
                         if (station.runtime / "inhibit").exists():
                             raise ValueError("Discovery channel activity invalidated the permit.")
-                        note(station, "announcement_key_authorized", dial, advertised_hz=c["frequency"])
+                        announcement = (dial, c["frequency"])
                 elif not c["answer"] or not await asyncio.to_thread(dial_ok, c, addr):
                     raise ValueError("Refused PTT outside the confirmed service channel.")
                 keyed = True
             upstream.write(raw)
             await upstream.drain()
+            if announcement:
+                note(station, "announcement_key_authorized", announcement[0], advertised_hz=announcement[1])
             # Keep the unkey fallback armed through socket close, including if
             # the peer dies between queuing the command and the radio reading it.
 
