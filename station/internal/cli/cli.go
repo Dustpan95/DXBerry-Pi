@@ -94,7 +94,7 @@ var (
 var allow = map[string][][]string{
 	"dxberry-status":     {{"--json"}},
 	"dxberry-preset":     {{"--json"}},
-	"dxberry-gateway":    {{"get", "NAME", "--json"}, {"set", "NAME", "--json"}, {"export", "NAME", "--json"}, {"announce", "NAME", "--json"}, {"probe", "NAME", "--json"}},
+	"dxberry-gateway":    {{"get", "NAME", "--json"}, {"set", "NAME", "--json"}, {"export", "NAME", "--json"}, {"audio-check", "NAME", "--json"}, {"post", "NAME", "--json"}, {"announce", "NAME", "--json"}, {"probe", "NAME", "--json"}},
 	"dxberry-automation": {{"get", "NAME", "--json"}, {"set", "NAME", "--json"}},
 	"dxberry-radio": {
 		{"scan", "--json"},

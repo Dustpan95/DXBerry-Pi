@@ -9,6 +9,8 @@ import re
 import struct
 import time
 
+import mercury_gateway_detector as detector
+
 DISCOVERY = dict(scan=False, calling=[], visit_interval=900, dwell=45, jitter=60, announcements="off", probes=False)
 ALPHABET = " ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-/."
 BANDWIDTH = (0, 500, 2300, 2750)
@@ -197,5 +199,6 @@ def report(station, export=False):
             c = station.read()
             result.update(schema_version=1, generated_utc=utc(time.time()), contacts=contacts,
                           station={"call": c["callsign"], "grid": c["grid"], "service_hz": c["frequency"],
-                                   "bandwidth": c["bandwidth"], "mode": c["mode"], "calling_hz": c["calling"]})
+                                   "bandwidth": c["bandwidth"], "mode": c["mode"], "calling_hz": c["calling"],
+                                   "rx_filter_hz": c["rx_filter_hz"], "detector": detector.settings(c)})
         return result

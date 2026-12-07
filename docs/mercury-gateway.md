@@ -10,7 +10,30 @@ A gateway gives an incoming Mercury ARQ caller a small public bulletin board. Th
 4. Open **Open gateway** on the radio card. Check the state, signal and busy indication. A known caller or a controlled audio link can verify a contact. An unanswered quiet channel alone provides no end-to-end evidence.
 5. To schedule the gateway, set opening and closing times and an IANA time zone. Blank times mean continuous operation while assigned. An earlier closing time spans midnight. Local wall-clock time follows daylight-saving changes. At closing the modem stops, an active session ends, and the radio stays reserved. **Release** or **Switch program** on the desk returns it to another application. Editing the active profile restarts the modem with the saved settings.
 
+## Check or adjust the channel detector
+
+Open the radio’s **Mercury HF Gateway** page and select **Check or adjust the channel detector** under **Station activity**. **Channel detector** shows the modem’s current busy or clear verdict and the running sensitivity and timing settings. An unavailable or disabled detector has its own status.
+
+**Last measured change** shows the native Mercury noise floor, peak and quietest bands, their audio frequencies, the peak above the floor and the number of bands over threshold. The time belongs to that change. Mercury 1.9.27 emits these measurements on detector transitions. A channel can remain busy for minutes without producing a new set. A busy indication alone does not identify a station.
+
+Choose **Measure receive audio** for a fresh two-second sample from the assigned radio while it is listening. Check RMS and peak in dBFS, clipped samples, the strongest 150 Hz band and how far it stands above the lower quarter of the passband. Zero dBFS is full scale. The modem tracks its own noise floor over time. The sample is an independent check of what is arriving now. DXBerry stores the numbers and discards the audio. The JSON and CSV reports include these checks, a bounded history of measured transitions and the saved detector settings.
+
+| Control | DXBerry default | Effect |
+| --- | --- | --- |
+| Radio receive filter | Use radio setting | Shows the width reported by CAT. To request a width, enter one supported by the radio in this mode. DXBerry checks the readback before opening the modem. Clear the field to resume using the radio’s setting. |
+| Busy threshold | 10 dB | Peak above the tracked noise floor needed to declare busy. Range 3–40 dB. |
+| Clear margin | 3 dB | Subtracted from the busy threshold to release. The default clears below 7 dB above the floor after the hold time. Range 0–20 dB. |
+| Time to declare busy | 300 ms | How long the signal must exceed the threshold. Range 0–5,000 ms. |
+| Time to declare clear | 1,500 ms | How long it must remain below the release threshold. Range 0–10,000 ms. |
+| Relearn the noise floor | Off | Enables Mercury’s reseed on LISTEN OFF. DXBerry also starts a new modem on each completed channel visit. |
+
+Mercury measures roughly 300–2700 Hz of receive audio at every modem bandwidth. If a quiet dial repeatedly reads busy, first check the reported **radio receive filter** and the receive audio. A 500 Hz modem can use a wider receiver passband. For example, if the radio supports a 3000 Hz receive filter, that is a reasonable starting point while diagnosing a narrow filter. After widening, the tracked floor can take a couple of minutes to catch up. Compare a fresh sample and the modem’s next change before raising the threshold. Change one setting at a time and choose **Save settings**. **Restore detector defaults** fills in the original values for review before saving.
+
+DXBerry checks the installed modem for each supported setting. Channel detection stays enabled for automatic answers, beacons, scheduled visits, and directed tests. Stationary receive-only monitoring can disable it. A detector-only or filter-only edit is applied when the host is idle. [Mercury channel detector](https://github.com/Rhizomatica/mercury/blob/v1.9.27/docs/TNC.md#busy-on--busy-off)
+
 ## What callers can do
+
+To post from the station, open **Public messages** at the bottom of the gateway page, enter **New station post**, and select **Post to bulletin board**. The page displays its message number and saved station callsign. Posting locally writes to the board without keying the radio. **Allow callers to post** controls incoming posts. **Public station bulletin** under **Operating profile** sets the standing text returned by INFO.
 
 From a compatible caller’s TNC, set your own callsign and matching bandwidth, then issue `CONNECT <your-call> <gateway-call>`. After `CONNECTED`, send these commands as text over the data connection.
 

@@ -1,5 +1,8 @@
 """Two released ARM64 modems and a dummy CAT radio on a closed audio circuit."""
+import array
 import asyncio
+import math
+import random
 import os
 from pathlib import Path
 import signal
@@ -8,6 +11,7 @@ import tempfile
 import time
 
 from mercury_gateway import DEFAULT, Station
+from mercury_gateway_detector import sample_audio
 from mercury_gateway_host import ini
 from mercury_gateway_discovery import kiss_frame, station_frame, station_messages
 
@@ -48,7 +52,7 @@ async def trial():
         await spawn("python3", "/opt/dxberry/lib/mercury_gateway.py", "bridge", "bench",
                     env=dict(os.environ, RIGCTLD="127.0.0.1:4562"))
         profile = dict(DEFAULT, callsign="W1XYZ", grid="FN31", frequency=10135000, answer=True,
-                       bandwidth=2300, bulletin="Bench bulletin ENDTOEND")
+                       bandwidth=2300, busy_threshold_db=18, bulletin="Bench bulletin ENDTOEND")
         profile = st.save(profile, False, True)
         worker = await spawn("python3", "/opt/dxberry/lib/mercury_gateway.py", "serve", "bench")
         def state(): return st.report()["live"]["state"]
@@ -70,6 +74,29 @@ async def trial():
         await spawn("rigctld", "-m", "1", "-P", "RIG", "-T", "127.0.0.1", "-t", "4562")
         await wait_for(lambda: modem() and state() == "Listening", time.monotonic() + 50, "CAT reconnection")
         print("Gateway stopped on CAT loss, verified the dial, and reopened after reconnection.")
+        # Feed only the closed peer sink. Establish broadband noise before adding
+        # a carrier, then require the native detector to see the carrier go away.
+        rng = random.Random(12)
+        def waveform(seconds, tone=0):
+            return array.array("h", (rng.randint(-1500,1500) + round(tone*math.sin(2*math.pi*1500*i/8000))
+                                     for i in range(8000*seconds))).tobytes()
+        player = await asyncio.create_subprocess_exec("pacat","--playback","--raw","--channels=1","--rate=8000",
+            "--format=s16le","--device=PEER","--latency-msec=100", stdin=asyncio.subprocess.PIPE)
+        processes.append(player)
+        os.environ["GW_OWNER"] = "mercurygw"
+        feed = asyncio.create_task(player.communicate(waveform(3) + waveform(9,14000) + waveform(12)))
+        def edge(verdict):
+            v = st.report()["live"]
+            e = v.get("detector_edge") or {}
+            return e if v.get("busy") == (verdict == "BUSY") and e.get("verdict") == verdict else None
+        busy = await wait_for(lambda: edge("BUSY"), time.monotonic()+18, "native busy transition")
+        assert abs(busy["peak_hz"]-1500) < 180 and busy["bands_over"] > 0, busy
+        audio_check = await asyncio.to_thread(sample_audio,st)
+        assert audio_check["clipped"] == 0 and audio_check["samples"] == 16000 and audio_check["peak_dbfs"] > -50
+        await wait_for(lambda: edge("CLEAR"), time.monotonic()+17, "native clear transition")
+        await asyncio.wait_for(feed, 18)
+        assert player.returncode == 0
+        print("Native busy and clear measurements and independent receive-only audio check verified.")
         peer_ini = dir_ / "peer.ini"
         peer_ini.write_text(ini(dict(profile, callsign="K2ABC", answer=False)).replace("8300", "8400") +
                             "\n")

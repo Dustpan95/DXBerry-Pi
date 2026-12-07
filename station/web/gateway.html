@@ -8,7 +8,7 @@
 <body><main class="automation gateway">
   <header><a href="/#dashboard">Radio desk</a><h1>Mercury HF gateway <span id="radio-name" class="host"></span></h1></header>
   <section class="card" aria-labelledby="station-heading"><div class="top"><h2 id="station-heading">Station activity</h2><strong id="state" role="status">Connecting…</strong></div>
-    <p id="assignment"></p><dl id="metrics"></dl><p id="last-seen" class="muted"></p>
+    <p id="assignment"></p><a href="#channel-heading">Check or adjust the channel detector</a><dl id="metrics"></dl><p id="last-seen" class="muted"></p>
   </section>
   <form id="gateway-form"><fieldset id="controls" disabled>
     <section class="card"><h2>Operating profile</h2>
@@ -16,7 +16,7 @@
       <label>Maidenhead grid<input id="grid" maxlength="6" required></label></div>
       <div class="timer-pair"><label>Dial frequency<input id="frequency" type="text" maxlength="32" placeholder="MHz" spellcheck="false" required aria-describedby="dial-help dial-preview"></label>
       <label>Radio mode<select id="mode"><option>USB</option><option>PKTUSB</option><option>DIGU</option></select></label>
-      <label>Maximum bandwidth<select id="bandwidth"><option value="500">500 Hz</option><option value="2300">2300 Hz</option><option value="2750">2750 Hz</option></select></label></div>
+      <label>Maximum modem bandwidth<select id="bandwidth"><option value="500">500 Hz</option><option value="2300">2300 Hz</option><option value="2750">2750 Hz</option></select></label></div>
       <p class="hint" id="dial-help">Enter MHz, or include a unit such as 10135 kHz. DXBerry tunes the assigned radio after you save.</p>
       <button type="button" id="copy-dial" class="btn small">Use current radio dial</button>
       <p class="hint" id="dial-preview" aria-live="polite"></p>
@@ -24,6 +24,31 @@
       <p class="hint">Leave this off to monitor. Replies require simplex operation and a PTT method DXBerry can release.</p>
       <label>Public station bulletin<textarea id="bulletin" rows="3" maxlength="480"></textarea></label>
       <label><input id="posts" type="checkbox"> Allow callers to post short public messages</label>
+    </section>
+    <section class="card" aria-labelledby="channel-heading">
+      <div class="top"><h2 id="channel-heading">Channel detector</h2><strong id="channel-state">Awaiting modem</strong></div>
+      <p id="detector-applied" class="hint"></p>
+      <h3>Last measured change</h3>
+      <p id="detector-time"></p><dl id="detector-reading"></dl>
+      <h3>Receive audio</h3>
+      <p id="filter-reading"></p>
+      <button type="button" class="btn small" id="measure-audio" disabled>Measure receive audio</button>
+      <p id="audio-result" role="status">Sample two seconds from the assigned radio to check input level, clipping and passband shape.</p>
+      <h3>Receiver and detector settings</h3>
+      <label>Radio receive filter (Hz)<input id="rx_filter_hz" type="number" min="1" max="99999" placeholder="Use radio setting" aria-describedby="filter-help"></label>
+      <p id="filter-help" class="hint">Leave blank to use the radio’s filter, or enter a width your radio supports. Mercury checks audio across 300–2700 Hz even with a 500 Hz modem bandwidth. A narrow receive filter can make band noise register as busy.</p>
+      <label><input type="checkbox" id="busy_detect"> Enable channel detection</label>
+      <p class="hint" id="detector-help"></p>
+      <div class="timer-pair">
+        <label>Busy threshold (dB above noise floor)<input type="number" id="busy_threshold_db" min="3" max="40" required></label>
+        <label>Clear margin (hysteresis, dB)<input type="number" id="busy_hysteresis_db" min="0" max="20" required></label>
+        <label>Time to declare busy (ms)<input type="number" id="busy_on_debounce_ms" min="0" max="5000" required></label>
+        <label>Time to declare clear (ms)<input type="number" id="busy_hang_ms" min="0" max="10000" required></label>
+      </div>
+      <p class="hint">A higher threshold requires a stronger signal to declare busy. <span id="release-level"></span></p>
+      <label><input type="checkbox" id="busy_reseed_on_hop"> Relearn the noise floor when listening is paused for a channel change</label>
+      <div class="actions"><button type="button" class="btn small" id="detector-reset">Restore detector defaults</button></div>
+      <p class="hint">Save settings below to apply. A detector or filter adjustment restarts the listening modem once the channel has no active call.</p>
     </section>
     <section class="card"><h2>Operating hours</h2>
       <label>Time zone<input id="timezone" list="zones" required><datalist id="zones"></datalist></label>
@@ -57,5 +82,9 @@
   <section class="card"><h2>Discovery diagnostics</h2><div id="diagnostics"></div></section>
   <section class="card"><h2>Connection history</h2><div id="history"></div></section>
   <section class="card"><h2>Heard gateways and CQ calls</h2><div id="heard"></div></section>
-  <section class="card"><h2>Public messages</h2><div id="posts-list"></div></section>
+  <section class="card"><h2>Public messages</h2>
+    <label>New station post<input id="post-body" type="text" maxlength="195" autocomplete="off" aria-describedby="post-help"></label>
+    <p class="hint" id="post-help">Messages appear on the public board under your saved station callsign. Callers can use LIST and READ to retrieve them.</p>
+    <button class="btn" type="button" id="publish-post" disabled>Post to bulletin board</button>
+    <p role="status" id="post-result"></p><div id="posts-list"></div></section>
 </main><script src="/app.js"></script><script src="/gateway.js"></script></body></html>

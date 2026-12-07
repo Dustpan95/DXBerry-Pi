@@ -13,6 +13,7 @@ import sys
 import tempfile
 import time
 import mercury_gateway_discovery as discovery
+import mercury_gateway_detector as detector
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 
@@ -22,25 +23,31 @@ RADIO = re.compile(r"[a-z][a-z0-9]{0,11}")
 MODES = ("USB", "PKTUSB", "DIGU")
 DEFAULT = dict(revision=0, callsign="", grid="", frequency=0, mode="USB", bandwidth=500,
                timezone="UTC", start="", end="", answer=False, beacon=False, interval=900,
-               bulletin="", posts=False, monitor=False, **discovery.DISCOVERY)
+               bulletin="", posts=False, monitor=False, rx_filter_hz=0, **discovery.DISCOVERY, **detector.DEFAULTS)
 
 
 def defaults():
     return dict(DEFAULT, callsign=os.getenv("GW_CALL", ""), grid=os.getenv("GW_GRID", "").upper())
 
 
-def supports_beacon(binary=None):
-    # The four INI parser keys first shipped together in upstream PR 733.
-    # Backports and developmental builds cannot be distinguished by dpkg version.
+def installed_keys(keys, binary=None):
     binary = binary or shutil.which("mercury")
     if not binary:
-        return False
+        return []
     try:
         with open(binary, "rb") as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as image:
-            return all(image.find(key) >= 0 for key in (b"beacon:enable\0", b"beacon:interval_s\0",
-                       b"beacon:grid\0", b"beacon:frequency_hz\0"))
+            return [key for key in keys if image.find(key.encode("ascii") + b"\0") >= 0]
     except (OSError, ValueError):
-        return False
+        return []
+
+
+def supports_beacon(binary=None):
+    keys = ("beacon:enable", "beacon:interval_s", "beacon:grid", "beacon:frequency_hz")
+    return len(installed_keys(keys, binary)) == len(keys)
+
+
+def detector_keys(binary=None):
+    return [key.split(":")[1] for key in installed_keys(("channel:" + k for k in detector.DEFAULTS), binary)]
 
 
 def validate(c, beacon_capable, ptt):
@@ -64,6 +71,16 @@ def validate(c, beacon_capable, ptt):
         if not all(re.fullmatch(r"(?:[01][0-9]|2[0-3]):[0-5][0-9]", c[k]) for k in ("start", "end")) or c["start"] == c["end"]:
             raise ValueError("Enter a distinct daily opening and closing time, or leave both blank.")
     discovery.validate_plan(c, ptt)
+    if not 0 <= c["rx_filter_hz"] <= 99999:
+        raise ValueError("Enter a receive filter width from 1 to 99,999 Hz or leave it blank to use the radio setting.")
+    for key, (_, low, high) in detector.LIMITS.items():
+        if not low <= c[key] <= high:
+            raise ValueError(f"{key} must be between {low} and {high}.")
+    if not c["busy_detect"] and (c["answer"] or c["scan"] or c["probes"] or c["beacon"]):
+        raise ValueError("Channel detection is required for automatic replies, discovery visits, beacons and ARQ tests.")
+    overrides = {key for key, default in detector.DEFAULTS.items() if c[key] != default}
+    if overrides and overrides.difference(detector_keys()):
+        raise ValueError("The installed Mercury modem does not support the selected detector settings.")
     if c["answer"] and not ptt:
         raise ValueError("Automatic replies require radio-controlled PTT. Configure CAT, CM108 or GPIO PTT first.")
     if c["beacon"] and not (c["answer"] and beacon_capable):
@@ -106,7 +123,7 @@ class Station:
 
     def read(self):
         try:
-            return {**discovery.DISCOVERY, **json.loads(self.config.read_text())}
+            return {"rx_filter_hz": 0, **detector.DEFAULTS, **discovery.DISCOVERY, **json.loads(self.config.read_text())}
         except FileNotFoundError:
             return defaults()
 
@@ -115,7 +132,8 @@ class Station:
             fcntl.flock(lock, fcntl.LOCK_EX)
             if isinstance(config, dict):
                 current = self.read()
-                config = {**{k: current[k] for k in discovery.DISCOVERY}, **config}
+                config = {"rx_filter_hz": current["rx_filter_hz"], **detector.settings(current),
+                          **{k: current[k] for k in discovery.DISCOVERY}, **config}
             config = validate(config, beacon_capable, ptt)
             if config["revision"] != self.read()["revision"]:
                 raise ValueError("Settings changed in another window. Reload before saving.")
@@ -137,6 +155,21 @@ class Station:
             discovery.schema(db)
             yield db
 
+    def add_post(self, call, body):
+        with self.database() as db:
+            row = db.execute("INSERT INTO posts(ts,call,body) VALUES(?,?,?)", (int(time.time()), call, body))
+            db.execute("DELETE FROM posts WHERE id NOT IN (SELECT id FROM posts ORDER BY id DESC LIMIT 100)")
+            return row.lastrowid
+
+    def operator_post(self, request):
+        call = self.read()["callsign"]
+        if not self.config.exists() or not CALL.fullmatch(call):
+            raise ValueError("Save your station callsign before posting.")
+        body = request.get("body") if isinstance(request, dict) else None
+        if not isinstance(body, str) or not re.fullmatch(r"[ -~]{1,195}", body) or not body.strip():
+            raise ValueError("Enter up to 195 printable ASCII characters on one line.")
+        return {"id": self.add_post(call, body.strip()), "call": call}
+
     def report(self):
         try:
             live = json.loads(self.live.read_text())
@@ -151,7 +184,7 @@ class Station:
             heard = [dict(r) for r in db.execute("SELECT * FROM heard ORDER BY seen DESC LIMIT 50")]
             posts = [dict(r) for r in db.execute("SELECT * FROM posts ORDER BY id DESC LIMIT 30")]
         return dict(profile=self.read(), live=live, history=history, heard=heard, posts=posts, **discovery.report(self),
-                    beacon_supported=supports_beacon(), owner=os.getenv("GW_OWNER", ""))
+                    beacon_supported=supports_beacon(), detector_keys=detector_keys(), owner=os.getenv("GW_OWNER", ""))
 
 
 def main(args):
@@ -170,6 +203,15 @@ def main(args):
     ptt = os.getenv("GW_PTT") == "true"
     if action == "get":
         result = station.report()
+    elif action == "post":
+        raw = sys.stdin.buffer.read(2049)
+        if len(raw) > 2048:
+            raise ValueError("Message is too large.")
+        result = station.operator_post(json.loads(raw))
+    elif action == "audio-check":
+        result = detector.sample_audio(station)
+        discovery.note(station, "receive_audio_check", result["dial"],
+                       **{k: v for k, v in result.items() if k not in ("dial", "ts")})
     elif action == "export":
         result = discovery.report(station, export=True)
     elif action == "probe":

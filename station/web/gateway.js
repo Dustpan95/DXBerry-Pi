@@ -3,10 +3,13 @@
   const radio = new URLSearchParams(location.search).get("radio") || "";
   const by = id => document.getElementById(id);
   const text = (tag, value) => { const node = document.createElement(tag); node.textContent = value; return node; };
-  const numeric = ["bandwidth", "interval", "visit_interval", "dwell", "jitter"];
-  const flags = ["answer", "posts", "beacon", "monitor", "scan", "probes"];
+  const detectorDefaults = {busy_detect:true, busy_threshold_db:10, busy_hysteresis_db:3,
+    busy_on_debounce_ms:300, busy_hang_ms:1500, busy_reseed_on_hop:false};
+  const numeric = ["rx_filter_hz", ...Object.keys(detectorDefaults).filter(k => typeof detectorDefaults[k] === "number"), "bandwidth", "interval", "visit_interval", "dwell", "jitter"];
+  const flags = ["busy_detect", "busy_reseed_on_hop", "answer", "posts", "beacon", "monitor", "scan", "probes"];
   const fields = ["callsign", "grid", "mode", "timezone", "start", "end", "bulletin", "announcements", ...numeric, ...flags];
   let revision, capable, pending = false;
+  let detectorKeys = [], measuring = false, canMeasure = false, posting = false;
   const call = (action, config) => dxb.runJSON(["dxberry-gateway", action, radio, "--json"], config && JSON.stringify(config));
   const when = n => n ? new Date(n * 1000).toLocaleString() : "—";
   const shown = (v, unit = "") => v == null ? "—" : String(v) + unit;
@@ -59,12 +62,41 @@
     for (const cells of rows) { const row = body.insertRow(); for (const v of cells) { const cell = row.insertCell(); if (v instanceof Node) cell.append(v); else cell.textContent=v; } }
     box.replaceChildren(t);
   }
+  function metrics(id, items) {
+    by(id).replaceChildren(...items.map(([label, value]) => {
+      const item = document.createElement("div");
+      item.append(text("dt", label), text("dd", value));
+      return item;
+    }));
+  }
+  function channel(r) {
+    const v = r.live, d = v.detector, e = v.detector_edge;
+    const fresh = r.owner === "mercurygw" && v.updated && Date.now()/1000 - v.updated < 10 &&
+      v.state !== "No current modem report" && d;
+    const status = !fresh ? "No current reading" : !d.busy_detect ? "Detection off" :
+      v.busy == null ? "Awaiting verdict" : v.busy ? "Busy" : "Clear";
+    by("channel-state").textContent = status;
+    by("detector-applied").textContent = fresh && d.busy_detect ?
+      `Running at ${d.busy_threshold_db} dB above the noise floor · ${d.busy_hysteresis_db} dB clear margin · ${d.busy_on_debounce_ms} ms to busy · ${d.busy_hang_ms} ms to clear.` : "";
+    by("detector-time").textContent = e ? `${e.verdict} · ${when(e.ts)}` :
+      "Mercury reports these measurements when its energy detector changes state.";
+    metrics("detector-reading", !e ? [] : [
+      ["Noise floor", shown(e.floor_db, " dB")], ["Peak", shown(e.peak_db, " dB") + " at " + shown(e.peak_hz, " Hz")],
+      ["Above floor", shown(e.excess_db, " dB")], ["Quietest band", shown(e.quiet_db, " dB") + " at " + shown(e.quiet_hz, " Hz")],
+      ["Bands over threshold", e.bands_over + " / " + e.bands]]);
+    by("filter-reading").textContent = fresh && v.rx_filter_hz ?
+      `Radio reports a ${v.rx_filter_hz.toLocaleString()} Hz receive filter.` : "No current receive filter readback from the radio.";
+    canMeasure = fresh && ["Listening","Monitoring","Discovery visit"].includes(v.state) &&
+      v.keyed === false && !v.peer && !v.pending;
+    by("measure-audio").disabled = measuring || !canMeasure;
+    return status;
+  }
   function activity(r) {
     const v = r.live, s = v.stats || {};
     by("state").textContent = r.owner === "mercurygw" ? v.state : "Unassigned";
     by("assignment").textContent = r.owner === "mercurygw" ? "This radio is assigned to the gateway." :
       `Current program: ${r.owner || "none"}. Save the profile, then choose Mercury HF Gateway under Switch program.`;
-    const items = [["Peer", v.peer || "—"], ["Channel", v.busy == null ? "Unknown" : v.busy ? "Busy" : "Clear"],
+    const items = [["Peer", v.peer || "—"], ["Channel", channel(r)],
       ["Dial", v.dial ? mhz(v.dial) : "—"], ["Modem", v.version || "—"], ["Modem CPU", shown(s.cpu_pct, "%")],
       ["Visit due", v.next_visit_utc ? when(v.next_visit_utc) : "—"],
       ["DATAC16 send mode", v.datac16_tx == null ? "—" : v.datac16_tx ? "Confirmed" : "Unavailable"],
@@ -72,9 +104,7 @@
       ["Received / sent (host bytes)", shown(s.rx_bytes) + " / " + shown(s.tx_bytes)],
       ["Queued bytes", shown(s.queued_bytes)], ["Observed disconnect retries", shown(s.disconnect_retries)],
       ["Round repeat requests", shown(s.repeat_requests)]];
-    by("metrics").replaceChildren(...items.map(([label, value]) => {
-      const item = document.createElement("div"); item.append(text("dt", label), text("dd", value)); return item;
-    }));
+    metrics("metrics", items);
     by("last-seen").textContent = v.updated ? "Modem report " + when(v.updated) : "";
     by("announce").disabled = !v.can_announce || r.owner !== "mercurygw";
     function probeButton(a) {
@@ -98,13 +128,32 @@
         h.stats.modulation || "—", shown(h.stats.disconnect_retries), shown(h.stats.repeat_requests),h.stats.announcement ? new Date(h.stats.announcement.ts*1000).toISOString() : "—",shown(h.stats.setup_s),shown(h.stats.duration_s),shown(h.stats.host_bps)]), "No connections recorded.");
     table("heard", ["Last heard", "Call", "Dial (Hz)", "Grid", "Bandwidth", "SNR (dB)"],
       r.heard.map(h => [when(h.seen), h.call, h.frequency, h.grid || "—", h.bw, shown(h.snr)]), "No CQ calls or gateway announcements heard.");
-    table("posts-list", ["Posted", "Call", "Message"], r.posts.map(p => [when(p.ts), p.call, p.body]), "No public messages.");
+    by("publish-post").disabled = posting || !r.profile.revision || !r.profile.callsign;
+    table("posts-list", ["Number", "Posted", "Call", "Message"], r.posts.map(p => [p.id, when(p.ts), p.call, p.body]), "No public messages.");
   }
   function enabled() {
     by("beacon").disabled = !capable || !by("answer").checked || by("scan").checked;
     if (by("beacon").disabled) by("beacon").checked = false;
     for (const id of ["calling","visit_interval","dwell","jitter","announcements"]) by(id).disabled = !by("scan").checked;
     by("interval").disabled = !by("beacon").checked;
+    const required = ["answer","scan","probes","beacon"].some(k => by(k).checked);
+    if (required) by("busy_detect").checked = true;
+    for (const key of Object.keys(detectorDefaults)) {
+      by(key).disabled = !detectorKeys.includes(key) || (key === "busy_detect" ? required : !by("busy_detect").checked);
+    }
+    by("detector-reset").disabled = !detectorKeys.length;
+    previewThreshold();
+    by("detector-help").textContent = [
+      required ? "Automatic replies, channel visits, beacons and directed link tests require detection." :
+        "Stationary receive-only monitoring can run with detection off.",
+      detectorKeys.length < Object.keys(detectorDefaults).length ? "Some controls are unavailable on this installed Mercury build." : ""
+    ].filter(Boolean).join(" ");
+  }
+  function previewThreshold() {
+    const threshold = by("busy_threshold_db").valueAsNumber, margin = by("busy_hysteresis_db").valueAsNumber;
+    by("release-level").textContent = Number.isFinite(threshold - margin) && by("busy_detect").checked ?
+      `Clear requires the peak to fall below ${threshold - margin} dB above the tracked noise floor.` +
+      (margin >= threshold ? " With this margin, even ordinary band noise can keep the detector busy." : "") : "";
   }
   async function refresh() {
     if (pending || document.hidden) return;
@@ -112,8 +161,9 @@
     try {
       const r = await call("get"); activity(r);
       if (revision === undefined) {
-        revision = r.profile.revision; capable = r.beacon_supported;
+        revision = r.profile.revision; capable = r.beacon_supported; detectorKeys = r.detector_keys || [];
         for (const k of fields) { if (flags.includes(k)) by(k).checked = r.profile[k]; else by(k).value = r.profile[k]; }
+        if (!r.profile.rx_filter_hz) by("rx_filter_hz").value = "";
         by("frequency").value = r.profile.frequency ? mhz(r.profile.frequency) : "";
         by("calling").value = r.profile.calling.map(mhz).join(", ");
         previewDial();
@@ -200,7 +250,42 @@
     try { await call("announce"); by("message").textContent="Announcement requested for this visit."; }
     catch(e) { by("message").textContent=String(e.message || e); }
   });
-  by("scan").addEventListener("change",enabled);
+  by("publish-post").addEventListener("click", async () => {
+    const input = by("post-body"), body = input.value;
+    if (!/^[ -~]{1,195}$/.test(body) || !body.trim()) {
+      by("post-result").textContent = "Enter up to 195 printable ASCII characters.";
+      input.focus();
+      return;
+    }
+    posting = true; by("publish-post").disabled = true;
+    try {
+      const p = await call("post", {body});
+      by("post-result").textContent = `Posted message ${p.id} as ${p.call}.`;
+      if (input.value === body) input.value = "";
+    } catch (e) { by("post-result").textContent = String(e.message || e); }
+    finally { posting = false; refresh(); }
+  });
+  by("measure-audio").addEventListener("click", async () => {
+    measuring = true;
+    by("measure-audio").disabled = true;
+    by("audio-result").textContent = "Measuring two seconds of receive audio…";
+    try {
+      const a = await call("audio-check");
+      const level = n => n == null ? "digital silence" : shown(n, " dBFS");
+      by("audio-result").textContent = `${when(a.ts)} · ${mhz(a.dial)} · RMS ${level(a.rms_dbfs)} · peak ${level(a.peak_dbfs)} · ${a.clipped} clipped samples of ${a.samples.toLocaleString()} · strongest band ${shown(a.strongest_band_hz, " Hz")} · peak band above lower quartile ${shown(a.band_spread_db, " dB")}.`;
+    } catch (e) { by("audio-result").textContent = String(e.message || e); }
+    finally { measuring = false; by("measure-audio").disabled = !canMeasure; refresh(); }
+  });
+  by("detector-reset").addEventListener("click", () => {
+    for (const [key,value] of Object.entries(detectorDefaults)) {
+      if (typeof value === "boolean") by(key).checked = value;
+      else by(key).value = value;
+    }
+    enabled();
+    by("message").textContent = "Detector defaults selected. Save settings to apply.";
+  });
+  for (const k of ["busy_threshold_db","busy_hysteresis_db"]) by(k).addEventListener("input", previewThreshold);
+  for (const k of ["scan","probes","busy_detect"]) by(k).addEventListener("change", enabled);
   by("answer").addEventListener("change", enabled); by("beacon").addEventListener("change", enabled);
   refresh(); setInterval(refresh, 5000); document.addEventListener("visibilitychange", refresh);
 })();
