@@ -69,6 +69,7 @@ pid=$(systemctl show "$unit" -p MainPID --value)
 [[ $(readlink "/proc/$pid/ns/net") != "$(readlink /proc/1/ns/net)" ]]
 [[ ! -e /proc/$pid/root/dev/snd ]]
 kill -KILL "$pid"
+rm -f -- "$dir/gateway.json"
 ready "$pid"
 systemctl stop "$parent"
 for _ in {1..12}; do systemctl is-active --quiet "$unit" || break; sleep 1; done

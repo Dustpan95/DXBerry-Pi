@@ -9,9 +9,12 @@ app_mercurygw_audio() { echo pulse; }
 app_mercurygw_screen() { echo no; }
 app_mercurygw_open() { echo '{"kind":"gateway"}'; }
 app_mercurygw_needs_service_restart() { echo no; }
-app_mercurygw_installed() { dxb_apps_installed mercury; }
-app_mercurygw_version() { dxb_apps_version mercury; }
-app_mercurygw_setup_note() { echo "Install or update Mercury HF to supply the native modem. Configure the gateway on the radio card before assigning it."; }
+app_mercurygw_installed() { dxb_apps_installed mercurygw; }
+app_mercurygw_version() { dxb_apps_version mercurygw; }
+app_mercurygw_prepare_source() {
+  dxb_app_load mercury && app_mercury_prepare_source
+}
+app_mercurygw_setup_note() { echo "Configure the gateway on the radio card before assigning it."; }
 app_mercurygw_unit() { dxb_app_session_unit mercurygw "$1"; }
 app_mercurygw_wire() { return 0; }
 app_mercurygw_unwire() { return 0; }

@@ -189,6 +189,8 @@ dxb_update_apps_info() {
   rows=$(dxb_apps_rows 2> /dev/null) || { echo '{}'; return 0; }
   while IFS=$'\t' read -r name label src; do
     [[ -n $name ]] || continue
+    # The interactive program checks both packages together when installed.
+    if [[ $name == mercurygw && -n $(_dxb_apps_dpkg_version mercury-ui) ]]; then continue; fi
     installed=$(dxb_apps_version "$name" 2> /dev/null)
     [[ -n $installed ]] || continue
     if [[ $src == apt:* && $apt_fresh != true ]]; then
@@ -661,17 +663,20 @@ dxb_update_apply_system() {
 # systemd's own list.
 _dxb_update_app_sessions() {
   local name=$1 sc=${DXB_SYSTEMCTL:-systemctl} u st r
-  if [[ $name == mercury ]]; then _dxb_update_app_sessions mercurygw; fi
+  local -a names=("$name")
+  if [[ $name == mercury || $name == mercurygw ]]; then names=(mercury mercurygw); fi
   if [[ -f ${DXB_RADIOS_FILE:-} ]] && declare -F dxb_radio_load > /dev/null; then dxb_radio_load > /dev/null 2>&1 || true; fi
   while IFS= read -r u; do
     [[ -n $u ]] || continue
     st=$("$sc" is-active "$u" 2> /dev/null)
     [[ $st == active || $st == activating ]] && printf '%s\n' "$u"
   done < <({
-    if [[ -n ${DXB_RADIOS:-} ]]; then
-      for r in $(jq -r '.radios | keys[]' <<< "$DXB_RADIOS" 2> /dev/null); do dxb_app_session_unit "$name" "$r"; done
-    fi
-    "$sc" list-units --all --plain --no-legend "dxberry-screen@$name-*" 2> /dev/null | awk '{ print $1 }'
+    for name in "${names[@]}"; do
+      if [[ -n ${DXB_RADIOS:-} ]]; then
+        for r in $(jq -r '.radios | keys[]' <<< "$DXB_RADIOS" 2> /dev/null); do dxb_app_session_unit "$name" "$r"; done
+      fi
+      "$sc" list-units --all --plain --no-legend "dxberry-screen@$name-*" 2> /dev/null | awk '{ print $1 }'
+    done
   } | sort -u)
   return 0
 }
@@ -699,7 +704,8 @@ _dxb_update_restart_upgraded_programs() {
   declare -F dxb_apps_rows > /dev/null || return 0
   rows=$(dxb_apps_rows 2> /dev/null) || return 0
   while IFS=$'\t' read -r name label pkg; do
-    [[ -n $name && ( $pkgs == *" $pkg "* || ( $name == mercury && $pkgs == *" mercury "* ) ) ]] || continue
+    # The mercury row restarts both owners for either shared package.
+    [[ $name != mercurygw && -n $name && ( $pkgs == *" $pkg "* || ( $name == mercury && $pkgs == *" mercury "* ) ) ]] || continue
     mapfile -t units < <(_dxb_update_app_sessions "$name")
     (( ${#units[@]} )) || continue
     echo "restarting $label"

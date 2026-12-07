@@ -4,13 +4,15 @@ A gateway gives an incoming Mercury ARQ caller a small public bulletin board. Th
 
 ## Commission a station
 
-1. Install **Mercury HF** from **Programs**. This installs the native modem used by both choices. Register the radio's CAT and sound interfaces under **Radios**, select **Full** wiring, and verify its frequency reading, receive audio and PTT method. For automatic service use a simplex VFO and CAT-controlled PTT or a CM108/GPIO PTT pin managed by DXBerry's rigctld. Use a receive filter wide enough for the channel-busy detector (upstream recommends at least about 1.8 kHz). Set transmit drive and power for continuous digital duty.
+1. Install **Mercury HF Gateway** from **Programs**. It installs the native modem without a graphical desktop. If **Mercury HF** is already installed, the gateway uses its existing modem. Register the radio's CAT and sound interfaces under **Radios**, select **Full** wiring, and verify its frequency reading, receive audio and PTT method. For automatic service use a simplex VFO and CAT-controlled PTT or a CM108/GPIO PTT pin managed by DXBerry's rigctld. Use a receive filter wide enough for the channel-busy detector (upstream recommends at least about 1.8 kHz). Set transmit drive and power for continuous digital duty.
 2. Open **Programs → Mercury HF Gateway → Configure** for that radio. Enter the station callsign, Maidenhead grid and dial frequency in **Hz**. Choose the supported upper-sideband/data mode for the radio and the maximum occupied modem bandwidth. Confirm frequency, automatic-control privileges and occupied bandwidth for your licence and region. The public image has no default gateway channel.
 3. Save the profile. On the **Radio desk**, use **Switch program → Mercury HF Gateway**. Saving a profile alone does not assign the radio. On initial assignment the gateway tunes the dial and verifies the readback. **Monitor** is the initial operating state. **Answer addressed ARQ calls automatically** permits solicited replies. **Allow callers to post** enables public incoming text. A caller using a compatible Mercury version connects to the configured callsign on the same dial. Mercury 1.9.27 requires a peer with compatible ARQ protocol (1.9.26 cannot connect).
 4. Open **Open gateway** on the radio card. Check the state, signal and busy indication. A known caller or a controlled audio link can verify a contact. An unanswered quiet channel alone provides no end-to-end evidence.
 5. To schedule the gateway, set opening and closing times and an IANA time zone. Blank times mean continuous operation while assigned. An earlier closing time spans midnight. Local wall-clock time follows daylight-saving changes. At closing the modem stops, an active session ends, and the radio stays reserved. **Release** or **Switch program** on the desk returns it to another application. Editing the active profile restarts the modem with the saved settings.
 
 ## What callers can do
+
+From a compatible caller’s TNC, set your own callsign and matching bandwidth, then issue `CONNECT <your-call> <gateway-call>`. After `CONNECTED`, send these commands as text over the data connection.
 
 | Command | Response |
 | --- | --- |

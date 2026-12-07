@@ -17,4 +17,4 @@ mercury	Mercury HF	radio	apt:mercury-ui	mercury pulseaudio crudini	HF modem and 
 hfpacket	HF APRS / Packet	radio	apt:direwolf	python3-tk	Decode HF APRS positions and messages or send AX.25 UI frames at 300 baud
 varac	VarAC	radio	local:varac	python3 pulseaudio	Peer-to-peer chat using native VarAC and XARA HF
 xara	XARA HF	radio	local:xara	python3 pulseaudio libasound2-plugins xterm fonts-dejavu-core	Native HF modem for VarAC contacts; standalone receive monitor
-mercurygw	Mercury HF Gateway	radio	builtin	-	Scheduled inbound ARQ station with a public message board and gateway discovery
+mercurygw	Mercury HF Gateway	radio	apt:mercury	pulseaudio pulseaudio-utils socat python3	Scheduled inbound ARQ station with a public message board and gateway discovery
