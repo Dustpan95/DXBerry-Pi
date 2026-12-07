@@ -3,13 +3,54 @@
   const radio = new URLSearchParams(location.search).get("radio") || "";
   const by = id => document.getElementById(id);
   const text = (tag, value) => { const node = document.createElement(tag); node.textContent = value; return node; };
-  const numeric = ["frequency", "bandwidth", "interval", "visit_interval", "dwell", "jitter"];
+  const numeric = ["bandwidth", "interval", "visit_interval", "dwell", "jitter"];
   const flags = ["answer", "posts", "beacon", "monitor", "scan", "probes"];
-  const fields = ["callsign", "grid", "mode", "timezone", "start", "end", "bulletin", "calling", "announcements", ...numeric, ...flags];
+  const fields = ["callsign", "grid", "mode", "timezone", "start", "end", "bulletin", "announcements", ...numeric, ...flags];
   let revision, capable, pending = false;
   const call = (action, config) => dxb.runJSON(["dxberry-gateway", action, radio, "--json"], config && JSON.stringify(config));
   const when = n => n ? new Date(n * 1000).toLocaleString() : "—";
   const shown = (v, unit = "") => v == null ? "—" : String(v) + unit;
+  let ranges = [];
+  function mhz(hz) {
+    return Number((hz / 1e6).toFixed(6)) + " MHz";
+  }
+  function dialHz(input, checkRange = true) {
+    const match = /^(\d+)(?:\.(\d+))?\s*(MHz|kHz|Hz)?$/i.exec(input.trim());
+    if (!match) throw new Error("Enter a frequency in MHz, kHz or Hz.");
+    const [, whole, fraction = "", unit] = match;
+    if (!unit && Number(whole) >= 1000) {
+      const exampleUnit = Number(whole) >= 1000000 ? "Hz" : "kHz";
+      const exampleHz = Number(input.trim()) * (exampleUnit === "Hz" ? 1 : 1000);
+      throw new Error(`Add a unit to ${input.trim()}. For ${mhz(exampleHz)}, enter ${input.trim()} ${exampleUnit}.`);
+    }
+    const places = {mhz: 6, khz: 3, hz: 0}[(unit || "MHz").toLowerCase()];
+    if (/[1-9]/.test(fraction.slice(places))) throw new Error("Enter a whole number of hertz.");
+    const hz = Number(whole + fraction.slice(0, places).padEnd(places, "0"));
+    if (!Number.isSafeInteger(hz) || hz < 1 || hz > 99999999999)
+      throw new Error("The dial must be between 1 and 99,999,999,999 Hz.");
+    if (checkRange && ranges.length && !ranges.some(r => r.Lo <= hz && hz <= r.Hi))
+      throw new Error(`${mhz(hz)} is outside this radio's reported tuning ranges. Check the units or use the current radio dial.`);
+    return hz;
+  }
+  function previewDial() {
+    const field = by("frequency");
+    let error = "", preview = "";
+    if (field.value.trim()) {
+      try {
+        const hz = dialHz(field.value);
+        preview = `${mhz(hz)} · ${hz.toLocaleString()} Hz`;
+      } catch (e) { error = e.message; }
+    }
+    field.setCustomValidity(error);
+    by("dial-preview").textContent = error || preview;
+  }
+  async function radioView() {
+    const view = await dxb.api("GET", "/api/radio/" + radio, undefined, {timeout: 4000});
+    if (view?.radio?.name !== radio) return null;
+    ranges = (view.caps?.FreqRanges || []).filter(r => Number.isSafeInteger(r.Lo) && Number.isSafeInteger(r.Hi) && r.Hi > 0 && r.Hi >= r.Lo);
+    previewDial();
+    return view.state;
+  }
   function table(id, heads, rows, empty) {
     const box = by(id);
     if (!rows.length) { box.replaceChildren(text("p", empty)); return; }
@@ -24,7 +65,7 @@
     by("assignment").textContent = r.owner === "mercurygw" ? "This radio is assigned to the gateway." :
       `Current program: ${r.owner || "none"}. Save the profile, then choose Mercury HF Gateway under Switch program.`;
     const items = [["Peer", v.peer || "—"], ["Channel", v.busy == null ? "Unknown" : v.busy ? "Busy" : "Clear"],
-      ["Dial", shown(v.dial, " Hz")], ["Modem", v.version || "—"], ["Modem CPU", shown(s.cpu_pct, "%")],
+      ["Dial", v.dial ? mhz(v.dial) : "—"], ["Modem", v.version || "—"], ["Modem CPU", shown(s.cpu_pct, "%")],
       ["Visit due", v.next_visit_utc ? when(v.next_visit_utc) : "—"],
       ["DATAC16 send mode", v.datac16_tx == null ? "—" : v.datac16_tx ? "Confirmed" : "Unavailable"],
       ["Scan hold", v.defer_reason || (v.pending ? "Pending" : "—")], ["Signal", shown(s.snr, " dB")], ["Throughput", shown(s.bps, " bps")], ["Modulation", s.modulation || "—"],
@@ -72,7 +113,11 @@
       const r = await call("get"); activity(r);
       if (revision === undefined) {
         revision = r.profile.revision; capable = r.beacon_supported;
-        for (const k of fields) { if (flags.includes(k)) by(k).checked = r.profile[k]; else by(k).value = k === "frequency" && !r.profile[k] ? "" : r.profile[k]; }
+        for (const k of fields) { if (flags.includes(k)) by(k).checked = r.profile[k]; else by(k).value = r.profile[k]; }
+        by("frequency").value = r.profile.frequency ? mhz(r.profile.frequency) : "";
+        by("calling").value = r.profile.calling.map(mhz).join(", ");
+        previewDial();
+        radioView();
         by("controls").disabled = false;
         by("beacon-help").textContent = capable ? "Enable only where your licence permits automatic beacons on the selected dial frequency." :
           "This installed Mercury build does not support upstream gateway beacons.";
@@ -84,7 +129,12 @@
   by("gateway-form").addEventListener("submit", async event => {
     event.preventDefault();
     const c = {revision};
-    for (const k of fields) c[k] = flags.includes(k) ? by(k).checked : numeric.includes(k) ? Number(by(k).value) : k === "calling" ? by(k).value.split(/[,\s]+/).filter(Boolean).map(Number) : by(k).value;
+    for (const k of fields) c[k] = flags.includes(k) ? by(k).checked : numeric.includes(k) ? Number(by(k).value) : by(k).value;
+    try {
+      c.frequency = dialHz(by("frequency").value);
+      const calling = by("calling").value.trim();
+      c.calling = calling ? calling.split(",").map(v => dialHz(v, c.scan)) : [];
+    } catch (e) { by("message").textContent = e.message; return; }
     if (!c.scan) c.announcements = "off";
     by("controls").disabled = true;
     try { const saved = await call("set", c); revision = saved.revision; by("message").textContent = "Settings saved."; }
@@ -92,6 +142,27 @@
     finally { by("controls").disabled = false; enabled(); refresh(); }
   });
   if (!/^[a-z][a-z0-9]{0,11}$/.test(radio)) { by("message").textContent = "Open the gateway from a registered radio."; return; }
+  by("frequency").addEventListener("input", previewDial);
+  by("copy-dial").addEventListener("click", async () => {
+    const button = by("copy-dial"), field = by("frequency"), before = field.value, mode = by("mode").value;
+    button.disabled = true;
+    try {
+      const state = await radioView();
+      const age = Date.now() - Date.parse(state?.updated_at);
+      if (!state?.connected || !state.answering || !(age >= 0 && age < 30000) ||
+          state.optimistic?.freq || !Number.isSafeInteger(state.freq) || state.freq <= 0) {
+        by("dial-preview").textContent = "No confirmed dial reading is available. Enter the frequency manually or retry with the radio on.";
+        return;
+      }
+      if (field.value !== before || by("mode").value !== mode || by("controls").disabled) return;
+      field.value = mhz(state.freq);
+      const supported = !state.optimistic?.mode && [...by("mode").options].some(o => o.value === state.mode);
+      if (supported) by("mode").value = state.mode;
+      previewDial();
+      by("message").textContent = supported ? "Dial and radio mode copied. Save settings to apply." :
+        "Dial copied. Choose the upper-sideband mode for this radio before saving.";
+    } finally { button.disabled = false; }
+  });
   by("radio-name").textContent = radio;
   for (const tz of ["UTC", ...(Intl.supportedValuesOf?.("timeZone") || [])]) { const op = document.createElement("option"); op.value = tz; by("zones").append(op); }
   function flatten(obj, prefix = "", row = {}) {

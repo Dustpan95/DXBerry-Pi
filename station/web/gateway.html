@@ -14,9 +14,12 @@
     <section class="card"><h2>Operating profile</h2>
       <div class="timer-pair"><label>Station callsign<input id="callsign" maxlength="9" required></label>
       <label>Maidenhead grid<input id="grid" maxlength="6" required></label></div>
-      <div class="timer-pair"><label>Dial frequency (Hz)<input id="frequency" type="number" min="1" max="99999999999" step="1" required></label>
+      <div class="timer-pair"><label>Dial frequency<input id="frequency" type="text" maxlength="32" placeholder="MHz" spellcheck="false" required aria-describedby="dial-help dial-preview"></label>
       <label>Radio mode<select id="mode"><option>USB</option><option>PKTUSB</option><option>DIGU</option></select></label>
       <label>Maximum bandwidth<select id="bandwidth"><option value="500">500 Hz</option><option value="2300">2300 Hz</option><option value="2750">2750 Hz</option></select></label></div>
+      <p class="hint" id="dial-help">Enter MHz, or include a unit such as 10135 kHz. DXBerry tunes the assigned radio after you save.</p>
+      <button type="button" id="copy-dial" class="btn small">Use current radio dial</button>
+      <p class="hint" id="dial-preview" aria-live="polite"></p>
       <label><input id="answer" type="checkbox"> Answer addressed ARQ calls automatically</label>
       <p class="hint">Leave this off to monitor. Replies require simplex operation and a PTT method DXBerry can release.</p>
       <label>Public station bulletin<textarea id="bulletin" rows="3" maxlength="480"></textarea></label>
@@ -36,7 +39,8 @@
       <p class="hint">Test a heard gateway from its log entry when the home channel is idle. The radio calls the advertised station, measures the link, disconnects and returns home.</p>
       <h3>Calling-channel visits</h3>
       <label><input id="scan" type="checkbox"> Visit calling frequencies between contacts</label>
-      <label>Calling frequencies (Hz, comma separated)<input id="calling" placeholder="Enter locally agreed dial frequencies"></label>
+      <label>Calling frequencies<input id="calling" placeholder="MHz, comma separated" aria-describedby="calling-help"></label>
+      <p class="hint" id="calling-help">Use the same units as the home dial. Separate channels with commas.</p>
       <div class="timer-pair"><label>Time at home between visits (s)<input id="visit_interval" type="number" min="30" max="86400" required></label>
       <label>Time on each calling channel (s)<input id="dwell" type="number" min="15" max="3600" required></label>
       <label>Random offset, plus or minus (s)<input id="jitter" type="number" min="0" max="86399" required></label></div>
