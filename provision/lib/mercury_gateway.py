@@ -153,6 +153,10 @@ def main(args):
         raise ValueError("Expected an action and radio.")
     action, radio = args[1:]
     station = Station(radio)
+    if action == "bridge":
+        from mercury_gateway_bridge import bridge
+        bridge(station)
+        return
     if action == "serve":
         from mercury_gateway_host import serve
         serve(station)

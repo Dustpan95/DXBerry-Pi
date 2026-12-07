@@ -699,7 +699,7 @@ _dxb_update_restart_upgraded_programs() {
   declare -F dxb_apps_rows > /dev/null || return 0
   rows=$(dxb_apps_rows 2> /dev/null) || return 0
   while IFS=$'\t' read -r name label pkg; do
-    [[ -n $name && $pkgs == *" $pkg "* ]] || continue
+    [[ -n $name && ( $pkgs == *" $pkg "* || ( $name == mercury && $pkgs == *" mercury "* ) ) ]] || continue
     mapfile -t units < <(_dxb_update_app_sessions "$name")
     (( ${#units[@]} )) || continue
     echo "restarting $label"

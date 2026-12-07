@@ -3,7 +3,6 @@ import asyncio
 import contextlib
 import json
 import os
-from pathlib import Path
 import re
 import signal
 import socket
@@ -19,39 +18,48 @@ PORT = 8300  # Inside the service's private network namespace.
 CAT = "127.0.0.1:4532"
 
 
-def rig(*commands):
+class RadioOffline(ConnectionError):
+    """The assigned CAT service stopped answering; its VFO may reset on reconnect."""
+
+
+def rig(*commands, address=("127.0.0.1", 4532)):
     # Speak to the already-owned rigctld directly. A second Hamlib client
     # handle may apply its own local PTT type instead of querying the server.
     expected = {"t": 1, "f": 1, "m": 2, "s": 2, "T": 1, "M": 1, "F": 1}[commands[0]]
     lines = []
-    with socket.create_connection(("127.0.0.1", 4532), timeout=2) as sock, sock.makefile("rb") as rd:
-        sock.sendall((" ".join(commands) + "\n").encode("ascii"))
-        for _ in range(expected):
-            raw = rd.readline(256)
-            if not raw.endswith(b"\n"):
-                raise ValueError("Incomplete response from the radio.")
-            line = raw.decode("ascii").strip()
-            if line.startswith("RPRT") and line != "RPRT 0":
-                raise ValueError(f"CAT {commands[0]} failed ({line}).")
-            lines.append(line)
+    try:
+        with socket.create_connection(address, timeout=2) as sock, sock.makefile("rb") as rd:
+            sock.sendall((" ".join(commands) + "\n").encode("ascii"))
+            for _ in range(expected):
+                raw = rd.readline(256)
+                if not raw.endswith(b"\n"):
+                    raise RadioOffline("Incomplete response from the radio.")
+                line = raw.decode("ascii").strip()
+                if line.startswith("RPRT") and line != "RPRT 0":
+                    raise ValueError(f"CAT {commands[0]} failed ({line}).")
+                lines.append(line)
+    except OSError as error:
+        raise RadioOffline("Waiting for the assigned CAT service.") from error
     if commands[0].isupper() and lines != ["RPRT 0"]:
         raise ValueError("Radio did not confirm the CAT write.")
     return lines
 
 
-def dial_ok(c):
-    freq = rig("f")
-    mode = rig("m")
+def dial_ok(c, address=("127.0.0.1", 4532)):
+    freq = rig("f", address=address)
+    mode = rig("m", address=address)
     if not freq or not mode or int(float(freq[0])) != c["frequency"] or mode[0] != c["mode"]:
         return False
     if c["answer"]:
-        split = rig("s")
+        split = rig("s", address=address)
         if not split or split[0] != "0":
             raise ValueError("A confirmed simplex VFO is required for automatic replies.")
     return True
 
 
 def tune(c):
+    if not c["answer"] and dial_ok(c):
+        return
     ptt = rig("t")
     if ptt != ["0"]:
         raise ValueError(f"Waiting for an idle radio before tuning (PTT {ptt[0]}).")
@@ -379,7 +387,8 @@ async def supervise(station):
     # visible only inside the companion's private network namespace.
     env = dict(os.environ, PULSE_SERVER="unix:/run/dxberry/audio/" + station.radio + "/native",
                PULSE_SOURCE=station.radio.upper() + ".in", PULSE_SINK=station.radio.upper(),
-               XDG_RUNTIME_DIR=str(station.runtime), HOME=str(Path.home()))
+               XDG_RUNTIME_DIR=str(station.runtime), XDG_CONFIG_HOME=str(station.runtime / "config"),
+               XDG_DATA_HOME=str(station.runtime / "data"), HOME=str(station.runtime))
     proxy = await asyncio.create_subprocess_exec("socat", "TCP4-LISTEN:4532,bind=127.0.0.1,reuseaddr,fork",
                "UNIX-CONNECT:" + str(station.runtime / "cat"))
     previous = None
@@ -410,6 +419,9 @@ async def supervise(station):
                     host = Host(station, c)
                     await host.run(env)
                     continue
+            except RadioOffline as error:
+                tuned = False
+                message = str(error)
             except (ValueError, OSError, asyncio.IncompleteReadError, asyncio.LimitOverrunError, subprocess.SubprocessError) as error:
                 message = str(error) or "Modem timed out."
             atomic(station.live, {"state": message, "updated": int(time.time())})

@@ -10,6 +10,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "provision/lib"))
 import mercury_gateway as gateway
+from mercury_gateway_bridge import ptt_value
 from mercury_gateway_host import Host, MODULATION, dial_ok, ini, tune
 
 
@@ -66,9 +67,15 @@ class GatewayTests(unittest.TestCase):
         for hour, expected in ((6, True), (7, True), (8, False), (15, False)):
             self.assertEqual(gateway.in_schedule(c, dt.datetime(2026, 11, 1, hour, tzinfo=dt.timezone.utc)), expected)
 
+    def test_keying_interlock_recognizes_hamlib_variants(self):
+        for wire in (b"T 1\n", b"+\\set_ptt VFOA 1\n", b";T 2\n"):
+            self.assertTrue(ptt_value(wire))
+        self.assertFalse(ptt_value(b"T 0\n"))
+        self.assertIsNone(ptt_value(b"t\n"))
+
     def test_confirmed_ptt_dial_and_simplex(self):
         with patch("mercury_gateway_host.rig", return_value=["1"]) as cat, self.assertRaises(ValueError):
-            tune(self.c)
+            tune(dict(self.c, answer=True))
         cat.assert_called_once_with("t")
         with patch("mercury_gateway_host.rig", side_effect=[[str(self.c["frequency"])], ["USB", "2400"], ["1", "VFOB"]]), self.assertRaises(ValueError):
             dial_ok(dict(self.c, answer=True))

@@ -41,8 +41,9 @@ async def trial():
             "load-module module-remap-source source_name=BENCH.in master=PEER.monitor\n")
         await spawn("pulseaudio","-n","--daemonize=no","--exit-idle-time=-1","--file="+str(pulse))
         await wait_for(audio.exists, time.monotonic()+15,"PulseAudio")
-        await spawn("rigctld","-m","1","-P","RIG","-T","127.0.0.1","-t","4562")
-        await spawn("socat","UNIX-LISTEN:"+str(st.runtime/"cat")+",fork","TCP4:127.0.0.1:4562")
+        backend = await spawn("rigctld","-m","1","-P","RIG","-T","127.0.0.1","-t","4562")
+        await spawn("python3","/opt/dxberry/lib/mercury_gateway.py","bridge","bench",
+                    env=dict(os.environ, RIGCTLD="127.0.0.1:4562"))
         profile = dict(DEFAULT, callsign="W1XYZ", grid="FN31", frequency=10135000, answer=True,
                        bandwidth=2300, bulletin="Bench bulletin ENDTOEND")
         profile = st.save(profile, False, True)
@@ -59,6 +60,12 @@ async def trial():
         os.kill(old, signal.SIGKILL)
         await wait_for(lambda:modem() not in (None,old) and state()=="Listening",time.monotonic()+50,"crash recovery")
         print("Native modem recovered after SIGKILL.")
+        backend.kill()
+        await backend.wait()
+        await wait_for(lambda:modem() is None,time.monotonic()+30,"inhibit on CAT loss")
+        await spawn("rigctld","-m","1","-P","RIG","-T","127.0.0.1","-t","4562")
+        await wait_for(lambda:modem() and state()=="Listening",time.monotonic()+50,"CAT reconnection")
+        print("Gateway stopped on CAT loss, verified the dial, and reopened after reconnection.")
         peer_ini = dir_ / "peer.ini"
         peer_ini.write_text(ini(dict(profile, callsign="K2ABC", answer=False)).replace("8300","8400") +
                             "\n")

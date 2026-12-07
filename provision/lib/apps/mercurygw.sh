@@ -18,5 +18,5 @@ app_mercurygw_unwire() { return 0; }
 app_mercurygw_companions() { printf 'dxberry-mercury-gateway@mercurygw-%s.service\n' "$1"; }
 app_mercurygw_command() {
   # Only this radio's rigctld crosses into the private modem network.
-  printf '%s\n' socat "UNIX-LISTEN:$(dxb_screen_dir "mercurygw-$1")/cat,fork,mode=0600" "TCP4:${DXB_SCREEN_ENV[RIGCTLD]}"
+  printf '%s\n' /usr/bin/python3 "$DXB_LIB/mercury_gateway.py" bridge "$1"
 }

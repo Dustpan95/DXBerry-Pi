@@ -43,6 +43,8 @@ jobs:
         run: |
           docker run --rm --network none --cap-drop ALL --read-only --user 65534:65534 \
             --security-opt=no-new-privileges --tmpfs /tmp:mode=1777 --tmpfs /run:mode=1777 dxberry-mercury-gateway
+      - name: Verify the packaged systemd unit and restart policy in an isolated Debian root
+        run: sudo env GITHUB_ACTIONS=true bash tests/integration/mercury-gateway/systemd.sh
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -440,6 +442,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Build the isolated browser station
         run: docker build -t dxberry-browser -f tests/integration/Dockerfile.browser .
+      - name: Save and reload gateway settings on a phone-sized screen
+        run: docker run --rm --network none --shm-size=256m dxberry-browser node tests/integration/browser-gateway.js
       - name: Exercise real browser audio and PTT without network or radio devices
         run: docker run --rm --network none --shm-size=256m dxberry-browser
       - name: Exercise read-only native program status and recovery states
