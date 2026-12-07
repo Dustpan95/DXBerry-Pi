@@ -134,6 +134,7 @@ func TestCLIRunnerEnvironment(t *testing.T) {
 func TestCLIAcceptsEveryCommand(t *testing.T) {
 	c := newTest(t)
 	ok := map[string][][]string{
+		"dxberry-gateway": {{"get", "radio1", "--json"}, {"set", "radio1", "--json"}},
 		"dxberry-status":  {{"--json"}},
 		"dxberry-radio":   {{"scan", "--json"}, {"status", "--json"}, {"status", "radio1", "--json"}, {"add", "radio1", "--audio", "1", "--cat", "2:1", "--model", "3073", "--label", "IC-7300", "--json"}, {"set", "radio1", "--audio", "none", "--json"}, {"remove", "radio1", "--json"}, {"hotplug", "--json"}, {"claim", "radio1", "wsjtx", "--json"}, {"claim", "radio1", "my_prog", "--json"}, {"release", "radio1", "--json"}, {"models", "--json"}},
 		"dxberry-config":  {{"get", "--json"}, {"set", "GPS_BAUD=9600", "POSITION_LOG=on", "--json"}, {"set", "WIFI_COUNTRY=US", "--stdin", "--json"}, {"set", "SSH_PUBKEY=ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIabc+/= dietpi@laptop", "--json"}, {"set", "WIFI_SSID=Dustin's Café #2 & more", "--json"}, {"set", "HOSTNAME=" + strings.Repeat("é", 256), "--json"}, {"set", "SSH_PUBKEY=", "--json"}, {"set", "SSH_PUBKEY=ssh-ed25519 " + strings.Repeat("A", 990) + " c", "--json"}, {"job", "--json"}, {"confirm", "--json"}, {"revert", "--json"}, {"apply", "--json"}},
@@ -152,6 +153,7 @@ func TestCLIAcceptsEveryCommand(t *testing.T) {
 		}
 	}
 	bad := map[string][][]string{
+		"dxberry-gateway": {{"serve", "radio1", "--json"}, {"check", "radio1", "--json"}, {"set", "../radio", "--json"}},
 		"dxberry-status":  {{}, {"--json", "pi"}},
 		"dxberry-radio":   {{"scan"}, {"apply", "--json"}, {"claim", "radio1", "Bad", "--json"}, {"claim", "radio1", "--json"}, {"release", "--json"}, {"release", "a", "b", "--json"}, {"models", "extra", "--json"}, {"add", "Bad", "--json"}, {"add", "r", "--bogus", "1", "--json"}, {"add", "r", "--audio", "--json"}},
 		"dxberry-config":  {{"set", "PASSWORD=x", "--json"}, {"set", "wifi=x", "--json"}, {"set", "WIFI_SSID=a\nb", "--json"}, {"set", "WIFI_SSID=" + strings.Repeat("a", 257), "--json"}, {"set", "SSH_PUBKEY=ssh-ed25519 AAAA c;rm -rf", "--json"}, {"set", "SSH_PUBKEY=ssh-ed25519 AAAA $(id)", "--json"}, {"set", "SSH_PUBKEY=ssh-ed25519 " + strings.Repeat("A", 1000) + " c", "--json"}, {"set", "SSH_PUBKEY=ssh-dss AAAA", "--json"}, {"set", "--json"}},

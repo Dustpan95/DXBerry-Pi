@@ -20,11 +20,23 @@ CAT = "127.0.0.1:4532"
 
 
 def rig(*commands):
-    result = subprocess.run(["rigctl", "-m", "2", "-r", CAT, *commands],
-                            timeout=3, capture_output=True, text=True)
-    if result.returncode or "RPRT -" in result.stdout:
-        raise ValueError("The radio did not confirm the CAT command.")
-    return result.stdout.strip().splitlines()
+    # Speak to the already-owned rigctld directly. A second Hamlib client
+    # handle may apply its own local PTT type instead of querying the server.
+    expected = {"t": 1, "f": 1, "m": 2, "s": 2, "T": 1, "M": 1, "F": 1}[commands[0]]
+    lines = []
+    with socket.create_connection(("127.0.0.1", 4532), timeout=2) as sock, sock.makefile("rb") as rd:
+        sock.sendall((" ".join(commands) + "\n").encode("ascii"))
+        for _ in range(expected):
+            raw = rd.readline(256)
+            if not raw.endswith(b"\n"):
+                raise ValueError("Incomplete response from the radio.")
+            line = raw.decode("ascii").strip()
+            if line.startswith("RPRT") and line != "RPRT 0":
+                raise ValueError(f"CAT {commands[0]} failed ({line}).")
+            lines.append(line)
+    if commands[0].isupper() and lines != ["RPRT 0"]:
+        raise ValueError("Radio did not confirm the CAT write.")
+    return lines
 
 
 def dial_ok(c):
@@ -40,8 +52,9 @@ def dial_ok(c):
 
 
 def tune(c):
-    if rig("t") != ["0"]:
-        raise ValueError("Waiting for an idle radio before tuning.")
+    ptt = rig("t")
+    if ptt != ["0"]:
+        raise ValueError(f"Waiting for an idle radio before tuning (PTT {ptt[0]}).")
     if not dial_ok(c):
         rig("M", c["mode"], "0")
         rig("F", str(c["frequency"]))

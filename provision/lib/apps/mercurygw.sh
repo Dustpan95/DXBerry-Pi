@@ -4,7 +4,7 @@
 app_mercurygw_kind() { echo radio; }
 app_mercurygw_session() { echo yes; }
 app_mercurygw_label() { echo "Mercury HF Gateway"; }
-app_mercurygw_multi() { echo no; }
+app_mercurygw_multi() { echo yes; }
 app_mercurygw_audio() { echo pulse; }
 app_mercurygw_screen() { echo no; }
 app_mercurygw_open() { echo '{"kind":"gateway"}'; }
