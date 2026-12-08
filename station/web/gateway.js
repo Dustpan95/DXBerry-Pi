@@ -13,7 +13,43 @@
   const call = (action, config) => dxb.runJSON(["dxberry-gateway", action, radio, "--json"], config && JSON.stringify(config));
   const when = n => n ? new Date(n * 1000).toLocaleString() : "—";
   const shown = (v, unit = "") => v == null ? "—" : String(v) + unit;
-  let ranges = [];
+  let ranges = [], runningDetector = null, liveMeter = null, freshUntil = 0, lastReport = null;
+  const fixed = n => Number(n).toFixed(1);
+  function distance(value, threshold) {
+    const delta = value - threshold;
+    return Math.abs(delta) < .05 ? "at" : fixed(Math.abs(delta)) + " dB " + (delta < 0 ? "below" : "above");
+  }
+  function drawTrend(reading, settings) {
+    const canvas = by("meter-trend"), g = canvas.getContext("2d");
+    const w = canvas.clientWidth, h = canvas.clientHeight, ratio = window.devicePixelRatio || 1;
+    if (!w || !h || !g) return;
+    canvas.width = Math.round(w*ratio); canvas.height = Math.round(h*ratio);
+    g.scale(ratio,ratio);
+    if (!settings) return;
+    const busy = settings.busy_threshold_db, clear = busy-settings.busy_hysteresis_db;
+    const points = (reading?.history || []).filter(([ts,v]) => ts >= reading.ts-60 && Number.isFinite(v));
+    const high = Math.max(12,busy+2,...points.map(p => p[1]+2)), low = Math.min(0,clear-1,...points.map(p => p[1]));
+    const right = Math.max(30,w-80), y = value => 9+(high-value)/(high-low)*(h-18);
+    function line(value, label, color, dashed) {
+      g.strokeStyle = color; g.fillStyle = color; g.font = "11px system-ui";
+      g.setLineDash(dashed ? [4,4] : []);
+      g.beginPath(); g.moveTo(0,y(value)); g.lineTo(right,y(value)); g.stroke();
+      g.fillText(label,right+4,Math.min(h-2, Math.max(10,y(value)+3)));
+    }
+    line(busy, "Busy "+busy+" dB", "#ffc774", false);
+    if (clear !== busy && Math.abs(y(clear)-y(busy)) > 12) line(clear,"Clear "+clear+" dB","#bed1d3",true);
+    g.setLineDash([]); g.strokeStyle="#69d9cd"; g.lineWidth=2; g.beginPath();
+    let previous = null;
+    for (const [ts,value] of points) {
+      const x = right*(1-Math.min(1,Math.max(0,(reading.ts-ts)/60)));
+      if (previous == null || ts-previous>2) g.moveTo(x,y(value)); else g.lineTo(x,y(value));
+      previous = ts;
+    }
+    g.stroke();
+    if (reading) {
+      g.fillStyle="#69d9cd"; g.beginPath(); g.arc(right,y(reading.excess_db),3,0,2*Math.PI); g.fill();
+    }
+  }
   function mhz(hz) {
     return Number((hz / 1e6).toFixed(6)) + " MHz";
   }
@@ -71,11 +107,31 @@
   }
   function channel(r) {
     const v = r.live, d = v.detector, e = v.detector_edge;
-    const fresh = r.owner === "mercurygw" && v.updated && Date.now()/1000 - v.updated < 10 &&
+    const now = r.reported_at || Date.now()/1000, age = now-v.updated;
+    const fresh = r.owner === "mercurygw" && age >= -1 && age < 10 &&
       v.state !== "No current modem report" && d;
-    const status = !fresh ? "No current reading" : !d.busy_detect ? "Detection off" :
-      v.busy == null ? "Awaiting verdict" : v.busy ? "Busy" : "Clear";
+    const m = v.meter;
+    runningDetector = fresh && d.busy_detect ? d : null;
+    const measuringRX = runningDetector && v.keyed === false && !v.peer && !v.pending &&
+      ["Listening","Monitoring","Discovery visit"].includes(v.state);
+    liveMeter = measuringRX && Number.isFinite(m?.excess_db) && now-m.ts >= -1 && now-m.ts < 7 ? m : null;
+    freshUntil = performance.now()+Math.max(0, (10-age)*1000);
+    let status;
+    if (!fresh) status = "No current modem report";
+    else if (!d.busy_detect) status = "Detection off";
+    else if (!measuringRX) status = "Paused during radio activity";
+    else if (v.busy != null) status = v.busy ? "Busy" : "Clear";
+    else if (liveMeter) status = m.excess_db >= d.busy_threshold_db ? "Above busy threshold" : "Below busy threshold";
+    else status = m?.reason || "Waiting for receive spectrum";
     by("channel-state").textContent = status;
+    by("meter-value").textContent = liveMeter ? fixed(m.excess_db) : "—";
+    by("meter-margin").textContent = liveMeter ?
+      `${distance(m.excess_db,d.busy_threshold_db)} the active ${d.busy_threshold_db} dB busy threshold` :
+      (measuringRX ? (m?.reason || "No fresh receive spectrum from Mercury.") : status);
+    metrics("meter-levels", liveMeter ? [["Peak band",fixed(m.peak_db)+" dB at "+m.peak_hz+" Hz"],
+      ["Estimated floor",fixed(m.floor_db)+" dB"],["Sample time",new Date(m.ts*1000).toLocaleTimeString()]] : []);
+    drawTrend(liveMeter,runningDetector);
+    previewThreshold();
     by("detector-applied").textContent = fresh && d.busy_detect ?
       `Running at ${d.busy_threshold_db} dB above the noise floor · ${d.busy_hysteresis_db} dB clear margin · ${d.busy_on_debounce_ms} ms to busy · ${d.busy_hang_ms} ms to clear.` : "";
     by("detector-time").textContent = e ? `${e.verdict} · ${when(e.ts)}` :
@@ -142,6 +198,9 @@
       by(key).disabled = !detectorKeys.includes(key) || (key === "busy_detect" ? required : !by("busy_detect").checked);
     }
     by("detector-reset").disabled = !detectorKeys.length;
+    for (const k of ["threshold-down","threshold-up"]) by(k).disabled = by("busy_threshold_db").disabled;
+    by("apply-detector").disabled = !revision;
+    if (!revision) by("detector-message").textContent = "Save the operating profile before applying detector settings.";
     previewThreshold();
     by("detector-help").textContent = [
       required ? "Automatic replies, channel visits, beacons and directed link tests require detection." :
@@ -151,6 +210,15 @@
   }
   function previewThreshold() {
     const threshold = by("busy_threshold_db").valueAsNumber, margin = by("busy_hysteresis_db").valueAsNumber;
+    const valid = Number.isInteger(threshold) && threshold >= 3 && threshold <= 40;
+    let tip = "";
+    if (!valid) tip = "Choose a threshold from 3 to 40 dB.";
+    else if (liveMeter && runningDetector) {
+      tip = threshold === runningDetector.busy_threshold_db ?
+        "Raise the threshold to require a stronger signal. Lower it to detect weaker signals." :
+        `Preview at ${threshold} dB · the current peak is ${distance(liveMeter.excess_db,threshold)} this setting. Apply to use it.`;
+    }
+    by("threshold-preview").textContent = tip;
     by("release-level").textContent = Number.isFinite(threshold - margin) && by("busy_detect").checked ?
       `Clear requires the peak to fall below ${threshold - margin} dB above the tracked noise floor.` +
       (margin >= threshold ? " With this margin, even ordinary band noise can keep the detector busy." : "") : "";
@@ -159,7 +227,7 @@
     if (pending || document.hidden) return;
     pending = true;
     try {
-      const r = await call("get"); activity(r);
+      const r = await call("get"); lastReport = r; activity(r);
       if (revision === undefined) {
         revision = r.profile.revision; capable = r.beacon_supported; detectorKeys = r.detector_keys || [];
         for (const k of fields) { if (flags.includes(k)) by(k).checked = r.profile[k]; else by(k).value = r.profile[k]; }
@@ -173,9 +241,37 @@
           "This installed Mercury build does not support upstream gateway beacons.";
         enabled();
       }
-    } catch (e) { by("state").textContent = "Status unavailable"; by("message").textContent = String(e.message || e); }
+    } catch (e) { expireReading(); by("state").textContent = "Status unavailable"; by("message").textContent = String(e.message || e); }
     finally { pending = false; }
   }
+  function expireReading() {
+    if (!lastReport) return;
+    const stale = {...lastReport, live:{...lastReport.live, updated:0, state:"No current modem report"}};
+    lastReport = null; activity(stale);
+  }
+  setInterval(() => { if (lastReport && performance.now() > freshUntil) expireReading(); }, 1000);
+  for (const [id,delta] of [["threshold-down",-1],["threshold-up",1]]) {
+    by(id).addEventListener("click", () => {
+      const f = by("busy_threshold_db");
+      f.value = Math.max(Number(f.min),Math.min(Number(f.max),(f.valueAsNumber || 10)+delta));
+      previewThreshold(); f.focus();
+    });
+  }
+  by("apply-detector").addEventListener("click", async () => {
+    const c = {revision};
+    for (const k of ["rx_filter_hz",...Object.keys(detectorDefaults)]) {
+      const field = by(k);
+      if (!field.reportValidity()) return;
+      c[k] = flags.includes(k) ? field.checked : Number(field.value);
+    }
+    by("controls").disabled = true;
+    try {
+      const saved = await call("set-detector", c);
+      revision = saved.revision;
+      by("detector-message").textContent = `Saved · ${saved.busy_threshold_db} dB busy threshold. The gateway applies changes when idle.`;
+    } catch (e) { by("detector-message").textContent = String(e.message || e); }
+    finally { by("controls").disabled = false; enabled(); refresh(); }
+  });
   by("gateway-form").addEventListener("submit", async event => {
     event.preventDefault();
     const c = {revision};
@@ -282,10 +378,10 @@
       else by(key).value = value;
     }
     enabled();
-    by("message").textContent = "Detector defaults selected. Save settings to apply.";
+    by("detector-message").textContent = "Detector defaults selected. Apply detector settings to use them.";
   });
   for (const k of ["busy_threshold_db","busy_hysteresis_db"]) by(k).addEventListener("input", previewThreshold);
   for (const k of ["scan","probes","busy_detect"]) by(k).addEventListener("change", enabled);
   by("answer").addEventListener("change", enabled); by("beacon").addEventListener("change", enabled);
-  refresh(); setInterval(refresh, 5000); document.addEventListener("visibilitychange", refresh);
+  refresh(); setInterval(refresh, 3000); document.addEventListener("visibilitychange", refresh);
 })();

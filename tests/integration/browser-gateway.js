@@ -26,6 +26,11 @@ const {chromium} = require("playwright");
           const value = JSON.parse(stdin);
           assert.equal(value.revision, profile.revision);
           profile = {...value, revision: value.revision + 1}; data = profile; saves++;
+        } else if (args[0] === "set-detector") {
+          const patch = JSON.parse(stdin);
+          assert.deepEqual(Object.keys(patch).sort(), [...Object.keys(detector),"rx_filter_hz","revision"].sort());
+          assert.equal(patch.revision,profile.revision);
+          profile = {...profile,...patch,revision:profile.revision+1}; data = profile;
         } else if (args[0] === "audio-check") {
           data = {ts:Date.now()/1000,dial:10135000,rms_dbfs:-24.1,peak_dbfs:-12,clipped:0,samples:16000,
             strongest_band_hz:1425,band_spread_db:3.2};
@@ -81,6 +86,7 @@ const {chromium} = require("playwright");
     assert.equal(await dial.inputValue(), "10.135001");
     await dial.fill("10.135");
     assert.equal(await page.locator("#measure-audio").isDisabled(), true);
+    await page.getByText("Receiver filter and detector timing",{exact:true}).click();
     await page.locator("#busy_detect").uncheck();
     assert.equal(await page.locator("#busy_threshold_db").isDisabled(), true);
     await page.locator("#answer").check();
@@ -111,9 +117,11 @@ const {chromium} = require("playwright");
     assert.equal(await page.locator("#answer").isChecked(), true);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     assert.equal(await page.locator("#channel-state").innerText(),"Busy");
+    await page.getByText("Modem transitions and audio checks",{exact:true}).click();
     assert.ok((await page.locator("#detector-reading").innerText()).includes("-48.6 dB"));
     assert.ok((await page.locator("#filter-reading").innerText()).includes("2,800 Hz"));
     await page.locator("#measure-audio").click(); await page.getByText(/RMS -24.1 dBFS/).waitFor();
+    await page.getByText("Receiver filter and detector timing",{exact:true}).click();
     await page.locator("#detector-reset").click(); assert.equal(saves,1);
     assert.equal(await page.locator("#busy_threshold_db").inputValue(),"10");
     assert.equal(await page.locator("#rx_filter_hz").inputValue(),"2800");
@@ -129,6 +137,20 @@ const {chromium} = require("playwright");
       if (format==="json") assert.equal(JSON.parse(content).contacts[0].stats.host_bps,48);
       else { assert.ok(content.includes('"stats_host_bps"')); assert.ok(content.includes('"K2ABC"')); }
     }
+    live.busy = null; live.detector_edge = null; live.updated = Date.now()/1000;
+    live.meter = {ts:live.updated,floor_db:-60,peak_db:-56.8,peak_hz:1425,excess_db:3.2,history:[[Math.floor(live.updated),3.2]]};
+    await page.reload(); await page.locator("#channel-state").filter({hasText:"Below busy threshold"}).waitFor();
+    assert.equal(await page.locator("#meter-value").innerText(),"3.2");
+    assert.match(await page.locator("#meter-margin").innerText(),/10.8 dB below/);
+    await dial.fill("bad dial");
+    await page.locator("#threshold-down").click();
+    assert.match(await page.locator("#threshold-preview").innerText(),/9.8 dB below/);
+    await page.locator("#apply-detector").click(); await page.getByText(/Saved · 13 dB/).waitFor();
+    assert.equal(profile.busy_threshold_db,13); assert.equal(profile.frequency,10135000);
+    assert.equal(await dial.inputValue(),"bad dial");
+    live.updated = Date.now()/1000; live.meter.ts = live.updated-15;
+    await page.reload(); await page.getByText("No fresh receive spectrum from Mercury.").waitFor();
+    assert.equal(await page.locator("#meter-value").innerText(),"—");
     // Reload an older out-of-range profile without rescaling it. A station
     // without Hamlib ranges can still explicitly configure LF or microwave dials.
     profile.frequency = 10135; ranges = [];

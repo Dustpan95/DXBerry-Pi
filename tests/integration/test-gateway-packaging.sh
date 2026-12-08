@@ -19,7 +19,7 @@ loop=$(losetup --find --show --read-only --partscan "$work/image")
 udevadm settle
 mount -t ext4 -o ro,noload "${loop}p2" "$work/root"
 tar -xzf "$out/dxberry-pi-$version.tar.gz" -C "$work"
-for file in VERSION bin/dxberryd bin/dxberry-gateway lib/mercury_gateway{,_host,_bridge,_discovery,_detector}.py \
+for file in VERSION bin/dxberryd bin/dxberry-gateway lib/mercury_gateway{,_host,_bridge,_discovery,_detector,_spectrum}.py \
     lib/apps/{mercury,mercurygw}.sh templates/dxberry-mercury-gateway@.service share/apps.tsv; do
   cmp "$work/root/opt/dxberry/$file" "$work/dxberry/$file"
 done

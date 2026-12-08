@@ -12,6 +12,7 @@ import time
 
 import mercury_gateway_discovery as discovery
 import mercury_gateway_detector as detector
+import mercury_gateway_spectrum as spectrum
 from mercury_gateway import CALL, GRID, atomic, in_schedule, supports_beacon, validate
 
 MODULATION = {1: "DATAC1", 3: "DATAC3", 4: "DATAC4", 15: "DATAC15", 16: "DATAC16",
@@ -172,7 +173,7 @@ def check_audio(c, env):
             raise ValueError("Waiting for the registered radio audio " + kind + ".")
 
 
-def ini(c, announcement_ptt=False):
+def ini(c, announcement_ptt=False, *, live_meter=False):
     # Every key comes from the gateway profile. No interactive Mercury keys or
     # station encryption keys are read. The modem's own beacon is the only timer.
     ptt = "hamlib" if c["answer"] or announcement_ptt else "none"
@@ -183,8 +184,10 @@ sound_system = pulse
 input_device = default
 output_device = default
 arq_tcp_base_port = {PORT}
-ui_enabled = false
-waterfall_enabled = false
+ui_enabled = {str(live_meter).lower()}
+ui_port = {spectrum.PORT}
+ui_protocol = ws
+waterfall_enabled = {str(live_meter).lower()}
 verbose = true
 [ptt]
 method = {ptt}
@@ -247,17 +250,23 @@ class Host:
         self.state = "Starting modem"
         self.stats = {}
         self.channel_busy = None
+        self.meter = spectrum.SpectrumMeter()
         self.detector_edge = None
         self.last_edge_stored = None
         self.rx_filter = None
         self.last_saved = 0
         self.stopping = False
 
+    def receiving(self):
+        return (self.ready and self.keyed is None and not self.peer and not self.hold and not self.stopping
+                and self.state in ("Listening", "Monitoring", "Discovery visit"))
+
     def publish(self, force=False):
         if not force and time.monotonic() - self.last_saved < 2:
             return
         self.last_saved = time.monotonic()
         atomic(self.station.live, dict(state=self.state, peer=self.peer, busy=self.channel_busy,
+               meter=self.meter.snapshot() if self.receiving() else {"reason": "Paused during radio activity"},
                detector=detector.settings(self.c), detector_edge=self.detector_edge, rx_filter_hz=self.rx_filter,
                updated=int(time.time()), stats=self.stats, keyed=self.keyed is not None,
                dial=self.visits.dial, home=self.profile["frequency"], visit=self.visit, away=self.away,
@@ -678,6 +687,7 @@ class Host:
             if b"channel " in line and b"floor=" in line:
                 edge = detector.transition(line)
                 if edge:
+                    self.meter.floor = edge["floor_db"]
                     self.detector_edge = dict(ts=int(time.time()), **edge)
                     now = time.monotonic()
                     if self.last_edge_stored is None or now - self.last_edge_stored >= 30:
@@ -742,7 +752,7 @@ class Host:
     async def run(self, env):
         cfg = self.station.runtime / "gateway.ini"
         announce = self.away and (self.probe is not None or self.profile["announcements"] != "off")
-        cfg.write_text(ini(self.c, announcement_ptt=announce))
+        cfg.write_text(ini(self.c, announcement_ptt=announce, live_meter=self.c["busy_detect"]))
         for name in ("permit", "request", "inhibit", "probe-request", "probe-ptt"):
             (self.station.runtime / name).unlink(missing_ok=True)
         if self.away:
@@ -770,6 +780,8 @@ class Host:
             await asyncio.wait_for(self.startup(rd), 15)
             tasks.extend(asyncio.create_task(coro) for coro in (self.controls(rd), self.payloads(data)))
             tasks.append(asyncio.create_task(self.broadcast_rx()))
+            if self.c["busy_detect"]:
+                tasks.append(asyncio.create_task(spectrum.watch(self)))
             tasks.append(asyncio.create_task(self.guard(env)))
             done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
             for task in done:

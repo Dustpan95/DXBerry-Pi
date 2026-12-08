@@ -6,6 +6,7 @@ import time
 import datetime as dt
 import json
 import sys
+import struct
 import tempfile
 import unittest
 from pathlib import Path
@@ -14,6 +15,7 @@ from unittest.mock import AsyncMock, Mock, patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "provision/lib"))
 import mercury_gateway as gateway
 import mercury_gateway_detector as detector
+import mercury_gateway_spectrum as spectrum
 import mercury_gateway_discovery as discovery
 from mercury_gateway_bridge import ptt_value
 from mercury_gateway_host import DialMismatch, Host, MODULATION, dial_ok, ini, require_dial, supervise, tune
@@ -84,6 +86,42 @@ class GatewayTests(unittest.TestCase):
             saved = self.st.save(dict(old, revision=c["revision"]), False, False)
         self.assertEqual((saved["busy_threshold_db"], saved["rx_filter_hz"]), (14, 2800))
         self.assertEqual(discovery.report(self.st, True)["station"]["detector"]["busy_threshold_db"], 14)
+
+    def test_detector_only_save_preserves_rest_and_checks_revision(self):
+        old = self.st.save(dict(self.c, answer=True, posts=True), False, True)
+        controls = dict(detector.settings(old), rx_filter_hz=0, revision=old["revision"], busy_threshold_db=14)
+        with patch.object(gateway, "detector_keys", return_value=list(detector.DEFAULTS)):
+            saved = self.st.save(controls, False, True, detector_only=True)
+            self.assertEqual(saved, dict(old,revision=old["revision"]+1,busy_threshold_db=14))
+            with self.assertRaisesRegex(ValueError,"another window"):
+                self.st.save(controls,False,True,detector_only=True)
+            for request in ({"revision":saved["revision"]},dict(controls,frequency=12345)):
+                with self.assertRaisesRegex(ValueError,"receiver settings"):
+                    self.st.save(request,False,True,detector_only=True)
+
+    def test_live_spectrum_tracks_quiet_noise_and_tone_without_events(self):
+        def wire(levels):
+            return struct.pack("<4sHH512f", b"YRCM",512,8000,*levels)
+        m = spectrum.SpectrumMeter()
+        now = time.monotonic()
+        floor = [-60.0]*512
+        m.update(wire(floor),None,now,120)
+        self.assertEqual(m.snapshot()["excess_db"],0)
+        tone = floor.copy()
+        tone[190:210] = [-42.0]*20
+        m.update(wire(tone),None,now+.05,121)
+        self.assertGreater(m.snapshot()["excess_db"],15)
+        self.assertAlmostEqual(m.snapshot()["peak_hz"],1550,delta=100)
+        self.assertEqual(m.snapshot()["floor_db"],-60)
+        with patch("mercury_gateway_spectrum.time.monotonic", return_value=now+5):
+            self.assertIn("reason",m.snapshot())
+        m.update(wire([-230.0]*512),False,now+.1,122)
+        self.assertIn("silence",m.snapshot()["reason"])
+        for invalid in (b"",wire(floor)[:-4],wire([float("nan")]*512)):
+            self.assertEqual(spectrum.passband(invalid),[])
+        m.reset("New dial")
+        self.assertIsNone(m.floor)
+        self.assertNotIn("excess_db",m.snapshot())
 
     def test_detector_limits_and_transmission_interlocks(self):
         with patch.object(gateway, "detector_keys", return_value=list(detector.DEFAULTS)):

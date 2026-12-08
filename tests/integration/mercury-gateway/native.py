@@ -84,16 +84,26 @@ async def trial():
             "--format=s16le","--device=PEER","--latency-msec=100", stdin=asyncio.subprocess.PIPE)
         processes.append(player)
         os.environ["GW_OWNER"] = "mercurygw"
-        feed = asyncio.create_task(player.communicate(waveform(3) + waveform(9,14000) + waveform(12)))
+        feed = asyncio.create_task(player.communicate(waveform(8) + waveform(12,14000) + waveform(12)))
         def edge(verdict):
             v = st.report()["live"]
             e = v.get("detector_edge") or {}
             return e if v.get("busy") == (verdict == "BUSY") and e.get("verdict") == verdict else None
+        def measured(above):
+            v = st.report()["live"]
+            m = v.get("meter") or {}
+            if m.get("excess_db") is not None and (m["excess_db"] >= profile["busy_threshold_db"]) == above:
+                return m
+        quiet = await wait_for(lambda: measured(False),time.monotonic()+8,"live quiet-channel reading")
+        assert quiet["floor_db"] < 100 and quiet["history"]
         busy = await wait_for(lambda: edge("BUSY"), time.monotonic()+18, "native busy transition")
         assert abs(busy["peak_hz"]-1500) < 180 and busy["bands_over"] > 0, busy
+        loud = await wait_for(lambda: measured(True),time.monotonic()+5,"live level above busy threshold")
+        assert abs(loud["peak_hz"]-1500) < 180 and loud["excess_db"] > quiet["excess_db"]+6
         audio_check = await asyncio.to_thread(sample_audio,st)
         assert audio_check["clipped"] == 0 and audio_check["samples"] == 16000 and audio_check["peak_dbfs"] > -50
         await wait_for(lambda: edge("CLEAR"), time.monotonic()+17, "native clear transition")
+        await wait_for(lambda: measured(False),time.monotonic()+6,"live level below threshold after carrier")
         await asyncio.wait_for(feed, 18)
         assert player.returncode == 0
         print("Native busy and clear measurements and independent receive-only audio check verified.")

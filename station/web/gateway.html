@@ -8,9 +8,54 @@
 <body><main class="automation gateway">
   <header><a href="/#dashboard">Radio desk</a><h1>Mercury HF gateway <span id="radio-name" class="host"></span></h1></header>
   <section class="card" aria-labelledby="station-heading"><div class="top"><h2 id="station-heading">Station activity</h2><strong id="state" role="status">Connecting…</strong></div>
-    <p id="assignment"></p><a href="#channel-heading">Check or adjust the channel detector</a><dl id="metrics"></dl><p id="last-seen" class="muted"></p>
+    <p id="assignment"></p><details><summary>Station details</summary><dl id="metrics"></dl><p id="last-seen" class="muted"></p></details>
   </section>
   <form id="gateway-form"><fieldset id="controls" disabled>
+    <section class="card meter-card" aria-labelledby="channel-heading">
+      <div class="top"><h2 id="channel-heading">Channel detector</h2><strong id="channel-state">Connecting</strong></div>
+      <div class="meter-face">
+        <span>Peak above estimated noise floor</span>
+        <div class="meter-value"><output id="meter-value">—</output> <span>dB</span></div>
+        <p id="meter-margin">Connecting to the assigned modem…</p>
+        <canvas id="meter-trend" height="104" role="img" aria-label="Peak above the estimated noise floor over the last minute, with busy and clear thresholds"></canvas>
+        <div class="meter-scale"><span>60 seconds ago</span><span>Now</span></div>
+      </div>
+      <dl id="meter-levels"></dl>
+      <div class="threshold-edit">
+        <label for="busy_threshold_db">Busy threshold <span class="hint">(dB above floor)</span></label>
+        <div class="threshold-actions">
+          <button type="button" class="btn" id="threshold-down" aria-label="Lower busy threshold by one decibel">−</button>
+          <input type="number" id="busy_threshold_db" inputmode="numeric" min="3" max="40" required aria-describedby="threshold-preview">
+          <button type="button" class="btn" id="threshold-up" aria-label="Raise busy threshold by one decibel">+</button>
+          <button type="button" class="btn primary" id="apply-detector">Apply detector settings</button>
+        </div>
+        <p id="threshold-preview"></p><p id="detector-message" role="status"></p>
+      </div>
+      <p id="detector-applied" class="hint"></p>
+      <details><summary>Receiver filter and detector timing</summary>
+
+      <label>Radio receive filter (Hz)<input id="rx_filter_hz" type="number" min="1" max="99999" placeholder="Use radio setting" aria-describedby="filter-help"></label>
+      <p id="filter-help" class="hint">Leave blank to use the radio’s filter, or enter a width your radio supports. Mercury checks audio across 300–2700 Hz even with a 500 Hz modem bandwidth. A narrow receive filter can make band noise register as busy.</p>
+      <label><input type="checkbox" id="busy_detect"> Enable channel detection</label>
+      <p class="hint" id="detector-help"></p>
+      <div class="timer-pair">
+        <label>Clear margin (hysteresis, dB)<input type="number" id="busy_hysteresis_db" min="0" max="20" required></label>
+        <label>Time to declare busy (ms)<input type="number" id="busy_on_debounce_ms" min="0" max="5000" required></label>
+        <label>Time to declare clear (ms)<input type="number" id="busy_hang_ms" min="0" max="10000" required></label>
+      </div>
+      <p class="hint">A higher threshold requires a stronger signal to declare busy. <span id="release-level"></span></p>
+      <label><input type="checkbox" id="busy_reseed_on_hop"> Relearn the noise floor when listening is paused for a channel change</label>
+        <button type="button" class="btn small" id="detector-reset">Restore detector defaults</button>
+      </details>
+      <details><summary>Modem transitions and audio checks</summary>
+      <h3>Last measured change</h3>
+      <p id="detector-time"></p><dl id="detector-reading"></dl>
+      <h3>Receive audio</h3>
+      <p id="filter-reading"></p>
+      <button type="button" class="btn small" id="measure-audio" disabled>Measure receive audio</button>
+      <p id="audio-result" role="status">Sample two seconds from the assigned radio to check input level, clipping and passband shape.</p>
+      </details>
+    </section>
     <section class="card"><h2>Operating profile</h2>
       <div class="timer-pair"><label>Station callsign<input id="callsign" maxlength="9" required></label>
       <label>Maidenhead grid<input id="grid" maxlength="6" required></label></div>
@@ -24,31 +69,6 @@
       <p class="hint">Leave this off to monitor. Replies require simplex operation and a PTT method DXBerry can release.</p>
       <label>Public station bulletin<textarea id="bulletin" rows="3" maxlength="480"></textarea></label>
       <label><input id="posts" type="checkbox"> Allow callers to post short public messages</label>
-    </section>
-    <section class="card" aria-labelledby="channel-heading">
-      <div class="top"><h2 id="channel-heading">Channel detector</h2><strong id="channel-state">Awaiting modem</strong></div>
-      <p id="detector-applied" class="hint"></p>
-      <h3>Last measured change</h3>
-      <p id="detector-time"></p><dl id="detector-reading"></dl>
-      <h3>Receive audio</h3>
-      <p id="filter-reading"></p>
-      <button type="button" class="btn small" id="measure-audio" disabled>Measure receive audio</button>
-      <p id="audio-result" role="status">Sample two seconds from the assigned radio to check input level, clipping and passband shape.</p>
-      <h3>Receiver and detector settings</h3>
-      <label>Radio receive filter (Hz)<input id="rx_filter_hz" type="number" min="1" max="99999" placeholder="Use radio setting" aria-describedby="filter-help"></label>
-      <p id="filter-help" class="hint">Leave blank to use the radio’s filter, or enter a width your radio supports. Mercury checks audio across 300–2700 Hz even with a 500 Hz modem bandwidth. A narrow receive filter can make band noise register as busy.</p>
-      <label><input type="checkbox" id="busy_detect"> Enable channel detection</label>
-      <p class="hint" id="detector-help"></p>
-      <div class="timer-pair">
-        <label>Busy threshold (dB above noise floor)<input type="number" id="busy_threshold_db" min="3" max="40" required></label>
-        <label>Clear margin (hysteresis, dB)<input type="number" id="busy_hysteresis_db" min="0" max="20" required></label>
-        <label>Time to declare busy (ms)<input type="number" id="busy_on_debounce_ms" min="0" max="5000" required></label>
-        <label>Time to declare clear (ms)<input type="number" id="busy_hang_ms" min="0" max="10000" required></label>
-      </div>
-      <p class="hint">A higher threshold requires a stronger signal to declare busy. <span id="release-level"></span></p>
-      <label><input type="checkbox" id="busy_reseed_on_hop"> Relearn the noise floor when listening is paused for a channel change</label>
-      <div class="actions"><button type="button" class="btn small" id="detector-reset">Restore detector defaults</button></div>
-      <p class="hint">Save settings below to apply. A detector or filter adjustment restarts the listening modem once the channel has no active call.</p>
     </section>
     <section class="card"><h2>Operating hours</h2>
       <label>Time zone<input id="timezone" list="zones" required><datalist id="zones"></datalist></label>
