@@ -682,7 +682,7 @@ test_apps_mercury_gateway_standalone_modem_install_and_update() (
   local DXB_ETC_APT=$TEST_TMP/etc/apt DXB_SHARE=$DXB_ROOT/provision/share
   mkdir -p "$DXB_ETC_APT/preferences.d" "$DXB_ETC_APT/sources.list.d"
   assert_ok dxb_apps_install mercurygw > /dev/null
-  assert_file_contains "$TEST_TMP/calls" "--no-upgrade pulseaudio pulseaudio-utils socat python3 mercury"
+  assert_file_contains "$TEST_TMP/calls" "--no-upgrade pulseaudio pulseaudio-utils socat python3 python3-websockets mercury"
   assert_file_not_contains "$TEST_TMP/calls" "mercury-ui"
   assert_file_not_contains "$TEST_TMP/calls" "tigervnc"
   AP_INSTALLED="mercury=1.9" AP_CANDIDATE=2.0
