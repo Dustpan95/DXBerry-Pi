@@ -7,9 +7,6 @@
 </head>
 <body><main class="automation gateway">
   <header><a href="/#dashboard">Radio desk</a><h1>Mercury HF gateway <span id="radio-name" class="host"></span></h1></header>
-  <section class="card" aria-labelledby="station-heading"><div class="top"><h2 id="station-heading">Station activity</h2><strong id="state" role="status">Connecting…</strong></div>
-    <p id="assignment"></p><details><summary>Station details</summary><dl id="metrics"></dl><p id="last-seen" class="muted"></p></details>
-  </section>
   <form id="gateway-form"><fieldset id="controls" disabled>
     <section class="card meter-card" aria-labelledby="channel-heading">
       <div class="top"><h2 id="channel-heading">Channel detector</h2><strong id="channel-state">Connecting</strong></div>
@@ -56,6 +53,9 @@
       <p id="audio-result" role="status">Sample two seconds from the assigned radio to check input level, clipping and passband shape.</p>
       </details>
     </section>
+    <section class="card" aria-labelledby="station-heading"><div class="top"><h2 id="station-heading">Station activity</h2><strong id="state" role="status">Connecting…</strong></div>
+    <p id="assignment"></p><details><summary>Station details</summary><dl id="metrics"></dl><p id="last-seen" class="muted"></p></details>
+  </section>
     <section class="card"><h2>Operating profile</h2>
       <div class="timer-pair"><label>Station callsign<input id="callsign" maxlength="9" required></label>
       <label>Maidenhead grid<input id="grid" maxlength="6" required></label></div>

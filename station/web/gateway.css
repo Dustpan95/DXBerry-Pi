@@ -21,10 +21,10 @@
 #meter-trend { display: block; width: 100%; height: 104px; }
 .meter-scale { display: flex; justify-content: space-between; color: #b0cbcd; font-size: .8rem; }
 .threshold-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
-.threshold-actions input { width: 4.5rem; text-align: center; font: 600 1.1rem var(--font-mono); }
+.threshold-actions input { width: 4.5rem; min-height: 2.65rem; color: var(--text); background: var(--card); border: 1px solid var(--line); border-radius: 5px; text-align: center; font: 600 1.1rem var(--font-mono); }
 .threshold-actions .btn { min-height: 2.65rem; }
 .threshold-actions .btn:not(.primary) { min-width: 2.65rem; }
 .threshold-edit { padding-block: .25rem; border-block: 1px solid var(--line); }
-.threshold-edit label { font-weight: 600; }
+.gateway .threshold-edit label[for] { display: flex; align-items: baseline; flex-wrap: wrap; gap: .35rem; font-weight: 600; }
 #threshold-preview { margin: .5rem 0; }
 #detector-message:empty { display: none; }
