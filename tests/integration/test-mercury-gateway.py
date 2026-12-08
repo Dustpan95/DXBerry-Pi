@@ -113,6 +113,15 @@ class GatewayTests(unittest.TestCase):
         self.assertGreater(m.snapshot()["excess_db"],15)
         self.assertAlmostEqual(m.snapshot()["peak_hz"],1550,delta=100)
         self.assertEqual(m.snapshot()["floor_db"],-60)
+        self.assertFalse(m.snapshot()["anchored"])
+        # A sudden broadband change before any native transition must not leave
+        # the meter comparing a full receiver signal to a stale start-up floor.
+        m.update(wire([-35.0]*512),None,now+.08,121)
+        self.assertEqual(m.snapshot()["excess_db"],0)
+        m.anchor(-38)
+        m.update(wire([-35.0]*512),True,now+.10,121)
+        self.assertTrue(m.snapshot()["anchored"])
+        self.assertAlmostEqual(m.snapshot()["excess_db"],3,delta=.1)
         with patch("mercury_gateway_spectrum.time.monotonic", return_value=now+5):
             self.assertIn("reason",m.snapshot())
         m.update(wire([-230.0]*512),False,now+.1,122)

@@ -37,9 +37,14 @@ class SpectrumMeter:
 
     def reset(self, reason):
         self.floor = None
+        self.anchored = False
         self.reading = None
         self.reason = reason
         self.last_frame = None
+
+    def anchor(self, floor):
+        self.floor = floor
+        self.anchored = True
 
     def update(self, frame, busy, now, stamp):
         bands = passband(frame)
@@ -51,7 +56,10 @@ class SpectrumMeter:
             self.reason = "No receive audio · digital silence"
             return
         candidate = sorted(value for value, _ in bands)[len(bands)//4]
-        if self.floor is None:
+        if not self.anchored:
+            # Before a measured transition the modem's internal floor is unknown.
+            # Use the current quieter bands. A slow tracker seeded from startup
+            # silence can otherwise stay tens of dB below the real noise.
             self.floor = candidate
         else:
             # Mercury's asymmetric lower-quartile tracker runs at up to 20 Hz.
@@ -62,7 +70,7 @@ class SpectrumMeter:
         self.last_frame = now
         excess = round(peak-self.floor, 1)
         self.reading = dict(ts=stamp, floor_db=round(self.floor,1), peak_db=round(peak,1),
-                            peak_hz=freq, excess_db=excess)
+                            peak_hz=freq, excess_db=excess, anchored=self.anchored)
         self.reason = None
         second = int(stamp)
         if self.history and self.history[-1][0] == second:

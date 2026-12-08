@@ -129,7 +129,7 @@
       `${distance(m.excess_db,d.busy_threshold_db)} the active ${d.busy_threshold_db} dB busy threshold` :
       (measuringRX ? (m?.reason || "No fresh receive spectrum from Mercury.") : status);
     metrics("meter-levels", liveMeter ? [["Peak band",fixed(m.peak_db)+" dB at "+m.peak_hz+" Hz"],
-      ["Estimated floor",fixed(m.floor_db)+" dB"],["Sample time",new Date(m.ts*1000).toLocaleTimeString()]] : []);
+      [m.anchored ? "Tracked floor estimate" : "Quiet-band floor estimate",fixed(m.floor_db)+" dB"],["Sample time",new Date(m.ts*1000).toLocaleTimeString()]] : []);
     drawTrend(liveMeter,runningDetector);
     previewThreshold();
     by("detector-applied").textContent = fresh && d.busy_detect ?

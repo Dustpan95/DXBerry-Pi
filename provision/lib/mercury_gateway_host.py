@@ -687,7 +687,7 @@ class Host:
             if b"channel " in line and b"floor=" in line:
                 edge = detector.transition(line)
                 if edge:
-                    self.meter.floor = edge["floor_db"]
+                    self.meter.anchor(edge["floor_db"])
                     self.detector_edge = dict(ts=int(time.time()), **edge)
                     now = time.monotonic()
                     if self.last_edge_stored is None or now - self.last_edge_stored >= 30:
