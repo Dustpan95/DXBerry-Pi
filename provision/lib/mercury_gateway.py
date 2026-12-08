@@ -127,16 +127,23 @@ class Station:
         except FileNotFoundError:
             return defaults()
 
-    def save(self, config, beacon_capable, ptt):
+    def save(self, config, beacon_capable, ptt, detector_only=False):
         with (self.home / "settings.lock").open("a") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
             if isinstance(config, dict):
                 current = self.read()
+                if detector_only:
+                    allowed = detector.DEFAULTS.keys() | {"rx_filter_hz", "revision"}
+                    if config.keys() != allowed:
+                        raise ValueError("Invalid receiver settings. Reload the page.")
+                    config = dict(current, **config)
                 config = {"rx_filter_hz": current["rx_filter_hz"], **detector.settings(current),
                           **{k: current[k] for k in discovery.DISCOVERY}, **config}
             config = validate(config, beacon_capable, ptt)
             if config["revision"] != self.read()["revision"]:
                 raise ValueError("Settings changed in another window. Reload before saving.")
+            if detector_only and config == current:
+                return current
             config["revision"] += 1
             atomic(self.config, config)
             return config
@@ -183,7 +190,7 @@ class Station:
                 row["stats"] = json.loads(row["stats"] or "{}")
             heard = [dict(r) for r in db.execute("SELECT * FROM heard ORDER BY seen DESC LIMIT 50")]
             posts = [dict(r) for r in db.execute("SELECT * FROM posts ORDER BY id DESC LIMIT 30")]
-        return dict(profile=self.read(), live=live, history=history, heard=heard, posts=posts, **discovery.report(self),
+        return dict(reported_at=time.time(), profile=self.read(), live=live, history=history, heard=heard, posts=posts, **discovery.report(self),
                     beacon_supported=supports_beacon(), detector_keys=detector_keys(), owner=os.getenv("GW_OWNER", ""))
 
 
@@ -239,11 +246,11 @@ def main(args):
         atomic(station.runtime / "request", dict(dial=live["dial"], revision=profile["revision"],
                visit=live["visit"], expires=time.monotonic() + 5))
         result = {"requested": True}
-    elif action == "set":
+    elif action in ("set", "set-detector"):
         raw = sys.stdin.buffer.read(8193)
         if len(raw) > 8192:
             raise ValueError("Settings are too large.")
-        result = station.save(json.loads(raw), supports_beacon(), ptt)
+        result = station.save(json.loads(raw), supports_beacon(), ptt, detector_only=action=="set-detector")
     elif action == "check":
         validate(station.read(), supports_beacon(), ptt)
         result = {"ok": True}

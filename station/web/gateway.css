@@ -9,3 +9,22 @@
 .gateway td, .gateway th { text-align: left; padding: .5rem; }
 .gateway .card > div:has(table) { overflow-x: auto; }
 .gateway #state { overflow-wrap: anywhere; }
+
+.gateway details { margin-top: .85rem; }
+.gateway summary { cursor: pointer; font-weight: 600; padding-block: .35rem; }
+.meter-card .top h2 { font-size: 1.15rem; margin: 0; }
+.meter-card #channel-state { text-align: right; }
+.meter-face { background: #10242c; color: #e3f4f2; padding: 1rem 1.2rem .65rem; border-radius: 6px; }
+.meter-value { font: 500 clamp(2.2rem,8vw,3.2rem)/1.2 var(--font-mono); margin-top: .25rem; }
+.meter-value span { font-size: .45em; color: #b0cbcd; }
+#meter-margin { margin: .35rem 0; }
+#meter-trend { display: block; width: 100%; height: 104px; }
+.meter-scale { display: flex; justify-content: space-between; color: #b0cbcd; font-size: .8rem; }
+.threshold-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
+.threshold-actions input { width: 4.5rem; min-height: 2.65rem; color: var(--text); background: var(--card); border: 1px solid var(--line); border-radius: 5px; text-align: center; font: 600 1.1rem var(--font-mono); }
+.threshold-actions .btn { min-height: 2.65rem; }
+.threshold-actions .btn:not(.primary) { min-width: 2.65rem; }
+.threshold-edit { padding-block: .25rem; border-block: 1px solid var(--line); }
+.gateway .threshold-edit label[for] { display: flex; align-items: baseline; flex-wrap: wrap; gap: .35rem; font-weight: 600; }
+#threshold-preview { margin: .5rem 0; }
+#detector-message:empty { display: none; }
