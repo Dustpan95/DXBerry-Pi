@@ -47,6 +47,26 @@ def rtty():
     return data.tobytes()
 
 
+def maritime_text():
+    # CCIR 476, 100 baud / 170 Hz. Each character is repeated 280 ms later.
+    alphabet = {"D":0x53, "E":0x56, "F":0x1b, "I":0x4d, "L":0x65, "O":0x71,
+                "S":0x4b, "T":0x74, " ":0x5c, "\n":0x6c}
+    alpha, rep = 0x0f, 0x66
+    codes = [0x5a] + [alphabet[ch] for ch in "TEST FIELD TEST\n" * 3]
+    slots = [rep, alpha] * 40
+    for i, code in enumerate(codes + [0x6a, 0x6a]):
+        slots.extend((code, codes[i - 2] if i >= 2 else alpha))
+    samples = array.array("h")
+    phase = 0
+    for slot in slots:
+        for bit in range(7):
+            delta = 2 * math.pi * (1085 if slot & (1 << bit) else 915) / 8000
+            for _ in range(80):
+                phase += delta
+                samples.append(round(10000 * math.sin(phase)))
+    return samples.tobytes()
+
+
 def receive_chart(rpc, directory):
     # A 120-lines-per-minute IOC 576 chart with alternating vertical bars.
     rpc.modem.set_carrier(1900)
@@ -96,12 +116,23 @@ def run():
                 first = await_value(lambda: snapshot(rpc))
                 assert {"RTTY", "WEFAX576", "MFSK16"} <= set(first["choices"]), first
                 await_value(lambda: rpc.main.get_trx_state() == "RX")
-                for mode in ("MFSK16", "WEFAX576", "RTTY"):
+                for mode in ("MFSK16", "WEFAX576", "NAVTEX", "SITORB", "RTTY"):
                     print(f"Switching from {rpc.modem.get_name()} to {mode}", flush=True)
                     info = change(rpc, {"mode": mode, "current": rpc.modem.get_name()})
                     assert info["mode"] == mode and info["state"] == "RX", info
                     if mode == "WEFAX576":
                         receive_chart(rpc, directory)
+                    elif mode == "SITORB":
+                        rpc.modem.set_carrier(1000)
+                        rpc.main.set_squelch(False)
+                        rpc.main.set_afc(False)
+                        rpc.main.set_reverse(False)
+                        subprocess.run(["pacat", "--playback", "--raw", "--rate=8000", "--channels=1",
+                                        "--format=s16le", "--device=RXBENCH"], input=maritime_text(),
+                                       check=True, timeout=35)
+                        await_value(lambda: "FIELD TEST" in snapshot(rpc)["text"], timeout=6)
+                        assert rpc.main.get_trx_state() == "RX"
+                        print("Decoded a CCIR 476 SITOR-B bulletin from reference audio.", flush=True)
                 for payload in ({"mode": "RTTY", "current": "WEFAX288"}, {"mode": "EXEC", "current": "RTTY"}):
                     try:
                         change(rpc, payload)

@@ -4,7 +4,7 @@ import sys
 import time
 from xmlrpc.client import Fault, ProtocolError, ServerProxy, Transport
 
-MODES = ("RTTY", "WEFAX576", "WEFAX288", "MFSK16", "MFSK32", "MFSK64", "MFSK128")
+MODES = ("RTTY", "WEFAX576", "WEFAX288", "MFSK16", "MFSK32", "MFSK64", "MFSK128", "NAVTEX", "SITORB")
 
 
 class LocalTransport(Transport):
@@ -76,7 +76,7 @@ def change(rpc, request):
         raise ValueError("This fldigi session does not offer the selected mode.")
     if rpc.modem.get_name() != request["current"] or rpc.main.get_trx_state() != "RX":
         raise ValueError("The operating mode changed or the radio is not receiving. Refresh before retrying.")
-    if mode.startswith("WEFAX"):
+    if mode.startswith("WEFAX") or mode in ("NAVTEX", "SITORB"):
         rpc.main.rx_only()
     rpc.modem.set_by_name(mode)
     if rpc.modem.get_name() != mode:

@@ -10,7 +10,13 @@
 <a id="archive" class="btn" hidden>Received images</a>
 <a id="desktop" class="btn primary" hidden>Open fldigi waterfall &amp; keyboard</a>
 </section>
-<section id="rtty-panel" class="card" hidden><h2>RTTY receiver</h2>
+<section id="marine" class="card" hidden><h2>Marine bulletin receiver</h2>
+<p id="marine-format"></p>
+<label>Published RF center (kHz) <input id="marine-rf" type="number" min="100" max="30000" step=".001" inputmode="decimal"></label>
+<label>Receiver sideband <select id="marine-side"><option>USB</option><option>LSB</option></select></label>
+<p id="marine-dial" aria-live="polite"></p>
+<a href="https://www.weather.gov/marine/gmdss" rel="noreferrer">Marine broadcast frequencies and schedules</a>
+</section><section id="rtty-panel" class="card" hidden><h2>RTTY receiver</h2>
 <p id="rtty-measure"></p><meter id="rtty-quality" min="0" max="100" aria-label="Decoder signal quality"></meter>
 <div id="rtty-switches" class="actions"></div>
 <form id="rtty-tune"><label>Audio center (Hz)<input id="rtty-carrier" type="number" min="100" max="3500" required></label>
