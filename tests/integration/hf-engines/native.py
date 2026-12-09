@@ -1,4 +1,8 @@
 """Exercise the installed modem engines and full local operating window in isolation."""
+import faulthandler
+faulthandler.enable()
+faulthandler.dump_traceback_later(65,repeat=True)
+print("Starting isolated ARM64 operating test.",flush=True)
 import json
 import os
 from pathlib import Path
@@ -22,6 +26,7 @@ with tempfile.TemporaryDirectory() as td:
     assert not desk.child and not desk.armed
     window.destroy()
     for mode in MODES.values():
+        print("Testing modem",mode,flush=True)
         cfg=root/(mode+".toml")
         cfg.write_text(setup_radio(radio,dict(settings,mode=mode),False))
         loaded=config.load(cfg,environ={"HFMODEM_RIG":"generic"})
