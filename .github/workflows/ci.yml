@@ -39,7 +39,7 @@ jobs:
         run: |
           docker build -t dxberry-freedv - <<'EOF'
           FROM debian:trixie-slim
-          RUN apt-get update && apt-get install -y --no-install-recommends freedv codec2 xdotool xvfb xauth pulseaudio pulseaudio-utils procps python3 && rm -rf /var/lib/apt/lists/*
+          RUN apt-get update && apt-get install -y --no-install-recommends freedv libcodec2-dev gcc libc6-dev xdotool xvfb xauth pulseaudio pulseaudio-utils procps python3 && rm -rf /var/lib/apt/lists/*
           RUN useradd -m bench
           USER bench
           EOF

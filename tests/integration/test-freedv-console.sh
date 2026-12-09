@@ -39,17 +39,5 @@ xvfb-run -a bash -eu -c '
   wait "$wrapper" || true
 ' _ "$cfg"
 if pactl list short sinks | grep -Fw FDV_SPEAKER; then echo "FreeDV left its temporary speaker behind." >&2; exit 1; fi
-# Exercise the Debian Codec2 tools with deterministic speech-band audio at 8 kHz.
-python3 - "$HOME/input.raw" <<'PY'
-import array, math, sys
-with open(sys.argv[1],"wb") as f:
-    array.array("h", [round(8000*math.sin(i*2*math.pi*(350+(i//1600)%4*50)/8000)) for i in range(8000*6)]).tofile(f)
-PY
-freedv_tx 1600 "$HOME/input.raw" "$HOME/modem.raw"
-freedv_rx 1600 "$HOME/modem.raw" "$HOME/decoded.raw"
-python3 - "$HOME/decoded.raw" <<'PY'
-import array, pathlib, sys
-audio=array.array("h"); audio.frombytes(pathlib.Path(sys.argv[1]).read_bytes())
-assert len(audio)>16000 and max(audio)-min(audio)>100
-print("FreeDV 1600 produced decoded voice-band audio, and its native GUI opened on an isolated receiver.")
-PY
+cc -std=c99 -Wall -Werror tests/integration/freedv-voice.c -lcodec2 -o "$HOME/voice-test"
+"$HOME/voice-test"
