@@ -21,7 +21,12 @@ xvfb-run -a bash -eu -c '
   "$PWD/provision/bin/dxberry-freedv-session" &
   wrapper=$!
   trap '\''kill "$wrapper" 2>/dev/null || true'\'' EXIT
-  timeout 60 xdotool search --sync --onlyvisible --class freedv >/dev/null
+  for _ in {1..60}; do
+    kill -0 "$wrapper" || { wait "$wrapper"; exit 1; }
+    if xdotool search --onlyvisible --name "^FreeDV " >/dev/null; then break; fi
+    sleep 1
+  done
+  xdotool search --onlyvisible --name "^FreeDV " >/dev/null
   grep -Fx "soundCard1InDeviceName=BENCH.in" "$1"
   grep -Fx "soundCard1OutDeviceName=FDV_SPEAKER" "$1"
   grep -Fx "soundCard2InDeviceName=none" "$1"

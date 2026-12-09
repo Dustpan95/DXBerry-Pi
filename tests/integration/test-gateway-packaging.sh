@@ -20,7 +20,7 @@ udevadm settle
 mount -t ext4 -o ro,noload "${loop}p2" "$work/root"
 tar -xzf "$out/dxberry-pi-$version.tar.gz" -C "$work"
 for file in VERSION bin/dxberryd bin/dxberry-gateway lib/mercury_gateway{,_host,_bridge,_discovery,_detector,_spectrum,_chat}.py \
-    bin/dxberry-mail bin/dxberry-fldigi lib/{winlink_mail,fldigi_desk}.py lib/apps/{mercury,mercurygw,fldigi,pat}.sh templates/dxberry-mercury-gateway@.service share/apps.tsv; do
+    bin/dxberry-freedv bin/dxberry-freedv-session lib/apps/freedv.sh bin/dxberry-mail bin/dxberry-fldigi lib/{winlink_mail,fldigi_desk}.py lib/apps/{mercury,mercurygw,fldigi,pat}.sh templates/dxberry-mercury-gateway@.service share/apps.tsv; do
   cmp "$work/root/opt/dxberry/$file" "$work/dxberry/$file"
 done
 [[ $(cat "$work/dxberry/VERSION") == "$version" && -x $work/root/opt/dxberry/bin/dxberry-gateway ]]

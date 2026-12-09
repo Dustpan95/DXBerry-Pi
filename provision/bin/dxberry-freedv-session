@@ -4,7 +4,7 @@
 set -eo pipefail
 lib=${DXB_LIB:-/opt/dxberry/lib}
 # shellcheck disable=SC1090
-for part in inifile apps/freedv; do source "$lib/$part.sh"; done
+for part in common inifile apps/freedv; do source "$lib/$part.sh"; done
 : "${PULSE_SERVER:?Missing per-radio sound server}" "${CARD:?Missing radio audio device}" "${RADIO:?Missing radio}"
 export DXB_APPS_HOME=$HOME
 f=$(app_freedv_settings_file "$RADIO")
