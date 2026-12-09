@@ -1,4 +1,4 @@
-"""Inbound-only station host for Mercury's CR-delimited control and raw data sockets."""
+"""Station host for Mercury's CR-delimited control and raw data sockets."""
 import asyncio
 import contextlib
 import json
@@ -10,6 +10,7 @@ import socket
 import subprocess
 import time
 
+from mercury_gateway_chat import Keyboard
 import mercury_gateway_discovery as discovery
 import mercury_gateway_detector as detector
 import mercury_gateway_spectrum as spectrum
@@ -43,6 +44,8 @@ def rig(*commands, address=("127.0.0.1", 4532)):
                 if not raw.endswith(b"\n"):
                     raise RadioOffline("Incomplete response from the radio.")
                 line = raw.decode("ascii").strip()
+                if line == "RPRT -20":
+                    raise RadioOffline("Radio reports power off. Waiting for it to power on.")
                 if line in ("RPRT -5", "RPRT -6"):  # Hamlib timeout or I/O error
                     raise RadioOffline("Waiting for the assigned radio to answer CAT.")
                 if line.startswith("RPRT") and line != "RPRT 0":
@@ -250,6 +253,7 @@ class Host:
         self.state = "Starting modem"
         self.stats = {}
         self.channel_busy = None
+        self.keyboard = Keyboard(self)
         self.meter = spectrum.SpectrumMeter()
         self.detector_edge = None
         self.last_edge_stored = None
@@ -268,7 +272,7 @@ class Host:
         atomic(self.station.live, dict(state=self.state, peer=self.peer, busy=self.channel_busy,
                meter=self.meter.snapshot() if self.receiving() else {"reason": "Paused during radio activity"},
                detector=detector.settings(self.c), detector_edge=self.detector_edge, rx_filter_hz=self.rx_filter,
-               updated=int(time.time()), stats=self.stats, keyed=self.keyed is not None,
+               updated=int(time.time()), keyboard=self.keyboard.view(), stats=self.stats, keyed=self.keyed is not None,
                dial=self.visits.dial, home=self.profile["frequency"], visit=self.visit, away=self.away,
                pending=self.hold, can_probe=self.profile["probes"] and not self.away and not self.blocked(),
                can_announce=self.eligible() and self.profile["announcements"] == "manual",
@@ -286,13 +290,14 @@ class Host:
     def finish(self, reason):
         if self.contact:
             elapsed = max(time.monotonic() - self.started, .001)
-            if self.probe and not self.stats.get("connected"):
+            if (self.probe or self.keyboard.active) and not self.stats.get("connected"):
                 self.stats.update(attempt_s=round(elapsed, 2), duration_s=None, host_bps=None)
             else:
                 self.stats.update(duration_s=round(elapsed, 2), host_bps=round(8 * (self.stats["tx_bytes"] + self.stats["rx_bytes"]) / elapsed, 2))
             with self.station.database() as db:
                 db.execute("UPDATE contacts SET end=?,result=?,stats=? WHERE id=?",
                            (int(time.time()), reason, json.dumps(self.stats), self.contact))
+        self.keyboard.ended(reason)
         self.contact = self.peer = self.started = None
         self.pending.clear()
         self.commands = self.reply_bytes = 0
@@ -330,8 +335,21 @@ class Host:
             self.end_pending("cancelled")
         if self.probe and self.contact and not self.stats.get("connected") and line in ("WRONG", "BUSY") and self.ack is None:
             self.finish("Modem refused connect" if line == "WRONG" else "Channel busy at connect")
+        if line in ("WRONG", "BUSY") and self.keyboard.calling() and self.ack is None:
+            self.finish("Modem refused the call" if line == "WRONG" else "Channel busy at connect")
+            self.state = "Listening"
         if cmd == "CONNECTED" and len(parts) == 4:
             peer, dest, bw = parts[1:]
+            if self.keyboard.calling() and peer == self.c["callsign"]:
+                if dest != self.peer or bw not in ("500", "2300", "2750"):
+                    raise ValueError("Unexpected station answered a keyboard call.")
+                self.stats.update(connected=True, setup_s=round(time.monotonic()-self.started, 2), link_bandwidth=int(bw))
+                self.started = time.monotonic()
+                self.end_pending("connected")
+                self.state = "Keyboard connected"
+                self.keyboard.notice = "Connected to " + dest
+                self.publish(True)
+                return
             if self.probe and self.contact:
                 if peer != self.c["callsign"] or dest != self.probe["call"] or not self.attempted:
                     raise ValueError("Unexpected peer for the operator-directed test.")
@@ -354,11 +372,12 @@ class Host:
             self.hold = False
             self.incoming = self.pend_start = None
             self.begin_contact("In progress")
+            self.keyboard.inbound()
             self.state = "Connected"
             self.reply(self.c["callsign"] + " Mercury gateway. Type HELP.")
         elif cmd == "DISCONNECTED":
             self.end_pending("disconnected")
-            self.finish("No connection" if self.probe and not self.stats.get("connected") else "Disconnected")
+            self.finish("No connection" if (self.probe or self.keyboard.active) and not self.stats.get("connected") else "Disconnected")
             self.state = "Listening" if self.c["answer"] else "Monitoring"
         elif line in ("BUSY ON", "BUSY OFF"):
             self.channel_busy = line.endswith("ON")
@@ -594,6 +613,8 @@ class Host:
             self.hangup()
             return
         self.data.write(payload)
+        if self.keyboard.session and not self.keyboard.active:
+            self.keyboard.lines.append(("board", message))
         self.stats["tx_bytes"] += len(payload)
 
     def on_data(self, chunk):
@@ -602,6 +623,10 @@ class Host:
         self.stats["rx_bytes"] += len(chunk)
         if self.probe:
             return  # Measure the greeting without executing or answering its contents.
+        self.keyboard.receive(chunk)
+        if self.keyboard.active:
+            self.publish()
+            return
         for byte in chunk:
             if byte in (10, 13):
                 if self.pending:
@@ -623,7 +648,10 @@ class Host:
             return
         cmd, _, arg = line.strip().partition(" ")
         cmd = cmd.upper()
-        if cmd == "INFO":
+        if cmd == "CHAT":
+            self.keyboard.notice = self.peer + " requested the keyboard."
+            self.reply("Operator paged. The bulletin board remains available.")
+        elif cmd == "INFO":
             self.reply(self.c["bulletin"] or self.c["callsign"] + " " + self.c["grid"])
         elif cmd == "LIST":
             with self.station.database() as db:
@@ -637,7 +665,7 @@ class Host:
             number = self.station.add_post(self.peer, arg.strip())
             self.reply(f"Saved public message {number}.")
         else:
-            self.reply("INFO / LIST / READ number / " + ("POST public text / " if self.c["posts"] else "") + "BYE")
+            self.reply("INFO / LIST / READ number / " + ("POST public text / " if self.c["posts"] else "") + "CHAT / BYE")
 
     async def startup(self, rd):
         cmds = ["LISTEN OFF", "MYCALL " + self.c["callsign"], "BW" + str(self.c["bandwidth"]),
@@ -730,6 +758,10 @@ class Host:
                 raise ValueError("Modem control heartbeat expired.")
             if self.keyed is not None and time.monotonic() - self.keyed > 75:
                 raise ValueError("Transmit watchdog expired.")
+            if self.keyboard.calling() and time.monotonic() - self.started > 60:
+                self.hangup()
+                if time.monotonic() - self.started > 95:
+                    raise ValueError("Keyboard call timed out.")
             if self.started and time.monotonic() - self.started > 900:
                 self.hangup()
                 if time.monotonic() - self.started > 940:
@@ -782,6 +814,7 @@ class Host:
             tasks.append(asyncio.create_task(self.broadcast_rx()))
             if self.c["busy_detect"]:
                 tasks.append(asyncio.create_task(spectrum.watch(self)))
+            tasks.append(asyncio.create_task(self.keyboard.serve()))
             tasks.append(asyncio.create_task(self.guard(env)))
             done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
             for task in done:
@@ -789,6 +822,7 @@ class Host:
             if tasks[-1] not in done:
                 raise ConnectionError("Mercury stopped or disconnected.")
         finally:
+            self.ready = False
             (self.station.runtime / "permit").unlink(missing_ok=True)
             (self.station.runtime / "probe-ptt").unlink(missing_ok=True)
             for task in tasks:

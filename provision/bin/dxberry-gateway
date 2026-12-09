@@ -6,7 +6,7 @@ lib=${DXB_LIB:-/opt/dxberry/lib}
 # shellcheck disable=SC1090
 for module in common config gps radio apps; do source "$lib/$module.sh"; done
 [[ $# == 3 && $3 == --json && $2 =~ $DXB_RADIO_NAME_RE ]] || exit 2
-case $1 in get|set|set-detector|check|export|announce|probe|audio-check|post) ;; *) exit 2 ;; esac
+case $1 in get|set|set-detector|check|export|announce|probe|keyboard|audio-check|post) ;; *) exit 2 ;; esac
 dxb_radio_load || exit 6
 rec=$(dxb_radio_get "$2") || exit 3
 f="$(dxb_boot_dir)/dxberry.txt"

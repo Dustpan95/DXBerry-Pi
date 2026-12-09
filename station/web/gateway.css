@@ -28,3 +28,14 @@
 .gateway .threshold-edit label[for] { display: flex; align-items: baseline; flex-wrap: wrap; gap: .35rem; font-weight: 600; }
 #threshold-preview { margin: .5rem 0; }
 #detector-message:empty { display: none; }
+
+.contact-console .top { align-items: baseline; }
+.contact-console h2 { margin: 0; }
+.contact-actions { display: flex; flex-wrap: wrap; align-items: end; gap: .5rem; }
+.contact-actions label { flex: 1 1 12rem; }
+.contact-actions .btn { margin-bottom: .65rem; }
+.contact-actions [hidden] { display: none; }
+#keyboard-log { max-height: 15rem; overflow-y: auto; overflow-wrap: anywhere; }
+#keyboard-log:not(:empty) { border-block: 1px solid var(--line); padding-block: .5rem; }
+#keyboard-log p { margin: .2rem 0; white-space: pre-wrap; }
+#keyboard-log strong { margin-right: .7rem; }

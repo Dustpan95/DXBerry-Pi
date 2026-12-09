@@ -210,6 +210,9 @@ def main(args):
     ptt = os.getenv("GW_PTT") == "true"
     if action == "get":
         result = station.report()
+    elif action == "keyboard":
+        from mercury_gateway_chat import request
+        result = request(station, sys.stdin.buffer.read(2049))
     elif action == "post":
         raw = sys.stdin.buffer.read(2049)
         if len(raw) > 2048:

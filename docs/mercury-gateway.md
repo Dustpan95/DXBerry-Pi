@@ -50,7 +50,7 @@ From a compatible caller’s TNC, set your own callsign and matching bandwidth, 
 | POST text | Leave one short printable ASCII public message when posting is enabled |
 | BYE | Close the ARQ connection |
 
-Callsigns identify what the remote modem reported. The board offers no private mailboxes or sender authentication. The host retains up to 100 public posts and 200 contacts and heard entries per radio. It bounds input lines, requests and reply bytes per connection. A session has a 15-minute operating limit plus a short disconnect interval. The modem keeps encryption off. Outbound connects, a general command shell and arbitrary packet forwarding are outside the built-in host protocol.
+Callsigns identify what the remote modem reported. The board offers no private mailboxes or sender authentication. The host retains up to 100 public posts and 200 contacts and heard entries per radio. It bounds input lines, requests and reply bytes per connection. A session has a 15-minute operating limit plus a short disconnect interval. The modem keeps encryption off. The authenticated local operator can place a keyboard call. Remote board commands are limited to the documented operations.
 
 ## Discovery and measurements
 
@@ -101,3 +101,9 @@ The ARM64 integration bench runs two native modems on virtual PulseAudio and a d
 Enable **Allow operator-directed ARQ link tests** to add **Test ARQ** to eligible heard entries. Confirm the remote callsign, advertised dial and bandwidth. The option starts off. Each test requires a fresh operator request at an idle home station and an announcement heard within 24 hours. A probe uses the same owned CAT/audio path and simplex checks as a visit. The radio returns home after the test. No program runs a series of calls automatically.
 
 The host calls the advertised peer once through Mercury, counts any received greeting and disconnects after ten connected seconds. It sends no application text. A link with no payload can therefore show zero host throughput. Reports label the experiment as outbound and retain the exact announcement, dial, call outcome, elapsed setup and connected duration. A busy test dial is recorded as a deferral. An unsuccessful handshake is recorded separately from a completed link.
+
+## Keyboard contacts
+
+Open **Mercury HF Gateway** on the radio desk. The **Keyboard contact** panel shares the running modem with the bulletin board. To call an operator, enable addressed calls, select their callsign (including the SSID if used), make sure both stations use compatible Mercury versions and the same service dial, and choose **Call station**. Confirm the dial and bandwidth. A call requires a clear report from the native modem, an idle simplex radio and an open operating window. Dial changes still go through the operating profile.
+
+A caller can use `CHAT` to page you while using the board. Choose **Join incoming contact** to talk on the established link. Type a line and choose **Send message**. The transcript distinguishes the remote station, the board and your keyboard. **Disconnect** ends the contact and the same modem listens again. Opening the page, changing browser tabs or reconnecting a browser takes no radio action. Lines are kept in the bounded live transcript, separately from public posts and diagnostic exports. An indication that a send was submitted means the local modem received it.
