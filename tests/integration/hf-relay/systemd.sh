@@ -28,7 +28,7 @@ PY
 cleanup() { systemctl stop "$unit" "$parent" || true; }
 trap cleanup EXIT
 systemctl daemon-reload
-systemd-analyze verify "/run/systemd/system/$parent" /run/systemd/system/dxberry-hfrelay@.service
+systemd-analyze verify "$parent" "$unit"
 operator() {
   runuser -u dxbapps -- env HOME=/var/lib/dxberry-apps HFRELAY_CALL=N0LAB-2 HFRELAY_OWNER=hfpacket \
     HFRELAY_ACTIVE=true HFRELAY_PACKET_RUNNING=true python3 /opt/dxberry/lib/hfrelay.py "$1" bench
