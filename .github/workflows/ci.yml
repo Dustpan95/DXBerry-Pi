@@ -459,6 +459,7 @@ jobs:
             --user "$(id -u):$(id -g)" -v "$PWD:/repo:ro" -v "$RUNNER_TEMP/pat-package:/pkg:ro" \
             -e PYTHONDONTWRITEBYTECODE=1 dxberry-pat-application bash -ec '
               dpkg-deb -x /pkg/pat_1.0.1_linux_amd64.deb /tmp/pkg
+              python3 tests/integration/test-winlink-transport.py &&
               PATH=/tmp/pkg/usr/bin:$PATH python3 tests/integration/test-winlink-mail.py'
       - name: Exercise actual idle application without network or radio devices
         run: |

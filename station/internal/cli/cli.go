@@ -94,6 +94,7 @@ var (
 var allow = map[string][][]string{
 	"dxberry-status":     {{"--json"}},
 	"dxberry-preset":     {{"--json"}},
+	"dxberry-winlink":    {{"radios", "--json"}, {"get", "NAME", "--json"}, {"save", "NAME", "--json"}},
 	"dxberry-mail":       {{"list", "--json"}, {"read", "--json"}, {"queue", "--json"}, {"draft", "--json"}, {"save", "--json"}, {"account", "--json"}, {"set-account", "--json"}, {"upload", "--json"}, {"attachment", "--json"}},
 	"dxberry-fldigi":     {{"status", "NAME", "--json"}, {"mode", "NAME", "--json"}, {"adjust", "NAME", "--json"}, {"pictures", "NAME", "--json"}, {"picture", "NAME", "--json"}},
 	"dxberry-relay":      {{"status", "NAME", "--json"}, {"start", "NAME", "--json"}, {"stop", "NAME", "--json"}, {"trust", "NAME", "--json"}, {"send", "NAME", "--json"}},
