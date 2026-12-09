@@ -145,8 +145,10 @@ class Direct:
         self.h=host
         self.rx=self.tx=None
         self.notice=""
+        self.received_offers=0
 
     def reset(self):
+        self.received_offers=0
         if self.rx or self.tx:
             self.notice="Contact ended before file delivery was confirmed."
         self.rx=self.tx=None
@@ -174,9 +176,9 @@ class Direct:
             parts=rest.split(" ",2)
             if len(parts)!=3 or not re.fullmatch("[0-9a-f]{64}",parts[0]) or not re.fullmatch("[0-9]{1,5}",parts[1]) or not 0<int(parts[1])<=LIMIT or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._ ()+-]{0,79}",parts[2]):
                 return True
-            if not (h.station.home/"accept-files").is_file():
-                self.write("DECLINE "+parts[0])
+            if not (h.station.home/"accept-files").is_file() or self.received_offers >= 4:
                 return True
+            self.received_offers += 1
             self.rx=dict(sha=parts[0],length=int(parts[1]),name=parts[2],data=bytearray())
             self.write("READY "+parts[0]); self.notice="Receiving "+parts[2]+" from "+h.peer+"."
         elif verb=="READY" and self.tx and not self.tx["sent"] and rest==self.tx["sha"]:
