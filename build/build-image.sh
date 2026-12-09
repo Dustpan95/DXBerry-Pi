@@ -93,6 +93,8 @@ REQUIRED_FILES=(
   provision/templates/dxberry-screen@.service provision/templates/dxberry-apps.tmpfiles
   provision/bin/dxberry-audio provision/templates/dxberry-audio@.service
   station/web/dashboard.js station/web/programs.js station/web/screen.html station/web/screen.js
+  provision/lib/community_desk.py provision/lib/ardop_mesh_host.py provision/share/hrrm-requirements.txt
+  provision/lib/apps/js8mail.sh provision/lib/apps/hrrm.sh provision/lib/apps/ardopmesh.sh
   station/web/vendor/novnc/core/rfb.js
   station/web/terminal.html station/web/terminal.js station/web/vendor/xterm/xterm.js station/web/vendor/xterm/xterm.css
   station/web/vendor/xterm/addon-fit.js station/web/vendor/xterm/LICENSE station/web/vendor/xterm/LICENSE.addon-fit station/web/vendor/xterm/VERSION
