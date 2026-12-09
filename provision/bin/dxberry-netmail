@@ -1,0 +1,17 @@
+#!/bin/bash
+set -euo pipefail
+lib=${DXB_LIB:-/opt/dxberry/lib}
+# shellcheck disable=SC1090
+for module in common apps; do source "$lib/$module.sh"; done
+[[ $# == 2 && $2 == --json ]] || exit 2
+action=$1
+unit=dxberry-winlink-internet.service
+case $action in
+  start) systemctl start --no-block "$unit"; action=history ;;
+  cancel) systemctl stop "$unit"; action=history ;;
+  history|directory|refresh) ;;
+  *) exit 2 ;;
+esac
+running=no
+systemctl is-active --quiet "$unit" && running=yes
+exec "$DXB_RUNUSER" -u "$DXB_APPS_USER" -- env HOME="$DXB_APPS_HOME" DXB_NETMAIL_RUNNING="$running" python3 "$lib/winlink_network.py" "$action"

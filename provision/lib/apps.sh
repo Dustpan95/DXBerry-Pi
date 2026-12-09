@@ -705,7 +705,7 @@ provision_apps() {
   # non-fatal complaints of the user step are warnings
   while IFS= read -r line; do [[ -z $line ]] || dxb_warn "apps: $line"; done <<< "$msg"
   mkdir -p "$DXB_SYSTEMD_DIR" "$DXB_TMPFILES_DIR" 2> /dev/null
-  for t in dxberry-screen@.service dxberry-fldigi-monitor@.service dxberry-ardop@.service dxberry-mercury-gateway@.service dxberry-hfrelay@.service; do
+  for t in dxberry-winlink-internet.service dxberry-screen@.service dxberry-fldigi-monitor@.service dxberry-ardop@.service dxberry-mercury-gateway@.service dxberry-hfrelay@.service; do
     content=$(< "$DXB_TEMPLATES/$t") || { dxb_step_failed apps "the $t template is missing"; return 1; }
     dest=$DXB_SYSTEMD_DIR/$t
     if dxb_write_if_changed "$dest" "$content" 644; then
