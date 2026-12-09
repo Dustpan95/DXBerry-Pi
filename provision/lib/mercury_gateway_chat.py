@@ -9,6 +9,7 @@ import socket
 import time
 
 from mercury_gateway import CALL, in_schedule
+from mercury_gateway_mail import MailExchange
 
 
 def request(station, raw):
@@ -18,7 +19,7 @@ def request(station, raw):
         raise ValueError("Keyboard request is too large.")
     payload = json.dumps(json.loads(raw)).encode() + b"\n"
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as conn:
-        conn.settimeout(6)
+        conn.settimeout(24)
         conn.connect(str(station.runtime / "keyboard.sock"))
         conn.sendall(payload)
         with conn.makefile("rb") as response:
@@ -106,21 +107,33 @@ class Keyboard:
             self.notice = "Keyboard connected to " + h.peer
             h.state = "Keyboard connected"
             h.reply("Station operator joined the keyboard.")
-        elif action == "call":
+        elif action in ("call", "mail-rms", "mail-p2p"):
             peer = data.get("peer")
             if not isinstance(peer, str) or not CALL.fullmatch(peer) or len(peer) > 9 or peer == h.c["callsign"]:
                 raise ValueError("Enter the other station’s callsign.")
             if reason := self.unavailable():
                 raise ValueError(reason)
             activity = h.activity
-            if (not await asyncio.to_thread(dial_ok, h.c) or await asyncio.to_thread(rig, "t") != ["0"]
-                    or h.activity != activity or self.unavailable() or not in_schedule(h.profile)
-                    or h.station.read() != h.profile):
-                raise ValueError("The radio or channel changed before the call.")
+            exchange = None
+            if action != "call":
+                exchange = MailExchange(h, peer, action == "mail-p2p")
+                await exchange.prepare()
+            try:
+                if (not await asyncio.to_thread(dial_ok, h.c) or await asyncio.to_thread(rig, "t") != ["0"]
+                        or h.activity != activity or self.unavailable() or not in_schedule(h.profile)
+                        or h.station.read() != h.profile or (exchange and (not exchange.control or not exchange.data))):
+                    raise ValueError("The radio or channel changed before the call.")
+            except BaseException:
+                if exchange:
+                    await exchange.close()
+                raise
+            h.mail = exchange
             h.peer, h.started = peer, time.monotonic()
-            h.stats = dict(direction="outbound chat", connected=False, rx_bytes=0, tx_bytes=0,
+            h.stats = dict(direction=("outbound mail" if exchange else "outbound chat"), connected=False, rx_bytes=0, tx_bytes=0,
                            link_bandwidth=h.c["bandwidth"], version=h.version)
             h.begin_contact("Calling")
+            if exchange:
+                exchange.contact = h.contact
             self.active = True
             self.session = secrets.token_hex(12)
             self.lines.clear()
@@ -129,7 +142,7 @@ class Keyboard:
             self.notice = "Calling " + peer
             h.state = "Calling " + peer
             h.control.write(f"CONNECT {h.c['callsign']} {peer}\r".encode("ascii"))
-        elif action == "send" and self.active and h.stats.get("connected") and not h.stopping:
+        elif action == "send" and not h.mail and self.active and h.stats.get("connected") and not h.stopping:
             body = data.get("body")
             if not isinstance(body, str) or not re.fullmatch(r"[ -~]{1,195}", body) or not body.strip():
                 raise ValueError("Enter up to 195 printable characters on one line.")

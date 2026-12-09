@@ -17,10 +17,14 @@ const { extname, join } = require("node:path");
         const q=route.request().postDataJSON(), args=q.args, d=JSON.parse(q.stdin||"{}"); calls.push({args,d});
         let result;
         if (p.endsWith("/dxberry-mail")) {
+          if(args[0]==="account") result={call:"N0CALL",has_password:true,revision:"4"};
+          if(args[0]==="set-account") { assert.equal(d.revision,"4");assert.equal(d.password,"testvalue");result={call:"N0CALL",has_password:true,revision:"5"};}
+          if(args[0]==="upload"){assert.equal(d.file.name,"test.bin");result={ready:true,offset:d.file.size};}
+          if(args[0]==="attachment"){assert.equal(d.index,0);result={name:"test.bin",size:4,offset:0,data:"AAoN/w=="};}
           if(args[0]==="draft") result=draft;
           if(args[0]==="save") {assert.equal(d.revision,draft.revision);draft={...d,revision:"a".repeat(32)};result=draft;}
           if(args[0]==="list") result={call:"N0CALL",radio:"",messages:d.folder==="out"?messages:[],total:d.folder==="out"?messages.length:0};
-          if(args[0]==="queue") {assert.equal(d.id,draft.revision);assert.match(d.id,/^[0-9a-f]{32}$/);messages.push({mid:"ABC",sender:"N0CALL",subject:d.subject,body:d.body,to:[d.to],date:"2026/12/09 04:30",files:[]});result={queued:true,mid:"ABC"};}
+          if(args[0]==="queue") {assert.equal(d.attachment.name,"test.bin");assert.equal(d.p2p_only,true);assert.equal(d.id,draft.revision);assert.match(d.id,/^[0-9a-f]{32}$/);messages.push({mid:"ABC",sender:"N0CALL",subject:d.subject,body:d.body,to:[d.to],date:"2026/12/09 04:30",files:["4 test.bin"],attachments:[{name:"test.bin",size:4}]});result={queued:true,mid:"ABC"};}
           if(args[0]==="read")result=messages.find(m=>m.mid===d.mid);
         } else if (args[0] === "pictures") {
           result = {total:1,images:[chart],note:""};
@@ -57,12 +61,22 @@ const { extname, join } = require("node:path");
     await page.locator("#zoom").click(); assert.equal(await page.locator("#zoom").textContent(),"Fit to screen");
     await page.goto("http://localhost:8900/winlink.html");
     await page.getByText("This folder is empty.").waitFor();
+    await page.locator("#open-account").click();
+    await page.getByText(/Password saved/).waitFor(); assert.equal(await page.locator("#account-password").inputValue(),"");
+    await page.locator("#account-password").fill("testvalue"); await page.getByText("Save account",{exact:true}).click();
+    await page.getByText("Winlink account saved.").waitFor();
     await page.getByText("Compose",{exact:true}).click();
+    await page.locator("#delivery").selectOption("peer");
     await page.locator("#to").fill("K2ABC");await page.locator("#topic").fill("Hello");await page.locator("#body").fill("Copy from Kansas");
+    await page.locator("#attach-file").setInputFiles({name:"test.bin",mimeType:"application/octet-stream",buffer:Buffer.from([0,10,13,255])});
+    await page.getByText("Attachment saved with the draft.").waitFor();
     await page.locator("#save").click();await page.getByText("Draft saved on the station.").waitFor();
     await page.reload();await page.getByText("Compose",{exact:true}).click();
     await page.locator("#form").waitFor(); assert.equal(await page.locator("#body").inputValue(),"Copy from Kansas");
     await page.locator("#queue").click();await page.getByRole("button",{name:/Hello/}).click();await page.getByText("Copy from Kansas").waitFor();
+    const download=page.waitForEvent("download");
+    await page.getByRole("button",{name:/Download test.bin/}).click();
+    assert.deepEqual(await fs.readFile(await (await download).path()),Buffer.from([0,10,13,255]));
     assert.equal(await page.locator("#transport").getAttribute("href"),"/#dashboard");
     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));assert.deepEqual(errors,[]);
     console.log("390px mobile browser verified fldigi read/select/native launch and offline Winlink compose/queue/open.");

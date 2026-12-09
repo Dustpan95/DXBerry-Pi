@@ -40,9 +40,10 @@ const {chromium} = require("playwright");
           assert.equal(q.visit,live.visit);
           assert.equal(q.session,live.keyboard.session);
           keyboardActions.push(q.action);
-          if (q.action === "call") {
+          if (["call","mail-p2p","mail-rms"].includes(q.action)) {
             assert.equal(q.peer,"K2ABC");
-            live.state="Keyboard connected"; live.peer=q.peer; live.stats={connected:true,direction:"outbound chat"};
+            live.state=q.action === "call" ? "Keyboard connected" : "Winlink connected"; live.peer=q.peer;
+            live.stats={connected:true,direction:q.action === "call" ? "outbound chat" : "outbound mail"};
             Object.assign(live.keyboard,{active:true,session:"new",unavailable:"ARQ session"});
           } else if (q.action === "send") {
             assert.match(q.id,/^[0-9a-f]{32}$/);
@@ -190,7 +191,15 @@ const {chromium} = require("playwright");
     await page.reload();
     await page.locator("#keyboard-end").click();
     await page.waitForFunction(()=>document.querySelector("#keyboard-end").hidden);
-    assert.deepEqual(keyboardActions,["call","send","end"]);
+    await page.locator("#keyboard-peer").fill("K2ABC");
+    page.once("dialog", dialog=>dialog.accept());
+    await page.locator("#keyboard-mail-p2p").click();
+    await page.waitForFunction(()=>!document.querySelector("#keyboard-end").hidden);
+    await page.locator("#keyboard-body").fill("private");
+    assert.equal(await page.locator("#keyboard-send").isDisabled(),true);
+    await page.locator("#keyboard-end").click();
+    await page.waitForFunction(()=>document.querySelector("#keyboard-end").hidden);
+    assert.deepEqual(keyboardActions,["call","send","end","mail-p2p","end"]);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth),true);
     console.log("Gateway settings and assignment status verified in a mobile viewport.");
   } finally { await browser.close(); }

@@ -114,6 +114,10 @@ async def trial():
                             "\n")
         peer = await spawn("mercury", "-C", peer_ini, "-p", "8400", "-b", "8110",
                            env=dict(os.environ, PULSE_SOURCE="BENCH.monitor", PULSE_SINK="PEER"))
+        if os.getenv("MERCURY_MAIL_TRIAL"):
+            from mail import exchange
+            await exchange(st, dir_, spawn, wait_for, modem)
+            return
         for _ in range(60):
             try:
                 rd, ctrl = await asyncio.open_connection("127.0.0.1", 8400)

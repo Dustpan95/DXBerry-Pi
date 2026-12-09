@@ -117,7 +117,7 @@ test_pat_open_passes_through_the_screen_step_intact() {
 }
 test_pat_command_is_pat_alone_on_loopback() {
   pt_env
-  assert_eq "$(app_pat_command radio2 1 | tr '\n' ' ')" "pat http --addr 127.0.0.1:8180 "
+  assert_eq "$(app_pat_command radio2 1 | tr '\n' ' ')" "flock --nonblock --no-fork $DXB_APPS_HOME/.config/pat pat http --addr 127.0.0.1:8180 "
 }
 test_pat_companions_lists_the_ardop_unit() {
   pt_env
