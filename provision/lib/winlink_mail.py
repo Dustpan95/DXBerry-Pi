@@ -24,6 +24,8 @@ LIMIT = 24 * 1024
 def profile(fallback):
     config = Path.home() / ".config/pat/config.json"
     configured = json.loads(config.read_text()).get("mycall") if config.exists() else ""
+    if configured and not isinstance(configured, str):
+        raise ValueError("The callsign in Pat’s configuration is invalid.")
     call = (configured or fallback).upper()
     if not CALL.fullmatch(call):
         raise ValueError("Set your callsign in the station profile or Pat first.")
