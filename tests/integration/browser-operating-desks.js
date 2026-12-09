@@ -1,0 +1,52 @@
+const { chromium } = require("playwright");
+const assert = require("node:assert/strict");
+const fs = require("node:fs/promises");
+const { extname, join } = require("node:path");
+(async () => {
+  const browser = await chromium.launch({executablePath:"/usr/bin/chromium",args:["--no-sandbox"]});
+  try {
+    const page = await browser.newPage({viewport:{width:390,height:844}});
+    const errors=[], calls=[], messages=[];
+    let mode="RTTY", draft={revision:"",to:"",subject:"",body:""};
+    page.on("pageerror",e=>errors.push(e.message));
+    await page.route("http://localhost:8900/**", async route => {
+      const url=new URL(route.request().url()), p=url.pathname;
+      if (p.startsWith("/api/cli/")) {
+        const q=route.request().postDataJSON(), args=q.args, d=JSON.parse(q.stdin||"{}"); calls.push({args,d});
+        let result;
+        if (p.endsWith("/dxberry-mail")) {
+          if(args[0]==="draft") result=draft;
+          if(args[0]==="save") {assert.equal(d.revision,draft.revision);draft={...d,revision:"a".repeat(32)};result=draft;}
+          if(args[0]==="list") result={call:"N0CALL",radio:"",messages:d.folder==="out"?messages:[],total:d.folder==="out"?messages.length:0};
+          if(args[0]==="queue") {assert.equal(d.id,draft.revision);assert.match(d.id,/^[0-9a-f]{32}$/);messages.push({mid:"ABC",sender:"N0CALL",subject:d.subject,body:d.body,to:[d.to],date:"2026/12/09 04:30",files:[]});result={queued:true,mid:"ABC"};}
+          if(args[0]==="read")result=messages.find(m=>m.mid===d.mid);
+        } else {
+          if(args[0]==="mode"){assert.equal(d.current,mode);mode=d.mode;}
+          result={mode,choices:["RTTY","WEFAX576","MFSK16"],carrier_hz:1500,version:"4.2",state:"RX",fax:"Waiting for sync",text:"RYRY TEST"};
+        }
+        return route.fulfill({json:{exit:0,stdout:JSON.stringify(result),stderr:""}});
+      }
+      const ext=extname(p), contentType={".html":"text/html",".js":"text/javascript",".css":"text/css"}[ext];
+      if(!contentType) return route.fulfill({status:404,body:""});
+      return route.fulfill({contentType,body:await fs.readFile(join(__dirname, "../../station/web", p.slice(1)))});
+    });
+    await page.goto("http://localhost:8900/fldigi.html?radio=bench");
+    await page.getByText("RYRY TEST").waitFor();
+    assert.deepEqual(calls.map(c=>c.args[0]),["status"]);
+    await page.locator("#mode").selectOption("WEFAX576"); await page.locator("#apply").click();
+    await page.getByText("Waiting for sync").waitFor();
+    assert.equal(await page.locator("#desktop").getAttribute("href"),"/screen#fldigi-bench");
+    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    await page.goto("http://localhost:8900/winlink.html");
+    await page.getByText("This folder is empty.").waitFor();
+    await page.getByText("Compose",{exact:true}).click();
+    await page.locator("#to").fill("K2ABC");await page.locator("#topic").fill("Hello");await page.locator("#body").fill("Copy from Kansas");
+    await page.locator("#save").click();await page.getByText("Draft saved on the station.").waitFor();
+    await page.reload();await page.getByText("Compose",{exact:true}).click();
+    await page.locator("#form").waitFor(); assert.equal(await page.locator("#body").inputValue(),"Copy from Kansas");
+    await page.locator("#queue").click();await page.getByRole("button",{name:/Hello/}).click();await page.getByText("Copy from Kansas").waitFor();
+    assert.equal(await page.locator("#transport").getAttribute("href"),"/#dashboard");
+    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));assert.deepEqual(errors,[]);
+    console.log("390px mobile browser verified fldigi read/select/native launch and offline Winlink compose/queue/open.");
+  }finally{await browser.close();}
+})().catch(e=>{console.error(e);process.exitCode=1});

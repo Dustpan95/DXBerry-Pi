@@ -149,6 +149,7 @@ app_fldigi_wire() {
     _dxb_fldigi_set "$f" RTSPTT 0 || return 6
     _dxb_fldigi_set "$f" DTRPTT 0 || return 6
   fi
+  _dxb_fldigi_set "$f" XMLRPC_ADDRESS 127.0.0.1 || return 6
   _dxb_fldigi_set "$f" XMLRPC_PORT $(( 7362 + i )) || return 6
   _dxb_fldigi_set "$f" ARQ_PORT $(( 7322 + i )) || return 6
 }

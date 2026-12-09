@@ -30,6 +30,21 @@ jobs:
                 core.info(`Cancelled superseded CI run ${run.id}`);
               }
             }
+  fldigi-desk:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Debian ARM64 fldigi and virtual audio fixture
+        run: |
+          docker build -t dxberry-fldigi - <<'EOF'
+          FROM debian:trixie-slim
+          RUN apt-get update && apt-get install -y --no-install-recommends fldigi python3 xvfb xauth x11-utils pulseaudio pulseaudio-utils && rm -rf /var/lib/apt/lists/*
+          RUN useradd -m bench
+          USER bench
+          EOF
+      - name: Decode RTTY audio and exercise native weatherfax and MFSK mode selection
+        run: docker run --rm --network none --cap-drop ALL --security-opt=no-new-privileges -e PYTHONDONTWRITEBYTECODE=1 -v "$PWD:/source:ro" -w /source dxberry-fldigi bash tests/integration/run-fldigi-desk.sh
   mercury-gateway:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 24
@@ -451,6 +466,8 @@ jobs:
         run: docker build -t dxberry-browser -f tests/integration/Dockerfile.browser .
       - name: Save and reload gateway settings on a phone-sized screen
         run: docker run --rm --network none --shm-size=256m dxberry-browser node tests/integration/browser-gateway.js
+      - name: Use the digital desk and Winlink Mail at phone width
+        run: docker run --rm --network none --shm-size=256m dxberry-browser node tests/integration/browser-operating-desks.js
       - name: Exercise real browser audio and PTT without network or radio devices
         run: docker run --rm --network none --shm-size=256m dxberry-browser
       - name: Exercise read-only native program status and recovery states

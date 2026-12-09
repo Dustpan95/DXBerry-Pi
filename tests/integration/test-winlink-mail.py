@@ -24,9 +24,20 @@ def run():
         original = cfg.read_bytes()
         payload = dict(id="5a" * 16, to="N0CALL-2", subject="Field test", body="Portable station ready.")
         assert dispatch("list", "", {"folder": "in"})["total"] == 0
+        assert dispatch("draft", "", {})["revision"] == ""
+        draft = dispatch("save", "", dict(payload, revision=""))
+        assert dispatch("draft", "", {})["body"] == payload["body"]
+        try:
+            dispatch("save", "", dict(payload, revision="", body="Stale draft"))
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("Concurrent draft edit overwrote the newer version")
+        payload["id"] = draft["revision"]
         with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
             ids = list(pool.map(lambda _: dispatch("queue", "", payload)["mid"], range(2)))
         assert ids[0] == ids[1]
+        assert dispatch("draft", "", {})["revision"] == ""
         mid = ids[0]
         assert dispatch("list", "", {"folder": "out"})["total"] == 1
         record = dispatch("read", "", {"folder": "out", "mid": mid})

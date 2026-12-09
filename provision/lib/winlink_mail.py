@@ -1,10 +1,12 @@
 """Read Pat's B2 mailbox and atomically queue messages composed by native Pat."""
+import contextlib
 import email.policy
 import fcntl
 import hashlib
 import json
 import os
 import re
+import secrets
 import shutil
 import subprocess
 import sys
@@ -87,6 +89,45 @@ def syncdir(directory):
         os.close(fd)
 
 
+
+@contextlib.contextmanager
+def locked_draft(root):
+    directory = root / ".dxberry-drafts"
+    directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with (directory / "lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        yield directory / "draft.json"
+
+
+def current_draft(path):
+    return json.loads(path.read_text()) if path.exists() else {"revision": "", "to": "", "subject": "", "body": ""}
+
+
+def save_draft(root, data):
+    fields = {key: data.get(key) for key in ("to", "subject", "body")}
+    if not all(isinstance(v, str) for v in fields.values()) or len(fields["to"]) > 180 or len(fields["subject"]) > 128 or len(fields["body"].encode()) > LIMIT:
+        raise ValueError("Draft exceeds the permitted size.")
+    with locked_draft(root) as path:
+        if current_draft(path)["revision"] != data.get("revision"):
+            raise ValueError("Another window saved a newer draft. Reopen Compose to load it.")
+        result = dict(fields, revision=secrets.token_hex(16))
+        with tempfile.NamedTemporaryFile(dir=path.parent, mode="w", delete=False) as fp:
+            json.dump(result, fp)
+            fp.flush()
+            os.fsync(fp.fileno())
+        os.replace(fp.name, path)
+        syncdir(path.parent)
+        return result
+
+
+def clear_submitted_draft(root, data):
+    with locked_draft(root) as path:
+        previous = current_draft(path)
+        if previous["revision"] and previous["revision"] == data["id"] and all(previous[k] == data[k] for k in ("to", "subject", "body")):
+            path.unlink()
+            syncdir(path.parent)
+
+
 def queue(root, call, data):
     token, to, subject, body = (data.get(key) for key in ("id", "to", "subject", "body"))
     if not all(isinstance(value, str) for value in (token, to, subject, body)):
@@ -139,6 +180,7 @@ def queue(root, call, data):
             (record / "message").rename(dest)
             syncdir(out)
             syncdir(record)
+    clear_submitted_draft(root, data)
     return {"mid": mid, "queued": True}
 
 
@@ -147,6 +189,10 @@ def dispatch(action, fallback, data):
         raise ValueError("Invalid mailbox request.")
     call = profile(fallback)
     root = Path.home() / ".local/share/pat/mailbox" / call
+    if action == "draft":
+        return current_draft(root / ".dxberry-drafts" / "draft.json")
+    if action == "save":
+        return save_draft(root, data)
     if action == "queue":
         return queue(root, call, data)
     folder = data.get("folder", "in")

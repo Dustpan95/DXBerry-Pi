@@ -3,7 +3,7 @@
   const el = id => document.getElementById(id);
   const api = (action, data) => dxb.runJSON(["dxberry-mail", action, "--json"], JSON.stringify(data));
   const folders = {in:"Inbox", out:"Outbox", sent:"Sent", archive:"Archive"};
-  let folder = "in", page = 0, generation = 0, posting = false, token = "", fingerprint = "";
+  let folder = "in", page = 0, generation = 0, posting = false, revision = "", fingerprint = "";
   const panel = view => {
     for (const id of ["listing", "reader", "form"]) el(id).hidden = id !== view;
   };
@@ -55,25 +55,56 @@
   el("older").onclick = () => { page++; load(); };
   el("newer").onclick = () => { if (page) page--; load(); };
   el("refresh").onclick = () => load();
-  el("back").onclick = el("close").onclick = () => load();
-  el("compose").onclick = () => { generation++; panel("form"); note(""); el("to").focus(); };
+  el("back").onclick = () => load();
+  const fields = () => ({to:el("to").value.trim(), subject:el("topic").value, body:el("body").value});
+  function writing(value) {
+    posting = value;
+    for (const id of ["queue","save","to","topic","body","close","compose","refresh","back","older","newer"]) el(id).disabled = value;
+    for (const b of el("folders").children) b.disabled = value;
+  }
+  el("compose").onclick = async () => {
+    const check = ++generation;
+    try {
+      const draft = await api("draft", {});
+      if (generation !== check) return;
+      revision = draft.revision;
+      el("to").value = draft.to; el("topic").value = draft.subject; el("body").value = draft.body;
+      fingerprint = JSON.stringify(fields());
+      panel("form"); note(""); el("to").focus();
+    } catch (e) { note(e.message); }
+  };
+  async function save(values) {
+    const signature = JSON.stringify(values);
+    if (revision && fingerprint === signature) return;
+    const draft = await api("save", {...values, revision});
+    revision = draft.revision; fingerprint = signature;
+  }
+  el("save").onclick = async () => {
+    if (posting) return;
+    writing(true);
+    try { await save(fields()); note("Draft saved on the station."); }
+    catch (e) { note(e.message); }
+    finally { writing(false); }
+  };
+  el("close").onclick = async () => {
+    if (posting) return;
+    writing(true);
+    try { await save(fields()); await load("Draft saved on the station."); }
+    catch (e) { note(e.message); }
+    finally { writing(false); }
+  };
   el("form").onsubmit = async event => {
     event.preventDefault();
     if (posting) return;
-    const fields = {to:el("to").value.trim(), subject:el("topic").value, body:el("body").value};
-    const signature = JSON.stringify(fields);
-    if (!token || signature !== fingerprint) {
-      const bytes = crypto.getRandomValues(new Uint8Array(16));
-      token = Array.from(bytes, b => b.toString(16).padStart(2, "0")).join("");
-      fingerprint = signature;
-    }
-    posting = true; el("queue").disabled = true;
+    const values = fields();
+    writing(true);
     try {
-      const msg = await api("queue", {...fields, id:token});
-      el("form").reset(); token = ""; fingerprint = "";
+      await save(values);
+      const msg = await api("queue", {...values, id:revision});
+      el("form").reset(); revision = ""; fingerprint = "";
       folder = "out"; page = 0; await load("Queued in Pat’s outbox · " + msg.mid);
     } catch (e) { note(e.message); }
-    finally { posting = false; el("queue").disabled = false; }
+    finally { writing(false); }
   };
   load();
 })();

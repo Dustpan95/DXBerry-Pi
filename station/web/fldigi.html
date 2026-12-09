@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Digital operating desk · DXBerry</title><link rel="stylesheet" href="/dxberry.css"><link rel="stylesheet" href="/automation.css"><link rel="stylesheet" href="/fldigi.css"></head>
+<body><main class="automation digital-desk">
+<header><a href="/#dashboard">Radio desk</a><h1>Digital operating desk</h1><span id="radio"></span></header>
+<section class="card"><h2>Receiver</h2><p id="reading" role="status">Connecting to fldigi…</p>
+<form id="mode-form"><label for="mode">Operating mode</label><select id="mode" required disabled></select>
+<button id="apply" class="btn" disabled>Set mode</button></form>
+<p id="detail"></p><p id="feedback" role="status"></p>
+<a id="desktop" class="btn primary" hidden>Open fldigi waterfall &amp; keyboard</a>
+</section><section class="card"><h2 id="output-heading">Received text</h2><pre id="decoded"></pre></section>
+</main><script src="/app.js"></script><script src="/fldigi.js"></script></body></html>

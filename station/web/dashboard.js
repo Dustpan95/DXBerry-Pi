@@ -343,6 +343,9 @@ function dashRadioCard(s, n, x, channel) {
   const options = [];
   // no Open while a job installs, updates or removes the program
   if (x.owner && state === "running" && !job) acts.push(dashOpenLink(s, n, x, label));
+  if (x.owner === "fldigi" && state === "running" && !job && DASH_RADIO_RE.test(n)) {
+    acts.push(el("a", { class: "btn small", href: `/fldigi.html?radio=${n}` }, "Digital operating desk"));
+  }
   if (x.owner === "wsjtx" && DASH_RADIO_RE.test(n)) {
     acts.push(el("a", { class: "btn small", href: `/radio/${encodeURIComponent(n)}#wsjtx-status`, "data-key": `dash:${n}:program-status`, "aria-label": `WSJT-X status for ${n}` }, "WSJT-X status"));
   }
