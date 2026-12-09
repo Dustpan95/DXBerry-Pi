@@ -28,7 +28,11 @@ const { extname, join } = require("node:path");
           assert.equal(d.id,chart.id); result = {size:chart.size,offset:d.offset,data:png};
         } else {
           if(args[0]==="mode"){assert.equal(d.current,mode);mode=d.mode;}
-          result={mode,choices:["RTTY","WEFAX576","MFSK16"],carrier_hz:1500,version:"4.2",state:"RX",fax:"Waiting for sync",text:"RYRY TEST"};
+          const values = {afc:false,reverse:false,squelch:false,level:35,carrier:1500};
+          if (args[0]==="adjust"){
+            assert.deepEqual(d,{key:"level",value:40,previous:35}); values.level=d.value;
+          }
+          result={rtty:mode==="RTTY"?{quality:72.5,bandwidth:170,sideband:"USB",status:"",values}:null,mode,choices:["RTTY","WEFAX576","MFSK16"],carrier_hz:1500,version:"4.2",state:"RX",fax:"Waiting for sync",text:"RYRY TEST"};
         }
         return route.fulfill({json:{exit:0,stdout:JSON.stringify(result),stderr:""}});
       }
@@ -39,6 +43,9 @@ const { extname, join } = require("node:path");
     await page.goto("http://localhost:8900/fldigi.html?radio=bench");
     await page.getByText("RYRY TEST").waitFor();
     assert.deepEqual(calls.map(c=>c.args[0]),["status"]);
+    await page.getByText(/Signal quality 73/).waitFor();
+    await page.locator("#rtty-level").fill("40"); await page.getByRole("button",{name:"Apply threshold"}).click();
+    await page.getByText("Confirmed by fldigi.").waitFor();
     await page.locator("#mode").selectOption("WEFAX576"); await page.locator("#apply").click();
     await page.getByText("Waiting for sync").waitFor();
     assert.equal(await page.locator("#desktop").getAttribute("href"),"/screen#fldigi-bench");

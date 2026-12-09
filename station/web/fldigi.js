@@ -16,6 +16,50 @@
   el("archive").href = "/fldigi-images.html?radio=" + radio;
   el("archive").hidden = false;
 
+  const edits = new Map();
+  const labels = {afc:"AFC", reverse:"Reverse tones", squelch:"Squelch"};
+  for (const [key,name] of Object.entries(labels)) {
+    const button = document.createElement("button");
+    button.type="button"; button.className="btn"; button.id="rtty-"+key; button.textContent=name;
+    button.onclick=()=>adjust(key, !last.rtty.values[key], last.rtty.values[key]);
+    el("rtty-switches").append(button);
+  }
+  function controls(r) {
+    const operating = r && r.mode === "RTTY" && r.rtty;
+    el("rtty-panel").hidden = !operating;
+    if (!operating) { edits.clear(); return; }
+    const {quality, bandwidth, sideband, status, values} = r.rtty;
+    el("rtty-quality").value = quality;
+    el("rtty-measure").textContent = "Signal quality " + Math.round(quality) + "/100 · Squelch " +
+      (values.squelch ? values.level + "/100" : "off") + " · " + bandwidth + " Hz modem bandwidth · " + sideband +
+      (status ? " · " + status : "");
+    for (const [key, label] of Object.entries(labels)) {
+      const button=el("rtty-"+key);
+      button.setAttribute("aria-pressed", String(values[key]));
+      button.textContent=label + (values[key] ? " on" : " off");
+    }
+    for (const key of ["carrier","level"]) if (!edits.has(key)) el("rtty-"+key).value = values[key];
+    for (const input of el("rtty-panel").querySelectorAll("input,button")) input.disabled = r.state !== "RX" || changing;
+  }
+  let changing = false, commandCount = 0;
+  async function adjust(key, value, previous) {
+    if (changing || !last?.rtty || last.state !== "RX") return;
+    changing=true; commandCount++; controls(last);
+    try {
+      const result = await call("adjust", {key,value,previous});
+      edits.delete(key); render(result); el("rtty-result").textContent="Confirmed by fldigi.";
+    } catch(e) {
+      edits.delete(key); el("rtty-result").textContent=e.message;
+    } finally { changing=false; controls(last); await refresh(); }
+  }
+  for (const [form,key] of [["tune","carrier"],["sql","level"]]) {
+    const input=el("rtty-"+key);
+    input.oninput=()=>{if (!edits.has(key) && last?.rtty) edits.set(key,last.rtty.values[key]);};
+    el("rtty-"+form).onsubmit=event=>{
+      event.preventDefault();
+      if (last?.rtty) adjust(key,input.valueAsNumber,edits.get(key) ?? last.rtty.values[key]);
+    };
+  }
   function buttons() {
     el("mode").disabled = !last || last.state !== "RX";
     el("apply").disabled = loading || el("mode").disabled || !el("mode").value || el("mode").value === last?.mode;
@@ -27,7 +71,7 @@
       selector.replaceChildren(...choices.map(m => new Option(names[m] || m, m)));
     }
     selector.value = choices.includes(previous) ? previous : (choices.includes(result.mode) ? result.mode : "");
-    last = result;
+    last = result; controls(result);
     el("reading").textContent = [result.state, names[result.mode] || result.mode, result.carrier_hz + " Hz audio", "fldigi " + result.version].join(" · ");
     el("detail").textContent = result.mode.startsWith("WEFAX") ? "Open the waterfall to see the chart build and save it." :
       "Use the waterfall to tune a signal. The native keyboard provides transmit, macros, logging, and MFSK pictures.";
@@ -35,11 +79,13 @@
     el("decoded").textContent = result.mode.startsWith("WEFAX") ? (result.fax || "Waiting for chart synchronisation…") : (result.text || "Waiting for decoded text…");
   }
   async function refresh() {
-    if (loading || document.hidden) return;
+    if (loading || changing || document.hidden) return;
     loading = true;
-    try { render(await call("status")); }
+    const atStart=commandCount;
+    try { const result = await call("status"); if (atStart === commandCount) render(result); }
     catch (e) {
-      last = null;
+      if (atStart !== commandCount) return;
+      last = null; controls(null);
       el("reading").textContent = e.message;
       el("decoded").textContent = "Receiver unavailable.";
       el("detail").textContent = "";
