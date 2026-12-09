@@ -5,12 +5,16 @@ lib=${DXB_LIB:-/opt/dxberry/lib}
 # shellcheck disable=SC1090
 for module in common config radio apps; do source "$lib/$module.sh"; done
 [[ $# == 3 && $2 =~ $DXB_RADIO_NAME_RE && $3 == --json ]] || exit 2
-case $1 in status|mode) ;; *) exit 2 ;; esac
+case $1 in status|mode|pictures|picture) ;; *) exit 2 ;; esac
 
 desk() {
   local radio=$2 rec wiring index
   dxb_radio_load || return 6
   rec=$(dxb_radio_get "$radio") || return 3
+  if [[ $1 == pictures || $1 == picture ]]; then
+    "$DXB_RUNUSER" -u "$DXB_APPS_USER" -- env HOME="$DXB_APPS_HOME" python3 "$lib/fldigi_images.py" "$1" "$radio"
+    return
+  fi
   if [[ $(jq -r '.owner // ""' <<< "$rec") != fldigi ]] ||
      ! "$DXB_SYSTEMCTL" is-active --quiet "$(dxb_app_session_unit fldigi "$radio")"; then
     echo "Select fldigi for this radio in Radio desk and start it first." >&2

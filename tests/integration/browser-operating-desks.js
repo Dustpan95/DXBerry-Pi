@@ -8,6 +8,8 @@ const { extname, join } = require("node:path");
     const page = await browser.newPage({viewport:{width:390,height:844}});
     const errors=[], calls=[], messages=[];
     let mode="RTTY", draft={revision:"",to:"",subject:"",body:""};
+    const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl6NWsAAAAASUVORK5CYII=";
+    const chart = {id:"0".repeat(64),name:"Received chart.png",size:Buffer.from(png,"base64").length,width:1,height:1,ts:5000};
     page.on("pageerror",e=>errors.push(e.message));
     await page.route("http://localhost:8900/**", async route => {
       const url=new URL(route.request().url()), p=url.pathname;
@@ -20,6 +22,10 @@ const { extname, join } = require("node:path");
           if(args[0]==="list") result={call:"N0CALL",radio:"",messages:d.folder==="out"?messages:[],total:d.folder==="out"?messages.length:0};
           if(args[0]==="queue") {assert.equal(d.id,draft.revision);assert.match(d.id,/^[0-9a-f]{32}$/);messages.push({mid:"ABC",sender:"N0CALL",subject:d.subject,body:d.body,to:[d.to],date:"2026/12/09 04:30",files:[]});result={queued:true,mid:"ABC"};}
           if(args[0]==="read")result=messages.find(m=>m.mid===d.mid);
+        } else if (args[0] === "pictures") {
+          result = {total:1,images:[chart],note:""};
+        } else if (args[0] === "picture") {
+          assert.equal(d.id,chart.id); result = {size:chart.size,offset:d.offset,data:png};
         } else {
           if(args[0]==="mode"){assert.equal(d.current,mode);mode=d.mode;}
           result={mode,choices:["RTTY","WEFAX576","MFSK16"],carrier_hz:1500,version:"4.2",state:"RX",fax:"Waiting for sync",text:"RYRY TEST"};
@@ -37,6 +43,11 @@ const { extname, join } = require("node:path");
     await page.getByText("Waiting for sync").waitFor();
     assert.equal(await page.locator("#desktop").getAttribute("href"),"/screen#fldigi-bench");
     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    await page.locator("#archive").click();
+    await page.getByRole("button",{name:/Received chart.png/}).click();
+    await page.locator("#viewer").waitFor();
+    assert.equal(await page.locator("#save").getAttribute("download"),chart.name);
+    await page.locator("#zoom").click(); assert.equal(await page.locator("#zoom").textContent(),"Fit to screen");
     await page.goto("http://localhost:8900/winlink.html");
     await page.getByText("This folder is empty.").waitFor();
     await page.getByText("Compose",{exact:true}).click();

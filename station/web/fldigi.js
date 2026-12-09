@@ -13,6 +13,8 @@
   el("radio").textContent = radio;
   el("desktop").href = "/screen#fldigi-" + radio;
   el("desktop").hidden = false;
+  el("archive").href = "/fldigi-images.html?radio=" + radio;
+  el("archive").hidden = false;
 
   function buttons() {
     el("mode").disabled = !last || last.state !== "RX";
