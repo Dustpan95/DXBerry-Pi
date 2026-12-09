@@ -170,6 +170,9 @@ check`, `sudo dxberry-update dxberry`, `sudo dxberry-update job`.
 
 Open **Programs** to install or remove an application. The catalog includes weak-signal
 software, keyboard and image modes, [FreeDV digital voice](docs/freedv.md), HF modems, VHF APRS, [Winlink Mail](docs/winlink-mail.md), rig control and logging.
+
+Open **Menu → Modems** to inspect the installed engines and assign one to a free radio. [Background modems and radio assignments](docs/modems.md)
+
 The [operator guide](docs/operator-guide.md) lists every program, where it opens and how to check it.
 
 **Updates → Check now** checks individual program feeds as well as DXBerry releases.

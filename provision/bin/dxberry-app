@@ -1,6 +1,7 @@
 #!/bin/bash
 # dxberry-app: programs and their screen sessions. Spec: docs/design/2026-10-19-applications.md sections 7 and 12
 #   list                       every program: installed or not, its version, where it comes from, its sessions
+#   modems                     installed background engines and versions
 #   install NAME               install a program, as an update job (follow it with: dxberry-update job)
 #   remove NAME                remove a program, as an update job; its settings stay
 #   start RADIO                start the program that owns RADIO
@@ -130,12 +131,13 @@ cmd_job() {
 
 # cmd_session_ctl start|stop RADIO: start or stop the session of RADIO's owner (a session program).
 cmd_session_ctl() {
-  local what=$1 r=$2 owner s
+  local what=$1 r=$2 expected=${3:-} owner s
   lock_record || return 5
   dxb_radio_load || return 6
   dxb_radio_get "$r" > /dev/null || return 3
   owner=$(jq -r --arg n "$r" '.radios[$n].owner' <<< "$DXB_RADIOS")
   [[ -n $owner ]] || { dxb_error "no program owns radio $r; choose one for it first"; return 3; }
+  if [[ -n $expected && $owner != "$expected" ]]; then dxb_error "The radio assignment changed. Refresh its modem status."; return 5; fi
   if ! dxb_app_load "$owner" 2> /dev/null || ! dxb_app_is_session "$owner"; then
     dxb_error "$owner on radio $r does not run in a screen session"; return 3
   fi
@@ -249,6 +251,22 @@ cmd_session() {
   dxb_screen_session_run "$1"
 }
 
+# Package state is read independently from the front end that uses the modem.
+cmd_modems() {
+  local ardop xara mercury packet ardop_installed=false
+  [[ ! -x $DXB_APPS_OPT/ardop/ardopcf ]] || ardop_installed=true
+  ardop=$(_dxb_apps_opt_version ardop)
+  xara=$(_dxb_apps_opt_version xara)
+  mercury=$(_dxb_apps_dpkg_version mercury)
+  packet=$(_dxb_apps_dpkg_version direwolf)
+  local data
+  data=$(jq -cn --arg a "$ardop" --argjson ai "$ardop_installed" --arg x "$xara" --arg m "$mercury" --arg p "$packet" \
+    --argjson xi "$(if [[ -x $DXB_APPS_OPT/xara/xara ]]; then echo true; else echo false; fi)" '
+    def entry($id;$version;$installed): {id:$id,version:(if $version=="" then null else $version end),installed:$installed};
+    [entry("mercury";$m;($m!="")),entry("ardop";$a;$ai),entry("xara";$x;$xi),entry("packet";$p;($p!=""))]') || return 6
+  if (( JSON )); then printf '%s\n' "$data"; else jq -r '.[] | [.id, (if .installed then (.version // "installed") else "not installed" end)] | @tsv' <<< "$data"; fi
+}
+
 main() {
   local cmd='' a
   local -a args=()
@@ -256,8 +274,9 @@ main() {
   cmd=${args[0]:-}; args=("${args[@]:1}")
   case $cmd in
     -h|--help) usage; return 0 ;;
-    list) [[ ${#args[@]} -eq 0 ]] || { echo "usage: dxberry-app list" >&2; return 2; } ;;
+    list|modems) [[ ${#args[@]} -eq 0 ]] || { echo "usage: dxberry-app list" >&2; return 2; } ;;
     install|remove) [[ ${#args[@]} -eq 1 ]] || { echo "usage: dxberry-app $cmd NAME" >&2; return 2; } ;;
+    start-expected) [[ ${#args[@]} -eq 2 ]] || { echo "usage: dxberry-app start-expected RADIO PROGRAM" >&2; return 2; } ;;
     start|stop) [[ ${#args[@]} -eq 1 ]] || { echo "usage: dxberry-app $cmd RADIO" >&2; return 2; } ;;
     screen|prepare|present|verify-present|stopped|settings|session) [[ ${#args[@]} -eq 1 ]] || { echo "usage: dxberry-app $cmd SESSION" >&2; return 2; } ;;
     '') usage >&2; return 2 ;;
@@ -270,7 +289,7 @@ main() {
   esac
   dxb_require_root
   mkdir -p "$DXB_STATE_DIR" 2> /dev/null; chmod 700 "$DXB_STATE_DIR" 2> /dev/null
-  if [[ $cmd == start || $cmd == stop ]]; then
+  if [[ $cmd == start || $cmd == stop || $cmd == start-expected ]]; then
     # a start or stop is a radio change: it goes to the radio log, as dxberry-radio's do
     DXB_LOG_FILE=${DXB_RADIO_LOG:-$DXB_STATE_DIR/radio.log}
     if [[ ! -e $DXB_LOG_FILE || -f $DXB_LOG_FILE ]]; then : >> "$DXB_LOG_FILE" 2> /dev/null; chmod 600 "$DXB_LOG_FILE" 2> /dev/null; fi
@@ -281,7 +300,9 @@ main() {
   fi
   case $cmd in
     list) cmd_list ;;
+    modems) cmd_modems ;;
     install|remove) cmd_job "$cmd" "${args[0]}" ;;
+    start-expected) cmd_session_ctl start "${args[0]}" "${args[1]}" ;;
     start|stop) cmd_session_ctl "$cmd" "${args[0]}" ;;
     prepare) cmd_prepare "${args[0]}" ;;
     present) cmd_present "${args[0]}" ;;

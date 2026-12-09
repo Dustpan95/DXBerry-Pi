@@ -105,6 +105,7 @@ var allow = map[string][][]string{
 		{"status", "NAME", "--json"},
 		{"add", "NAME", "OPTVAL...", "--json"},
 		{"claim", "NAME", "PROG", "--json"},
+		{"claim-free", "NAME", "PROG", "--json"},
 		{"release", "NAME", "--json"},
 		{"models", "--json"},
 		{"power", "NAME", "on", "--json"}, {"power", "NAME", "off", "--json"}, {"power", "NAME", "status", "--json"},
@@ -134,6 +135,8 @@ var allow = map[string][][]string{
 		{"prereleases", "off", "--json"},
 	},
 	"dxberry-app": {
+		{"modems", "--json"},
+		{"start-expected", "NAME", "PROG", "--json"},
 		{"list", "--json"},
 		{"install", "PROG", "--json"},
 		{"remove", "PROG", "--json"},

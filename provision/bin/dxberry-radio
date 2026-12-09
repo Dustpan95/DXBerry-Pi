@@ -184,7 +184,7 @@ main() {
   cmd=${args[0]:-}; args=("${args[@]:1}")
   case $cmd in
     -h|--help) usage; return 0 ;;
-    scan|add|set|remove|apply|claim|release|status|hotplug|gps|models|power|automate) ;;
+    scan|add|set|remove|apply|claim|claim-free|release|status|hotplug|gps|models|power|automate) ;;
     '') usage >&2; return 2 ;;
     *) echo "unknown subcommand: $cmd" >&2; usage >&2; return 2 ;;
   esac
@@ -195,7 +195,7 @@ main() {
   # of /dev/null) - chmod 600 on /dev/null as root breaks every other program that opens it
   if [[ ! -e $DXB_LOG_FILE || -f $DXB_LOG_FILE ]]; then : >> "$DXB_LOG_FILE" 2> /dev/null; chmod 600 "$DXB_LOG_FILE" 2> /dev/null; fi
   load_config_if_any
-  case $cmd in add|set|remove|claim|release|power|automate) lock_record || return 6 ;; esac
+  case $cmd in add|set|remove|claim|claim-free|release|power|automate) lock_record || return 6 ;; esac
   case $cmd in
     automate)
       [[ ${#args[@]} == 2 && ${args[0]} =~ $DXB_RADIO_NAME_RE ]] || return 2
@@ -234,9 +234,16 @@ main() {
       return $rc ;;
     apply) dxb_radio_apply; rc=$?; (( rc == 0 )) && json_ok; return $rc ;;
     hotplug) dxb_radio_apply hotplug; rc=$?; (( rc == 0 )) && json_ok; return $rc ;;
-    claim)
+    claim|claim-free)
       [[ ${#args[@]} -eq 2 ]] || { echo "usage: dxberry-radio claim NAME APP" >&2; return 2; }
       dxb_radio_load || return 6; dxb_radio_scan_cache
+      if [[ $cmd == claim-free ]]; then
+        rec=$(dxb_radio_get "${args[0]}") || return 3
+        if [[ -n $(jq -r '.owner // empty' <<< "$rec") ]]; then
+          dxb_error "The radio already has an owner. Its session continues."
+          return 5
+        fi
+      fi
       dxb_radio_claim "${args[0]}" "${args[1]}" || return $?
       (( JSON )) && cmd_status "${args[0]}"; return 0 ;;
     release)

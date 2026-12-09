@@ -262,11 +262,11 @@ function dashNamesOk(n, app) {
 }
 
 // dashAppAction NAME VERB LABEL: dxberry-app start|stop for radio NAME; the radio stays the program's.
-function dashAppAction(n, verb, label) {
+function dashAppAction(n, verb, label, expected) {
   if (!dashNamesOk(n)) return;
   pending[n] = verb === "stop" ? `Stopping ${label}` : `Starting ${label}`;
   show();
-  dxb.run([APP, verb, n, "--json"]).then(() => {
+  dxb.run(expected && verb === "start" ? [APP, "start-expected", n, expected, "--json"] : [APP, verb, n, "--json"]).then(() => {
     delete pending[n];
     notice(verb === "stop" ? `${label} stopped on ${n}.` : `${label} started on ${n}.`, "good");
     refresh(true);

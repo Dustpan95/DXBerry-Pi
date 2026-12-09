@@ -105,6 +105,19 @@ test_cli_usage_and_error_codes() {
   cli claim radio1 alpha; assert_eq "$?" "4"
 }
 
+test_cli_modem_claim_preserves_new_radio_owner() {
+  cli_env
+  cli add radio1 --audio 1 --cat 2 > /dev/null
+  assert_ok cli claim-free radio1 alpha
+  : > "$TEST_TMP/calls"
+  cli claim-free radio1 alpha
+  assert_eq "$?" "5"
+  cli claim-free radio1 graywolf
+  assert_eq "$?" "5"
+  assert_eq "$(jq -r '.radios.radio1.owner' "$DXB_STATE_DIR/radios.json")" "alpha"
+  assert_not_contains "$(cat "$TEST_TMP/calls")" "systemctl stop"
+}
+
 test_cli_claim_release_remove() {
   cli_env
   cli add radio1 --audio 1 --cat 2 > /dev/null
