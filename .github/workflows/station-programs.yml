@@ -1,0 +1,86 @@
+name: Native station programs
+on:
+  pull_request:
+    paths: ['build/freedata/**', 'provision/lib/freedata_station.py', 'provision/lib/apps/freedata.sh', 'tests/integration/freedata/**', '.github/workflows/station-programs.yml']
+  push:
+    branches: [main]
+    paths: ['build/freedata/**', 'provision/lib/freedata_station.py', 'provision/lib/apps/freedata.sh', 'tests/integration/freedata/**', '.github/workflows/station-programs.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  freedata:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: DJ2LS/FreeDATA
+          ref: 2b3f037db7aefa5c693acbbf51548fd43cd0e1c3
+          path: upstream
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: spatialaudio/python-sounddevice
+          ref: c4cc5eb25e1af55a6206d6f877fa422c63853e36
+          path: sounddevice
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: drowe67/codec2
+          ref: 310777b1c6f1af0bc7c72f5b32f80f6fd9136962
+          path: codec2
+          persist-credentials: false
+      - name: Build native FreeDATA with the upstream graphical client
+        run: |
+          docker run --rm -v "$PWD:/src" -w /src node:22-trixie \
+            bash -ec 'apt-get update -qq; apt-get install -y python3-cffi cmake; git config --global --add safe.directory /src/codec2; git config --global --add safe.directory /src/upstream; git config --global --add safe.directory /src/sounddevice; build/freedata/package.sh upstream dist sounddevice codec2'
+      - name: Install the Debian ARM64 package in a clean station
+        run: |
+          docker build -t freedata-bench - <<'EOF'
+          FROM debian:trixie-slim
+          RUN apt-get update && apt-get install -y --no-install-recommends pulseaudio pulseaudio-utils && useradd -m bench
+          EOF
+          docker build -t freedata-station -f - . <<'EOF'
+          FROM freedata-bench
+          COPY dist/*.deb /tmp/
+          RUN apt-get install -y --no-install-recommends /tmp/*.deb
+          USER bench
+          EOF
+      - name: Open the graphical client and query the real modem
+        run: |
+          docker run --rm --network none --cap-drop ALL --security-opt=no-new-privileges \
+            -e PYTHONPATH=/usr/lib/dxberry-freedata:/src/provision/lib -e PYTHONDONTWRITEBYTECODE=1 \
+            -v "$PWD:/src:ro" freedata-station python3 /src/tests/integration/freedata/native.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: freedata-arm64
+          path: dist/*.deb
+          if-no-files-found: error
+  publish:
+    if: github.ref == 'refs/heads/main'
+    needs: freedata
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: freedata-arm64
+          path: dist
+      - name: Publish verified native program packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! gh release view station-program-packages --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create station-program-packages --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest=false --prerelease \
+              --title "Optional station programs for ARM64" --notes "Native packages tested in Debian on ARM64. Install or update these programs from the DXBerry Programs page."
+          fi
+          for pkg in dist/*.deb; do
+            if ! gh release view station-program-packages --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | grep -Fx "$(basename "$pkg")" >/dev/null; then
+              gh release upload station-program-packages "$pkg" --repo "$GITHUB_REPOSITORY"
+            fi
+          done
