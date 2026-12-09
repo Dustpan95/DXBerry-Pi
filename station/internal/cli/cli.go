@@ -95,6 +95,7 @@ var allow = map[string][][]string{
 	"dxberry-status":     {{"--json"}},
 	"dxberry-preset":     {{"--json"}},
 	"dxberry-winlink":    {{"radios", "--json"}, {"get", "NAME", "--json"}, {"save", "NAME", "--json"}},
+	"dxberry-planner":     {{"get", "NAME", "--json"}, {"queue", "NAME", "--json"}, {"cancel", "NAME", "--json"}, {"schedule", "NAME", "--json"}},
 	"dxberry-netmail":    {{"start", "--json"}, {"cancel", "--json"}, {"history", "--json"}, {"directory", "--json"}, {"refresh", "--json"}},
 	"dxberry-mail":       {{"list", "--json"}, {"read", "--json"}, {"queue", "--json"}, {"draft", "--json"}, {"save", "--json"}, {"account", "--json"}, {"set-account", "--json"}, {"upload", "--json"}, {"attachment", "--json"}},
 	"dxberry-fldigi":     {{"status", "NAME", "--json"}, {"mode", "NAME", "--json"}, {"adjust", "NAME", "--json"}, {"pictures", "NAME", "--json"}, {"picture", "NAME", "--json"}, {"get", "NAME", "--json"}, {"macros", "NAME", "--json"}, {"schedule", "NAME", "--json"}, {"bulletins", "NAME", "--json"}, {"send", "NAME", "--json"}, {"stop", "NAME", "--json"}},

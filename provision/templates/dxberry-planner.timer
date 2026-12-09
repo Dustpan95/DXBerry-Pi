@@ -1,0 +1,10 @@
+[Unit]
+Description=Operator-enabled station schedule
+
+[Timer]
+OnBootSec=30s
+OnUnitInactiveSec=30s
+AccuracySec=3s
+
+[Install]
+WantedBy=timers.target

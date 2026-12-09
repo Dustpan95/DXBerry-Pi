@@ -1,0 +1,10 @@
+#!/bin/bash
+set -euo pipefail
+lib=${DXB_LIB:-/opt/dxberry/lib}
+if [[ $# == 1 && $1 == tick ]]; then exec python3 "$lib/station_planner.py" tick; fi
+[[ $# == 3 && $3 == --json && $2 =~ ^[a-z][a-z0-9]{0,11}$ ]] || exit 2
+case $1 in get|cancel|schedule|queue) ;; *) exit 2 ;; esac
+if [[ $1 == schedule || $1 == queue ]]; then
+  "${DXB_SYSTEMCTL:-systemctl}" enable --now dxberry-planner.timer >&2
+fi
+exec python3 "$lib/station_planner.py" "$1" "$2"

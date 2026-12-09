@@ -84,6 +84,7 @@ function modemRender(s) {
     nodes.push(el("div", {class:"modem-profile"}, el("div",{},el("label", {for:"modem-radio"}, "Radio"), selector),
       el("div", {}, el("small", {}, "Current assignment"), el("strong", {}, radio.owner ? appLabel(s.radios,radio.owner) : "Available")),
       el("div", {}, el("small", {}, "Audio interface"), el("strong", {}, radio.alsa_id || radio.kernel?.audio || (radio.audio ? "Configured" : "None")))));
+    nodes.push(el("a", {class:"btn", href:"/station-planner.html?radio="+encodeURIComponent(n)}, "Assignment queue and mail schedule"));
     if (modemDesk.error) nodes.push(el("p", {class:"error"}, modemDesk.error));
     const cards = el("div", {class:"modem-grid"});
     for (const engine of MODEM_APPS) {

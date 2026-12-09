@@ -45,6 +45,14 @@ jobs:
           EOF
       - name: Open the native digital voice console and decode a FreeDV waveform
         run: docker run --rm --network none --cap-drop ALL --security-opt=no-new-privileges -v "$PWD:/source:ro" -w /source dxberry-freedv bash tests/integration/test-freedv-console.sh
+  station-planner:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify return policies, queue expiry, busy-channel deferral and DST
+        run: python3 tests/integration/test-station-planner.py
   fldigi-desk:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 10

@@ -78,6 +78,7 @@ REQUIRED_FILES=(
   station/web/settings.js station/web/updates.js
   provision/bin/dxberry-config provision/lib/settings.sh provision/templates/dxberry-config-boot.service
   provision/bin/dxberry-update provision/lib/update.sh
+  provision/bin/dxberry-planner provision/lib/station_planner.py provision/templates/dxberry-planner.service provision/templates/dxberry-planner.timer
   provision/templates/dxberry-winlink-internet.service provision/bin/dxberry-netmail provision/lib/winlink_network.py
   provision/lib/webproxy.sh provision/lib/apps/pat.sh provision/templates/nginx-dxberry-auth-gate.conf provision/templates/nginx-dxberry-auth-endpoints.conf
   provision/templates/nginx-pat.conf provision/templates/dxberry-ardop@.service
