@@ -195,7 +195,7 @@ dxb_apps_latest() {
   row=$(dxb_apps_row "$1") || return $?
   local source offline installed
   source=$(jq -r .source <<< "$row")
-  if [[ $source == github:* ]] && _dxb_apps_has "$1" remote_latest; then
+  if [[ $source == github:* || $source == tag:* ]] && _dxb_apps_has "$1" remote_latest; then
     "app_${1}_remote_latest"
     return $?
   fi
