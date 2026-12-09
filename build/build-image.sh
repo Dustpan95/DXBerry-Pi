@@ -67,6 +67,7 @@ REQUIRED_FILES=(
   provision/bin/dxberry-radio-event provision/templates/dxberry-radio-reconcile.service
   provision/templates/dxberry-radio-reconcile.path provision/templates/dxberry-radio-reconcile.timer
   provision/lib/gps.sh provision/lib/apps/graywolf.sh provision/share/radio-profiles.tsv
+  provision/lib/apps/freedata.sh provision/lib/freedata_station.py
   provision/templates/rigctld@.service provision/templates/dxberry-radio-hotplug.service provision/templates/dxberry-radio-wire.service
   provision/templates/dxberry-radio.tmpfiles provision/templates/70-dxberry-radio.rules.head
   provision/templates/dxberry-audio.conf provision/templates/chrony-dxberry.conf provision/templates/gpsd-default.tmpl

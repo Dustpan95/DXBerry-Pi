@@ -20,5 +20,6 @@ xara	XARA HF	radio	local:xara	python3 pulseaudio libasound2-plugins xterm fonts-
 mercurygw	Mercury HF Gateway	radio	apt:mercury	pulseaudio pulseaudio-utils socat python3 python3-websockets	Scheduled inbound ARQ station with a public message board and gateway discovery
 freedv	FreeDV	radio	apt:freedv	pulseaudio pulseaudio-utils	Digital voice over HF with a separate operator headset and the native FreeDV console
 hfrelay	HF Relay Messenger	service	github:Dustpan95/DXBerry-Pi:deb=^hfrelay_[0-9.+a-z]+_arm64\.deb$	-	Signed cleartext messages and relay receipts using the assigned HF packet modem
+freedata	FreeDATA	radio	github:Dustpan95/DXBerry-Pi:deb=^freedata_[0-9.+a-z]+_arm64\.deb$	chromium pulseaudio pulseaudio-utils	Directed and group HF messaging with the native FreeDATA graphical client
 openwebrx	HF spectrum receiver	service	apt:openwebrx	dumphfdl dream owrx-connector	Receive HF aircraft data and digital shortwave broadcasts with OpenWebRX+ on a separate SDR
 satdump	SatDump satellite decoder	service	apt:satdump	tigervnc-standalone-server python3-websockify novnc openbox xauth x11-utils libgl1-mesa-dri fonts-dejavu-core	Satellite imagery and telemetry from a dedicated SDR or recorded I/Q in a native graphical desktop
