@@ -58,8 +58,9 @@ test_radio_owner_changes_and_returns_advance_generation() (
   generation_record_env
   local before=$DXB_RADIOS
   assert_ok _dxb_radio_set_owner radio1 wsjtx
+  assert_eq "$(jq -r '.radios.radio1.assignment_epoch' <<< "$DXB_RADIOS")" 1
   assert_ok _dxb_radio_set_owner radio1 ''
-  assert_eq "$DXB_RADIOS" "$before"
+  assert_eq "$DXB_RADIOS" "$(jq -cS '.radios.radio1.assignment_epoch=2' <<< "$before")"
   assert_eq "$(cat "$TEST_TMP/generation-count")" 2
 )
 

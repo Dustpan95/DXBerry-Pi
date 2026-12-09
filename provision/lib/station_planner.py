@@ -100,8 +100,8 @@ def edit(db,radio,action,data,invoke=command,now=None):
         if current and current["state"] in ("waiting","active","checking","uncertain"):
             raise ValueError("Clear the existing request before queuing another.")
         with db:
-            db.execute("INSERT OR REPLACE INTO request VALUES(?,?,?,?,?,'waiting',0,?)",
-                       (radio,app,former,policy,now+60*ttl,"Waiting for the current owner to stop or release this radio."))
+            db.execute("INSERT OR REPLACE INTO request VALUES(?,?,?,?,?,'waiting',?,?)",
+                       (radio,app,former,policy,now+60*ttl,rec.get("assignment_epoch",0),"Waiting for the current owner to stop or release this radio."))
     elif action!="get":
         raise ValueError("Unknown station planner action.")
     return snapshot(db,radio)
@@ -129,7 +129,10 @@ def service_job(db,job,now,invoke):
                 update_job(db,job,"complete","Assignment changed at the radio desk.");return
             target=job["former"] if job["policy"]=="resume" else ""
         else:
-            if owner and owner != job["former"]:
+            same_assignment = owner == job["former"] and epoch == job["epoch"]
+            just_released = bool(job["former"]) and not owner and epoch == job["epoch"] + 1
+            if not (same_assignment or just_released):
+                update_job(db,job,"cancelled","A different radio assignment superseded this request.")
                 return
             target=app
         update_job(db,job,"checking","Checking the radio and its current owner.")

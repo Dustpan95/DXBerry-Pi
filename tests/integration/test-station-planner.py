@@ -42,6 +42,21 @@ class Planner(unittest.TestCase):
         self.assertEqual(self.owner,"mercurygw")
         self.assertEqual(snapshot(self.db,"bench")["request"]["state"],"complete")
 
+    def test_direct_release_allows_the_queued_assignment(self):
+        self.assign()
+        self.owner=""; self.epoch+=1; self.active=False
+        tick(self.db,self.clock,self.run_cli)
+        self.assertEqual(self.owner,"fldigi")
+
+    def test_intervening_owner_change_cancels_a_waiting_request(self):
+        for owner,delta in [("mercurygw",2),("",3),("pat",1)]:
+            with self.subTest(owner=owner):
+                self.owner="mercurygw"; self.epoch=11
+                self.assign(); self.owner=owner; self.epoch+=delta; self.active=False
+                tick(self.db,self.clock+30,self.run_cli)
+                self.assertEqual(self.owner,owner)
+                self.assertEqual(snapshot(self.db,"bench")["request"]["state"],"cancelled")
+
     def test_lost_handoff_reply_does_not_repeat_assignment(self):
         self.assign()
         attempts = []
