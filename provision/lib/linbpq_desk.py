@@ -149,15 +149,18 @@ class Terminal:
                 except OSError:time.sleep(.15)
             else:raise ValueError("Node terminal did not start. Check startup.log in the node directory.")
             with s:
-                s.settimeout(1);self.sock=s;buf=b"";stage=0
+                s.settimeout(1);buf=b"";stage=0
                 while token==self.token:
                     try:data=s.recv(4096)
                     except socket.timeout:continue
                     if not data:break
-                    if stage<2:
+                    if stage<3:
                         buf=(buf+data)[-4096:]
                         if stage==0 and b"callsign:" in buf.lower():s.sendall(b"DESK\r\n");buf=b"";stage=1
                         if stage==1 and b"password:" in buf.lower():s.sendall((self.pw+"\r\n").encode());buf=b"";stage=2
+                        if stage==2 and b"telnet server" in buf.lower():
+                            stage=3;self.sock=s
+                            self.messages.put((token,"Local terminal connected."))
                     else:self.messages.put((token,data.decode(errors="replace").replace(self.pw,"").replace("\r","").strip()))
         except (ValueError,OSError) as exc:self.messages.put((token,str(exc)))
         finally:

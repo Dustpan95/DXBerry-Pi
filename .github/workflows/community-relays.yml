@@ -1,10 +1,10 @@
 name: Native community relay stations
 on:
   pull_request:
-    paths: ['tests/integration/with-display.sh', '.github/workflows/community-relays.yml', 'provision/lib/community_desk.py', 'provision/lib/ardop_mesh_host.py', 'provision/share/hrrm-requirements.txt', 'provision/lib/apps/js8mail.sh', 'provision/lib/apps/hrrm.sh', 'provision/lib/apps/ardopmesh.sh', 'tests/integration/community/**']
+    paths: ['tests/integration/with-display.sh', '.github/workflows/community-relays.yml', 'provision/lib/community_desk.py', 'provision/lib/ardop_mesh_host.py', 'provision/lib/ardop_mesh_compat.py', 'provision/share/hrrm-requirements.txt', 'provision/lib/apps/js8mail.sh', 'provision/lib/apps/hrrm.sh', 'provision/lib/apps/ardopmesh.sh', 'tests/integration/community/**']
   push:
     branches: [main]
-    paths: ['tests/integration/with-display.sh', '.github/workflows/community-relays.yml', 'provision/lib/community_desk.py', 'provision/lib/ardop_mesh_host.py', 'provision/share/hrrm-requirements.txt', 'tests/integration/community/**']
+    paths: ['tests/integration/with-display.sh', '.github/workflows/community-relays.yml', 'provision/lib/community_desk.py', 'provision/lib/ardop_mesh_host.py', 'provision/lib/ardop_mesh_compat.py', 'provision/share/hrrm-requirements.txt', 'tests/integration/community/**']
   workflow_dispatch:
 permissions:
   contents: read

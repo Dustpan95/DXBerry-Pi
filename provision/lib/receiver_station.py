@@ -2,6 +2,7 @@
 """Control the optional independent receive services from the authenticated station."""
 import json
 import os
+from pathlib import Path
 import shutil
 import subprocess
 import sys
@@ -47,6 +48,18 @@ if __name__ == "__main__":
     try:
         if len(sys.argv) != 3 or sys.argv[2] != "--json":
             raise ValueError("Choose a receiver action.")
+        if sys.argv[1] in ("hfdl-recordings", "sat-recordings"):
+            kind = "hfdl" if sys.argv[1] == "hfdl-recordings" else "satdump"
+            if kind == "hfdl":
+                if not shutil.which("dumphfdl"):
+                    raise ValueError("Install HF spectrum receiver under Programs first.")
+                user,home = "dxbapps","/var/lib/dxberry-apps/.local/share/dxberry-hfdl"
+            else:
+                if systemctl("is-active","--quiet",SERVICES["satdump"][0]).returncode:
+                    raise ValueError("Start the satellite desktop to access its recording folder.")
+                user,home = "dxbsat","/var/lib/dxberry-satellite"
+            os.execv("/usr/sbin/runuser",["runuser","-u",user,"--","/usr/bin/python3",
+                     str(Path(__file__).with_name("receiver_recordings.py")),home,kind])
         if sys.argv[1] != "status":
             data = json.loads(sys.stdin.buffer.read(2049))
             if not isinstance(data, dict):

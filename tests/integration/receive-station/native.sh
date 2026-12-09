@@ -16,8 +16,7 @@ for ((i=0; i<80; i++)); do
   sleep .25
 done
 grep -qi openwebrx /tmp/receiver.html || { cat /tmp/hf.log; exit 1; }
-dd if=/dev/zero of=/tmp/quiet.cs16 bs=48000 count=3 2>/dev/null
-timeout 30 dumphfdl --iq-file /tmp/quiet.cs16 --sample-rate 12000 --sample-format CS16 --centerfreq 10000 10000
+runuser -u bench -- python3 -u /test-recordings.py
 install -d -o bench -g bench -m 0700 /tmp/satellite
 runuser -u bench -- env HOME=/home/bench XDG_RUNTIME_DIR=/tmp/satellite LIBGL_ALWAYS_SOFTWARE=1 /opt/dxberry/bin/dxberry-satellite >/tmp/satellite.log 2>&1 &
 sat=$!

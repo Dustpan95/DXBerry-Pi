@@ -120,6 +120,7 @@ def service_job(db,job,now,invoke):
         return
     if job["state"]=="waiting" and now>=job["expires"]:
         update_job(db,job,"expired","The request expired."); return
+    handoff_started = False
     try:
         rec=invoke("radio","status",radio,"--json")["radios"][radio]
         owner=rec.get("owner") or ""; epoch=rec.get("assignment_epoch",0)
@@ -132,6 +133,7 @@ def service_job(db,job,now,invoke):
                 return
             target=app
         update_job(db,job,"checking","Checking the radio and its current owner.")
+        handoff_started = True
         outcome=invoke("radio","handoff-idle",radio,owner or "-",str(epoch),target or "-","--json")
         if not outcome["changed"]:
             update_job(db,job,job["state"],job["note"])
@@ -141,7 +143,10 @@ def service_job(db,job,now,invoke):
         state="complete" if job["policy"]=="keep" else "active"
         update_job(db,job,state,"Assigned to "+app+".",outcome["epoch"])
     except (OSError,ValueError,KeyError,subprocess.TimeoutExpired) as exc:
-        update_job(db,job,job["state"],str(exc)[:260])
+        if handoff_started:
+            update_job(db,job,"uncertain","Check the radio assignment before retrying. " + str(exc)[:180])
+        else:
+            update_job(db,job,job["state"],str(exc)[:260])
 
 
 def service_mail(db,row,now,invoke):

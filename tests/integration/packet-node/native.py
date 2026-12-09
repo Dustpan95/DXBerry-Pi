@@ -23,7 +23,10 @@ async def read_until(reader, expected, seconds):
     data=b""
     deadline=time.monotonic()+seconds
     while expected.lower() not in data.lower():
-        chunk=await asyncio.wait_for(reader.read(4096),max(.05,deadline-time.monotonic()))
+        try:
+            chunk=await asyncio.wait_for(reader.read(4096),max(.05,deadline-time.monotonic()))
+        except TimeoutError as exc:
+            raise TimeoutError(f"Waiting for {expected!r}. Last terminal output: {data[-450:]!r}") from exc
         if not chunk:raise EOFError(str(data[-300:]))
         data=(data+chunk)[-16000:]
     return data
@@ -36,6 +39,7 @@ async def login(port):
     else:raise RuntimeError("Node terminal unavailable")
     await read_until(r,b"callsign:",8);w.write(b"DESK\r\n")
     await read_until(r,b"password:",8);w.write(b"fixturepassword\r\n");await w.drain()
+    await read_until(r,b"Telnet Server",8)
     return r,w
 
 
@@ -67,7 +71,7 @@ async def trial(root):
         a,aw=await login(18532)
         c,cw=await login(18552)
         cw.write(b"BBS\r\n");await cw.drain()
-        board=await read_until(c,b"BBS",25)
+        board=await read_until(c,b"[BPQ",25)
         print("Local bulletin board opened",board[-220:],flush=True)
         # Query the real node's directory until the remote destination has crossed the relay.
         for _ in range(35):

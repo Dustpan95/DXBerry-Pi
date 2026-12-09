@@ -248,6 +248,12 @@ main() {
         state=$("$DXB_SYSTEMCTL" show --property=ActiveState --value "$(dxb_app_session_unit "$owner" "${args[0]}")") || return 6
         [[ $state == inactive ]] || { echo '{"changed":false}'; return 0; }
       fi
+      if jq -e '.cat != null and .cat != ""' <<< "$rec" > /dev/null; then
+        local ptt now_port
+        now_port=$(jq -r .rigctld_port <<< "$rec")
+        ptt=$(timeout 3 "${DXB_RIGCTL:-rigctl}" -m 2 -r "127.0.0.1:$now_port" t </dev/null 2>/dev/null) || ptt=unknown
+        [[ $ptt == 0 ]] || { echo '{"changed":false}'; return 0; }
+      fi
       dxb_radio_scan_cache
       if [[ $next == - ]]; then
         dxb_radio_release "${args[0]}" >&2 || return $?

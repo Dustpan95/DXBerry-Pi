@@ -7,7 +7,7 @@
     if (pending) return;
     pending = true;
     try {
-      document.querySelectorAll("button").forEach(b => { b.disabled = true; });
+      document.querySelectorAll("#admin button,#openwebrx button,#satdump button").forEach(b => { b.disabled = true; });
       const result = await dxb.runJSON(["dxberry-receiver",action,"--json"], name ? JSON.stringify({name,password}) : undefined);
       for (const [key, [port, caption]] of Object.entries(names)) {
         const view = get(key), item = result[key];
@@ -31,7 +31,7 @@
       }
       get("message").textContent = action === "password" ? "Receiver administrator password saved." : "";
     } catch (error) { get("message").textContent = error.message; }
-    finally { pending = false; document.querySelectorAll("button").forEach(b => { b.disabled = false; }); }
+    finally { pending = false; document.querySelectorAll("#admin button,#openwebrx button,#satdump button").forEach(b => { b.disabled = false; }); }
   }
   get("admin").onsubmit = e => {e.preventDefault();const input=get("password");run("password","openwebrx",input.value);input.value="";};
   dxb.onVisible(() => run("status")); run("status");

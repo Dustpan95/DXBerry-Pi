@@ -42,6 +42,19 @@ class Planner(unittest.TestCase):
         self.assertEqual(self.owner,"mercurygw")
         self.assertEqual(snapshot(self.db,"bench")["request"]["state"],"complete")
 
+    def test_lost_handoff_reply_does_not_repeat_assignment(self):
+        self.assign()
+        attempts = []
+        def lost_reply(name, *args, data=None):
+            if args[0] == "handoff-idle":
+                attempts.append(args)
+                raise OSError("lost reply")
+            return self.run_cli(name, *args, data=data)
+        tick(self.db, self.clock, lost_reply)
+        tick(self.db, self.clock+30, lost_reply)
+        self.assertEqual(len(attempts), 1)
+        self.assertEqual(snapshot(self.db,"bench")["request"]["state"],"uncertain")
+
     def test_reassignment_cancels_return(self):
         self.assign();self.active=False;tick(self.db,self.clock,self.run_cli)
         self.epoch+=2;self.active=False

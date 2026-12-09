@@ -4,7 +4,6 @@ After=network.target
 StartLimitIntervalSec=120
 StartLimitBurst=3
 [Service]
-DynamicUser=yes
 User=dxbsat
 SupplementaryGroups=plugdev
 StateDirectory=dxberry-satellite

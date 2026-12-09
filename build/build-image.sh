@@ -80,7 +80,7 @@ REQUIRED_FILES=(
   provision/bin/dxberry-update provision/lib/update.sh
   provision/bin/dxberry-planner provision/lib/station_planner.py provision/templates/dxberry-planner.service provision/templates/dxberry-planner.timer
   provision/templates/dxberry-winlink-internet.service provision/bin/dxberry-netmail provision/lib/winlink_network.py
-  provision/bin/dxberry-receiver provision/lib/receiver_station.py provision/bin/dxberry-satellite provision/lib/apps/openwebrx.sh provision/lib/apps/satdump.sh
+  provision/bin/dxberry-receiver provision/lib/receiver_station.py provision/lib/receiver_recordings.py provision/bin/dxberry-satellite provision/lib/apps/openwebrx.sh provision/lib/apps/satdump.sh
   provision/share/openwebrx-archive.asc provision/templates/nginx-{openwebrx,satdump}.conf provision/templates/dxberry-satellite.service
   provision/lib/apps/hfmodem.sh provision/lib/hfmodem_desk.py
   provision/lib/apps/linbpq.sh provision/lib/linbpq_desk.py
@@ -101,7 +101,7 @@ REQUIRED_FILES=(
   provision/templates/dxberry-screen@.service provision/templates/dxberry-apps.tmpfiles
   provision/bin/dxberry-audio provision/templates/dxberry-audio@.service
   station/web/dashboard.js station/web/programs.js station/web/screen.html station/web/screen.js
-  provision/lib/community_desk.py provision/lib/ardop_mesh_host.py provision/share/hrrm-requirements.txt
+  provision/lib/community_desk.py provision/lib/ardop_mesh_host.py provision/lib/ardop_mesh_compat.py provision/share/hrrm-requirements.txt
   provision/lib/apps/js8mail.sh provision/lib/apps/hrrm.sh provision/lib/apps/ardopmesh.sh
   station/web/vendor/novnc/core/rfb.js
   station/web/terminal.html station/web/terminal.js station/web/vendor/xterm/xterm.js station/web/vendor/xterm/xterm.css

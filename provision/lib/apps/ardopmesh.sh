@@ -18,5 +18,6 @@ app_ardopmesh_wire() { dxb_community_wire ardopmesh "$1"; }
 app_ardopmesh_command() { printf '%s\n' python3 "$DXB_LIB/community_desk.py" ardopmesh "$(app_ardopmesh_settings_file "$1")"; }
 app_ardopmesh_remote_latest() { dxb_community_source 'KD9YQK/ardopmeshchat' '62d853be378633481763ce21725c462a894b0da8'; }
 app_ardopmesh_install_extra() {
+  python3 "$DXB_LIB/ardop_mesh_compat.py" "$DXB_APPS_OPT/ardopmesh" || return 6
   dxb_apps_fetch_install meshardop 'github:pflarue/ardop:bin=^ardopcf_arm_Linux_64$' ardopcf
 }
