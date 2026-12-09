@@ -36,7 +36,7 @@ const { extname, join } = require("node:path");
           if (args[0]==="adjust"){
             assert.deepEqual(d,{key:"level",value:40,previous:35}); values.level=d.value;
           }
-          result={rtty:mode==="RTTY"?{quality:72.5,bandwidth:170,sideband:"USB",status:"",values}:null,mode,choices:["RTTY","WEFAX576","MFSK16"],carrier_hz:1500,version:"4.2",state:"RX",fax:"Waiting for sync",text:"RYRY TEST"};
+          result={rtty:mode==="RTTY"?{quality:72.5,bandwidth:170,sideband:"USB",status:"",values}:null,mode,choices:["RTTY","WEFAX576","MFSK16","NAVTEX","SITORB"],carrier_hz:mode==="NAVTEX"?1000:1500,version:"4.2",state:"RX",fax:"Waiting for sync",text:"RYRY TEST"};
         }
         return route.fulfill({json:{exit:0,stdout:JSON.stringify(result),stderr:""}});
       }
@@ -53,6 +53,13 @@ const { extname, join } = require("node:path");
     await page.locator("#mode").selectOption("WEFAX576"); await page.locator("#apply").click();
     await page.getByText("Waiting for sync").waitFor();
     assert.equal(await page.locator("#desktop").getAttribute("href"),"/screen#fldigi-bench");
+    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    await page.locator("#mode").selectOption("NAVTEX"); await page.locator("#apply").click();
+    await page.getByText(/4208.500 kHz USB/).waitFor();
+    const commands = calls.filter(c=>c.args[0]!=="status").length;
+    await page.locator("#marine-side").selectOption("LSB");
+    await page.getByText(/4210.500 kHz LSB/).waitFor();
+    assert.equal(calls.filter(c=>c.args[0]!=="status").length,commands);
     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     await page.locator("#archive").click();
     await page.getByRole("button",{name:/Received chart.png/}).click();
