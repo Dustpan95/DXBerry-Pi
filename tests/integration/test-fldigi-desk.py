@@ -11,6 +11,8 @@ from xmlrpc.client import ServerProxy
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "provision/lib"))
 from fldigi_desk import LocalTransport, change, snapshot
+from fldigi_images import operate
+from PIL import Image
 
 
 def await_value(read, timeout=45):
@@ -45,6 +47,31 @@ def rtty():
     return data.tobytes()
 
 
+def receive_chart(rpc, directory):
+    # A 120-lines-per-minute IOC 576 chart with alternating vertical bars.
+    rpc.modem.set_carrier(1900)
+    rpc.main.set_afc(False)
+    assert rpc.wefax.set_max_lines(100) == ""
+    assert rpc.wefax.start_manual_reception() == ""
+    samples = array.array("h")
+    phase = 0
+    for i in range(4000):
+        phase += 2 * math.pi * (1500 if (i // 500) % 2 == 0 else 2300) / 8000
+        samples.append(round(10000 * math.sin(phase)))
+    subprocess.run(["pacat", "--playback", "--raw", "--rate=8000", "--channels=1", "--format=s16le",
+                    "--device=RXBENCH"], input=samples.tobytes() * 112, check=True, timeout=75)
+    rows = await_value(lambda: operate(directory, "pictures", {})["images"], timeout=8)
+    chart = rows[0]
+    with Image.open(directory / "images" / chart["name"]) as picture:
+        gray = picture.convert("L")
+        values = list(gray.crop((0, gray.height//2, gray.width, gray.height//2+1)).getdata())
+        assert max(values) - min(values) > 120, "Decoded chart has insufficient contrast"
+        blocks = [sum(values[i:i+12])/12 > 128 for i in range(0,len(values)-12,12)]
+        assert sum(a != b for a,b in zip(blocks, blocks[1:])) >= 6, "Expected vertical bars in the received chart"
+    assert rpc.main.get_trx_state() == "RX"
+    print("Native weatherfax decoded a reference chart and the image gallery indexed it.", flush=True)
+
+
 def run():
     with tempfile.TemporaryDirectory() as temp:
         directory = Path(temp)
@@ -62,6 +89,8 @@ def run():
                     print(f"Switching from {rpc.modem.get_name()} to {mode}", flush=True)
                     info = change(rpc, {"mode": mode, "current": rpc.modem.get_name()})
                     assert info["mode"] == mode and info["state"] == "RX", info
+                    if mode == "WEFAX576":
+                        receive_chart(rpc, directory)
                 for payload in ({"mode": "RTTY", "current": "WEFAX288"}, {"mode": "EXEC", "current": "RTTY"}):
                     try:
                         change(rpc, payload)
