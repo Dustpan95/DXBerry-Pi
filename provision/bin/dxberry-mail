@@ -1,0 +1,21 @@
+#!/bin/bash
+# Offline mailbox actions never claim a radio. Resolve the station identity and
+# run the entire mailbox operation, including Pat, as the program user.
+set -eo pipefail
+lib=${DXB_LIB:-/opt/dxberry/lib}
+# shellcheck disable=SC1090
+for module in common config gps radio apps; do source "$lib/$module.sh"; done
+[[ $# == 2 && $2 == --json ]] || exit 2
+case $1 in list|read|queue|draft|save) ;; *) exit 2 ;; esac
+cfg="$(dxb_boot_dir)/dxberry.txt"
+if [[ -f $cfg ]]; then dxb_config_load "$cfg"; dxb_config_validate >/dev/null 2>&1 || true; fi
+station=$(dxb_apps_station)
+active=
+if [[ $1 == list ]]; then
+  dxb_radio_load || exit 6
+  while IFS= read -r radio; do
+    [[ $radio =~ $DXB_RADIO_NAME_RE ]] || continue
+    if "$DXB_SYSTEMCTL" is-active --quiet "$(dxb_app_session_unit pat "$radio")"; then active=$radio; break; fi
+  done < <(jq -r '.radios | to_entries[] | select(.value.owner == "pat") | .key' <<< "$DXB_RADIOS")
+fi
+exec "$DXB_RUNUSER" -u "$DXB_APPS_USER" -- env HOME="$DXB_APPS_HOME" DXB_PAT_ACTIVE="$active" python3 "$lib/winlink_mail.py" "$1" "$(jq -r '.call // ""' <<< "$station")"

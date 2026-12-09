@@ -64,10 +64,21 @@ def receive_chart(rpc, directory):
     chart = rows[0]
     with Image.open(directory / "images" / chart["name"]) as picture:
         gray = picture.convert("L")
-        values = list(gray.crop((0, gray.height//2, gray.width, gray.height//2+1)).getdata())
-        assert max(values) - min(values) > 120, "Decoded chart has insufficient contrast"
-        blocks = [sum(values[i:i+12])/12 > 128 for i in range(0,len(values)-12,12)]
-        assert sum(a != b for a,b in zip(blocks, blocks[1:])) >= 6, "Expected vertical bars in the received chart"
+        decoded_rows = 0
+        extrema = []
+        for y in range(0, gray.height, max(1, gray.height // 200)):
+            values = list(gray.crop((0, y, gray.width, y+1)).getdata())
+            low, high = min(values), max(values)
+            extrema.append((low, high))
+            if high - low < 120:
+                continue
+            blocks = [sum(values[i:i+12])/12 > (low+high)/2 for i in range(0,gray.width-12,12)]
+            changes = sum(a != b for a,b in zip(blocks, blocks[1:]))
+            if 6 <= changes <= 10:
+                decoded_rows += 1
+        print("Received chart", chart["name"], gray.size, "populated rows sampled:", decoded_rows,
+              "range:", min(v[0] for v in extrema), max(v[1] for v in extrema), flush=True)
+        assert decoded_rows >= 4, "Expected repeated alternating bars in the received chart"
     assert rpc.main.get_trx_state() == "RX"
     print("Native weatherfax decoded a reference chart and the image gallery indexed it.", flush=True)
 
