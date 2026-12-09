@@ -48,6 +48,7 @@ sha256sum "$DXB_BOOT_DIR/dxberry.txt" "$DXB_RADIOS_FILE" "$HOME/.config/pat/conf
   "$HOME/.local/share/dxberry-gateway/bench/profile.json" "$box/in/PREVIOUS.b2f" "$box/.dxberry-drafts/draft.json" \
   "$HOME/.fldigi-bench/fldigi_def.xml" "$HOME/.fldigi-bench/images/previous.png" > "$TEST_TMP/preserved"
 
+# shellcheck source=provision/lib/update.sh
 source "$DXB_OPT/lib/update.sh"
 dxb_update_apply_dxberry || exit 1
 [[ $(cat "$DXB_OPT/VERSION") == "$candidate" && $(cat "$DXB_OPT.prev/VERSION") == "$previous" ]]
