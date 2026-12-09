@@ -105,6 +105,13 @@ def current_draft(path):
     return json.loads(path.read_text()) if path.exists() else {"revision": "", "to": "", "subject": "", "body": ""}
 
 
+def peer_delivery(data):
+    selected = data.get("p2p_only", False)
+    if not isinstance(selected, bool):
+        raise ValueError("Select a valid delivery method.")
+    return selected
+
+
 def save_draft(root, data):
     fields = {key: data.get(key) for key in ("to", "subject", "body")}
     if not all(isinstance(v, str) for v in fields.values()) or len(fields["to"]) > 180 or len(fields["subject"]) > 128 or len(fields["body"].encode()) > LIMIT:
@@ -112,7 +119,7 @@ def save_draft(root, data):
     with locked_draft(root) as path:
         if current_draft(path)["revision"] != data.get("revision"):
             raise ValueError("Another window saved a newer draft. Reopen Compose to load it.")
-        result = dict(fields, revision=secrets.token_hex(16))
+        result = dict(fields, p2p_only=peer_delivery(data), revision=secrets.token_hex(16))
         with tempfile.NamedTemporaryFile(dir=path.parent, mode="w", delete=False) as fp:
             json.dump(result, fp)
             fp.flush()
@@ -125,7 +132,7 @@ def save_draft(root, data):
 def clear_submitted_draft(root, data):
     with locked_draft(root) as path:
         previous = current_draft(path)
-        if previous["revision"] and previous["revision"] == data["id"] and all(previous[k] == data[k] for k in ("to", "subject", "body")):
+        if previous["revision"] and previous["revision"] == data["id"] and peer_delivery(previous) == peer_delivery(data) and all(previous[k] == data[k] for k in ("to", "subject", "body")):
             path.unlink()
             syncdir(path.parent)
 
@@ -139,7 +146,13 @@ def queue(root, call, data):
     if (not subject.strip() or len(subject.encode()) > 128 or not subject.isprintable()
             or not body.strip() or len(body.encode()) > LIMIT or "\x00" in body):
         raise ValueError("Use a single-line subject and a message of up to 24 KiB.")
-    digest = hashlib.sha256(json.dumps([to, subject, body], ensure_ascii=True).encode()).hexdigest()
+    p2p = peer_delivery(data)
+    if p2p and not CALL.fullmatch(to.upper()):
+        raise ValueError("Enter the peer station’s callsign for direct delivery.")
+    content = [to, subject, body]
+    if p2p:
+        content.append("p2p-only")
+    digest = hashlib.sha256(json.dumps(content, ensure_ascii=True).encode()).hexdigest()
     ledger = root / ".dxberry-queue"
     ledger.mkdir(mode=0o700, parents=True, exist_ok=True)
     out = root / "out"
@@ -156,7 +169,7 @@ def queue(root, call, data):
                 cfg.write_text(json.dumps({"mycall": call}))
                 args = ["pat", "--config", str(cfg), "--mbox", str(work / "mailbox"),
                         "--log", str(work / "compose.log"), "--event-log", str(work / "events"),
-                        "compose", "--subject", subject, "--", to]
+                        "compose", *(["--p2p-only"] if p2p else []), "--subject", subject, "--", to]
                 done = subprocess.run(args, input=body.encode(), capture_output=True, timeout=15)
                 items = list((work / "mailbox" / call / "out").glob("*.b2f"))
                 if done.returncode or len(items) != 1 or not MID.fullmatch(items[0].stem):
@@ -201,7 +214,7 @@ def dispatch(action, fallback, data):
     if folder not in FOLDERS:
         raise ValueError("Invalid mailbox folder.")
     if action == "list":
-        return dict(call=call, radio=os.environ.get("DXB_PAT_ACTIVE", ""), **listing(root / folder, data.get("page", 0)))
+        return dict(call=call, gateways=os.getenv("DXB_MAIL_GATEWAYS", "").split(), radio=os.environ.get("DXB_PAT_ACTIVE", ""), **listing(root / folder, data.get("page", 0)))
     mid = data.get("mid")
     if action != "read" or not isinstance(mid, str) or not MID.fullmatch(mid):
         raise ValueError("Invalid message reference.")

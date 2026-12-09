@@ -20,6 +20,8 @@ PrivateTmp=yes
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
+StateDirectory=dxberry-apps/.local/share/pat/mailbox
+StateDirectoryMode=0700
 ReadWritePaths=/var/lib/dxberry-apps/.local/share/dxberry-gateway/%i /run/dxberry/sessions/mercurygw-%i.d
 # The host enumerates interfaces via netlink to verify the private namespace.
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK

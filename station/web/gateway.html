@@ -8,12 +8,14 @@
 <body><main class="automation gateway">
   <header><a href="/#dashboard">Radio desk</a><h1>Mercury HF gateway <span id="radio-name" class="host"></span></h1></header>
   <section class="card contact-console" aria-labelledby="keyboard-heading">
-    <div class="top"><h2 id="keyboard-heading">Keyboard contact</h2><span id="keyboard-dial" class="host"></span></div>
+    <div class="top"><h2 id="keyboard-heading">Station contact</h2><span id="keyboard-dial" class="host"></span></div>
     <p id="keyboard-status" role="status">Connecting to the station…</p>
     <div class="contact-actions">
       <label>Station callsign<input id="keyboard-peer" type="text" list="keyboard-heard" maxlength="9" autocapitalize="characters" spellcheck="false"></label>
       <datalist id="keyboard-heard"></datalist>
       <button class="btn" type="button" id="keyboard-call" disabled>Call station</button>
+      <button class="btn" type="button" id="keyboard-mail-rms" disabled>Exchange RMS mail</button>
+      <button class="btn" type="button" id="keyboard-mail-p2p" disabled>Exchange peer mail</button>
       <button class="btn" type="button" id="keyboard-join" hidden>Join incoming contact</button>
       <button class="btn" type="button" id="keyboard-end" hidden>Disconnect</button>
     </div>

@@ -158,10 +158,11 @@
       [k.note, v.peer ? v.state + " · " + v.peer : k.unavailable || "Listening · ready to call"].filter(Boolean).join(" · ") :
       (r.owner === "mercurygw" ? v.state : "Assign this radio to Mercury HF Gateway to use the keyboard.");
     by("keyboard-call").disabled = !fresh || keyboardPending || !!k.unavailable || !by("keyboard-peer").value.trim();
+    for (const type of ["mail-rms","mail-p2p"]) by("keyboard-"+type).disabled = by("keyboard-call").disabled;
     by("keyboard-join").hidden = !(fresh && v.peer && !k.active && v.stats?.direction === "inbound");
     by("keyboard-end").hidden = !(fresh && k.active);
     by("keyboard-join").disabled = by("keyboard-end").disabled = keyboardPending || !!k?.stopping;
-    by("keyboard-send").disabled = !(fresh && k.active && v.stats?.connected && !k.stopping && !keyboardPending && by("keyboard-body").value.trim());
+    by("keyboard-send").disabled = !(fresh && k.active && v.stats?.direction !== "outbound mail" && v.stats?.connected && !k.stopping && !keyboardPending && by("keyboard-body").value.trim());
     const log = by("keyboard-log"), lines = k?.lines || [], signature = JSON.stringify(lines);
     if (signature !== lastTranscript) {
       const follow = log.scrollHeight-log.scrollTop-log.clientHeight < 5;
@@ -181,9 +182,10 @@
     const r = keyboardReport, button = by("keyboard-"+action);
     if (!r || keyboardPending || button.disabled || button.hidden) return;
     const v = r.live, payload = {action, visit:v.visit, session:v.keyboard.session};
-    if (action === "call") {
+    if (["call","mail-p2p","mail-rms"].includes(action)) {
       payload.peer = by("keyboard-peer").value.trim().toUpperCase();
-      if (!window.confirm(`Call ${payload.peer} on ${mhz(v.dial)} at ${r.profile.bandwidth} Hz bandwidth?`)) return;
+      const verb = action === "call" ? "Call" : action === "mail-rms" ? "Exchange Winlink mail with RMS" : "Exchange peer-to-peer mail with";
+      if (!window.confirm(`${verb} ${payload.peer} on ${mhz(v.dial)} at ${r.profile.bandwidth} Hz bandwidth?`)) return;
     }
     if (action === "send") {
       payload.body = by("keyboard-body").value;
@@ -202,7 +204,7 @@
     } catch(e) { by("keyboard-result").textContent = String(e.message || e); }
     finally { keyboardPending=false; await refresh(); }
   }
-  for (const action of ["call","join","send","end"]) by("keyboard-"+action).addEventListener("click",()=>keyboardAction(action));
+  for (const action of ["call","mail-rms","mail-p2p","join","send","end"]) by("keyboard-"+action).addEventListener("click",()=>keyboardAction(action));
   for (const field of ["peer","body"]) by("keyboard-"+field).addEventListener("input",()=>{if (keyboardReport) showKeyboard(keyboardReport);});
   by("keyboard-body").addEventListener("keydown", e=>{if (e.key === "Enter" && !e.isComposing) {e.preventDefault(); keyboardAction("send");}});
 

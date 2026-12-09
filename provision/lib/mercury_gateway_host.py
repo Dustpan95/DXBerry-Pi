@@ -253,6 +253,8 @@ class Host:
         self.state = "Starting modem"
         self.stats = {}
         self.channel_busy = None
+        self.mail = None
+        self.mail_cleanup = set()
         self.keyboard = Keyboard(self)
         self.meter = spectrum.SpectrumMeter()
         self.detector_edge = None
@@ -297,6 +299,11 @@ class Host:
             with self.station.database() as db:
                 db.execute("UPDATE contacts SET end=?,result=?,stats=? WHERE id=?",
                            (int(time.time()), reason, json.dumps(self.stats), self.contact))
+        if self.mail:
+            exchange, self.mail = self.mail, None
+            task = asyncio.create_task(exchange.close(graceful=reason == "Disconnected"))
+            self.mail_cleanup.add(task)
+            task.add_done_callback(self.mail_cleanup.discard)
         self.keyboard.ended(reason)
         self.contact = self.peer = self.started = None
         self.pending.clear()
@@ -319,6 +326,8 @@ class Host:
         if not parts:
             return
         cmd = parts[0]
+        if self.mail and cmd in ("BUFFER", "DISCONNECTED", "IAMALIVE"):
+            self.mail.native_control(line)
         if line in ("OK", "WRONG", "BUSY") and self.ack and not self.ack.done():
             self.ack.set_result(line)
         if cmd in ("PENDING", "CANCELPENDING", "CONNECTED", "DISCONNECTED", "PTT", "BUSY", "MONITOR", "CQFRAME"):
@@ -346,7 +355,9 @@ class Host:
                 self.stats.update(connected=True, setup_s=round(time.monotonic()-self.started, 2), link_bandwidth=int(bw))
                 self.started = time.monotonic()
                 self.end_pending("connected")
-                self.state = "Keyboard connected"
+                if self.mail:
+                    self.mail.native_control(line)
+                self.state = "Winlink connected" if self.mail else "Keyboard connected"
                 self.keyboard.notice = "Connected to " + dest
                 self.publish(True)
                 return
@@ -623,6 +634,9 @@ class Host:
         self.stats["rx_bytes"] += len(chunk)
         if self.probe:
             return  # Measure the greeting without executing or answering its contents.
+        if self.mail:
+            self.mail.receive(chunk)
+            return
         self.keyboard.receive(chunk)
         if self.keyboard.active:
             self.publish()
@@ -843,6 +857,7 @@ class Host:
                     await asyncio.to_thread(rig, "T", "0")
             self.end_pending("modem stopped")
             self.finish("Modem stopped")
+            await asyncio.gather(*self.mail_cleanup, return_exceptions=True)
 
 
 def version_line(banner):

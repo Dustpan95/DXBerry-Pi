@@ -20,7 +20,7 @@ const { extname, join } = require("node:path");
           if(args[0]==="draft") result=draft;
           if(args[0]==="save") {assert.equal(d.revision,draft.revision);draft={...d,revision:"a".repeat(32)};result=draft;}
           if(args[0]==="list") result={call:"N0CALL",radio:"",messages:d.folder==="out"?messages:[],total:d.folder==="out"?messages.length:0};
-          if(args[0]==="queue") {assert.equal(d.id,draft.revision);assert.match(d.id,/^[0-9a-f]{32}$/);messages.push({mid:"ABC",sender:"N0CALL",subject:d.subject,body:d.body,to:[d.to],date:"2026/12/09 04:30",files:[]});result={queued:true,mid:"ABC"};}
+          if(args[0]==="queue") {assert.equal(d.p2p_only,true);assert.equal(d.id,draft.revision);assert.match(d.id,/^[0-9a-f]{32}$/);messages.push({mid:"ABC",sender:"N0CALL",subject:d.subject,body:d.body,to:[d.to],date:"2026/12/09 04:30",files:[]});result={queued:true,mid:"ABC"};}
           if(args[0]==="read")result=messages.find(m=>m.mid===d.mid);
         } else if (args[0] === "pictures") {
           result = {total:1,images:[chart],note:""};
@@ -51,6 +51,7 @@ const { extname, join } = require("node:path");
     await page.goto("http://localhost:8900/winlink.html");
     await page.getByText("This folder is empty.").waitFor();
     await page.getByText("Compose",{exact:true}).click();
+    await page.locator("#delivery").selectOption("peer");
     await page.locator("#to").fill("K2ABC");await page.locator("#topic").fill("Hello");await page.locator("#body").fill("Copy from Kansas");
     await page.locator("#save").click();await page.getByText("Draft saved on the station.").waitFor();
     await page.reload();await page.getByText("Compose",{exact:true}).click();

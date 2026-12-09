@@ -38,6 +38,12 @@
       el("transport").textContent = result.radio ? "Open Pat to send & receive" : "Assign a radio";
       el("transport").href = result.radio ? "https://" + location.hostname + ":8081/" : "/#dashboard";
       el("connection").textContent = result.radio ? "Pat is running on " + result.radio + "." : "Offline mailbox · available while another program uses the radio.";
+      el("mercury-radios").replaceChildren(...(result.gateways || []).map(radio => {
+        const link = document.createElement("a");
+        link.className = "btn"; link.textContent = "Exchange via Mercury · " + radio;
+        link.href = "/gateway.html?radio=" + encodeURIComponent(radio);
+        return link;
+      }));
       el("rows").replaceChildren();
       for (const msg of result.messages) {
         const b = document.createElement("button"), title = document.createElement("strong"), sub = document.createElement("small");
@@ -56,10 +62,10 @@
   el("newer").onclick = () => { if (page) page--; load(); };
   el("refresh").onclick = () => load();
   el("back").onclick = () => load();
-  const fields = () => ({to:el("to").value.trim(), subject:el("topic").value, body:el("body").value});
+  const fields = () => ({to:el("to").value.trim(), subject:el("topic").value, body:el("body").value,p2p_only:el("delivery").value === "peer"});
   function writing(value) {
     posting = value;
-    for (const id of ["queue","save","to","topic","body","close","compose","refresh","back","older","newer"]) el(id).disabled = value;
+    for (const id of ["queue","save","to","topic","body","delivery","close","compose","refresh","back","older","newer"]) el(id).disabled = value;
     for (const b of el("folders").children) b.disabled = value;
   }
   el("compose").onclick = async () => {
@@ -67,7 +73,7 @@
     try {
       const draft = await api("draft", {});
       if (generation !== check) return;
-      revision = draft.revision;
+      revision = draft.revision; el("delivery").value = draft.p2p_only ? "peer" : "rms";
       el("to").value = draft.to; el("topic").value = draft.subject; el("body").value = draft.body;
       fingerprint = JSON.stringify(fields());
       panel("form"); note(""); el("to").focus();

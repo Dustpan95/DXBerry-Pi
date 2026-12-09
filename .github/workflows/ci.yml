@@ -47,7 +47,7 @@ jobs:
         run: docker run --rm --network none --cap-drop ALL --security-opt=no-new-privileges -e PYTHONDONTWRITEBYTECODE=1 -v "$PWD:/source:ro" -w /source dxberry-fldigi bash tests/integration/run-fldigi-desk.sh
   mercury-gateway:
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 24
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
         with:
@@ -58,6 +58,10 @@ jobs:
         run: |
           docker run --rm --network none --cap-drop ALL --read-only --user 65534:65534 \
             --security-opt=no-new-privileges --tmpfs /tmp:mode=1777 --tmpfs /run:mode=1777 dxberry-mercury-gateway
+      - name: Exchange actual peer mail through Pat and two ARM64 Mercury modems
+        run: |
+          docker run --rm --network none --cap-drop ALL --read-only --user 65534:65534 \
+            -e MERCURY_MAIL_TRIAL=1 --security-opt=no-new-privileges --tmpfs /tmp:mode=1777 --tmpfs /run:mode=1777 dxberry-mercury-gateway
       - name: Verify the packaged systemd unit, private network and crash recovery
         run: sudo env GITHUB_ACTIONS=true bash tests/integration/mercury-gateway/systemd.sh
   test:
