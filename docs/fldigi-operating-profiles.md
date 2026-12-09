@@ -1,0 +1,9 @@
+# Logging RTTY contacts and receiving scheduled charts
+
+In Radio desk, open the digital operating desk for your assigned fldigi radio. Under **RTTY contact**, enter the other callsign and both RST reports. Confirm the dial frequency and contact minute in UTC and choose **Save QSO to station logbook**. The station retains an ADIF receipt locally and its normal logbook uploader forwards the contact to Cloudlog or Wavelog. Reopening the form and submitting the same station, callsign, UTC minute and frequency retrieves the first receipt. The Station logbook page shows waiting uploads and refusals.
+
+Under **RTTY receiver → Modem profile**, save a name, baud rate, shift and stop bits. The page shows the values in fldigi’s saved configuration and the profile scheduled for the next start. DXBerry applies the three settings once when fldigi next opens and preserves subsequent desktop edits. Use the native waterfall to tune a signal. The live carrier, AFC, reverse tones and squelch controls remain available during reception.
+
+For weather charts, leave fldigi running in WEFAX576 or WEFAX288 on the assigned receiver in upper sideband. Open **Scheduled weatherfax**, select a published RF center and set the daily UTC start and end. For example, a published center of 8503.9 kHz corresponds to a receiver dial of 8502.0 kHz USB. Select a current broadcast slot from the broadcaster. Daytime and nighttime reception varies with propagation. [National Weather Service radiofax schedules](https://www.weather.gov/marine/radiofax)
+
+Enable the window to let the running fldigi receive session tune through the radio profile’s CAT controller. Windows can cross midnight. DXBerry waits during transmission and while another mode owns the receiver. At the end it restores the original dial if the mode and dial still match the scheduled session. Manual tuning takes precedence. The schedule survives restarts. See **Received images** for charts decoded by fldigi.

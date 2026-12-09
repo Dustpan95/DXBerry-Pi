@@ -8,6 +8,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
 ADD https://github.com/la5nta/pat/releases/download/v1.0.1/pat_1.0.1_linux_arm64.deb /tmp/pat.deb
 RUN echo '4c82ca496d440ee2a6a32dc50f7304a40c899cbbfbebaf300ec260820310b82f  /tmp/pat.deb' | sha256sum -c - \
  && apt-get update && apt-get install -y --no-install-recommends /tmp/pat.deb && rm -rf /var/lib/apt/lists/* /tmp/pat.deb
+COPY provision/share/mercury-broadcast.so /opt/dxberry/share/mercury-broadcast.so
+COPY tests/integration/mercury-gateway/files.py /test/files.py
 COPY tests/integration/mercury-gateway/mail.py /test/mail.py
 COPY provision/lib/mercury_gateway*.py /opt/dxberry/lib/
 COPY tests/integration/mercury-gateway/native.py /test/native.py

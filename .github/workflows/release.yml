@@ -60,10 +60,41 @@ jobs:
           libs=$(ldd station/out/dxberryd)
           echo "$libs"
           ! grep -q libopusfile <<< "$libs"
+      - uses: actions/checkout@v4
+        with:
+          repository: Rhizomatica/mercury
+          ref: 2433fa0d2141af4671b5b0d0391566667720c1c5
+          path: broadcast-source
+          persist-credentials: false
+      - name: Build Mercury broadcast codec and corresponding source
+        run: build/mercury-files/build.sh broadcast-source provision/share
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mercury-broadcast-arm64
+          path: provision/share/mercury-broadcast*
+          if-no-files-found: error
       - name: Build the native XARA kit for VarAC
         run: |
           sudo apt-get install -y libasound2-dev libpulse-dev
           build/build-xara-kit.sh provision/share/xara.zip
+      - name: Upgrade populated v0.6.9 and v0.6.10 stations
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          packages=$RUNNER_TEMP/upgrades
+          mkdir -p "$packages"
+          install -m 755 station/out/dxberry{d,-preset,-program-state,-wsjtx-settings} provision/bin/
+          build/make-update-tarball.sh "${RELEASE_TAG#v}" "$packages"
+          docker build -t station-upgrade -f - . <<'DOCKER'
+          FROM dxberry-program-state-runtime:fixture
+          RUN apt-get update && apt-get install -y --no-install-recommends python3 procps
+          DOCKER
+          for previous in 0.6.9 0.6.10; do
+            if ! dpkg --compare-versions "${RELEASE_TAG#v}" gt "$previous"; then continue; fi
+            gh release download "v$previous" --repo "$GITHUB_REPOSITORY" --dir "$packages" --pattern "dxberry-pi-$previous.tar.gz*"
+            docker run --rm --network none -v "$PWD:/repo:ro" -v "$packages:/archives:ro" station-upgrade \
+              /repo/tests/integration/test-populated-upgrade.sh /archives "$previous" "${RELEASE_TAG#v}"
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: xara-arm64
@@ -104,6 +135,10 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: xara-arm64
+          path: provision/share
+      - uses: actions/download-artifact@v4
+        with:
+          name: mercury-broadcast-arm64
           path: provision/share
       - name: Place the station binary
         run: |

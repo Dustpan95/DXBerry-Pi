@@ -104,7 +104,7 @@ app_pat_command() {
   marker="$(dxb_screen_dir "pat-$1")/transport"
   if [[ -e $marker ]]; then
     mode=$(< "$marker")
-    case $mode in packet300|packet1200|agwpe|varahf|varafm|pactor|kenwood) ;; *) return 6 ;; esac
+    case $mode in packet300|packet1200|agwpe|xara|varahf|varafm|pactor|kenwood) ;; *) return 6 ;; esac
     config=(--config "$DXB_APPS_HOME/.config/dxberry-winlink/$1/$mode.json")
   fi
   printf '%s\n' flock --nonblock --no-fork "$DXB_APPS_HOME/.config/pat" pat "${config[@]}" http --addr 127.0.0.1:8180
@@ -112,6 +112,7 @@ app_pat_command() {
 
 app_pat_companions() {
   case $(_dxb_pat_mode "$1") in
+    xara) printf 'dxberry-xara-mail@pat-%s.service\n' "$1" ;;
     ardop) printf 'dxberry-ardop@pat-%s.service\n' "$1" ;;
     packet300|packet1200) printf 'dxberry-packet-mail@pat-%s.service\n' "$1" ;;
   esac
@@ -124,6 +125,11 @@ app_pat_prepare_transport() {
   case $mode in
     packet300|packet1200)
       command -v direwolf >/dev/null || { dxb_error 'Install HF APRS / Packet in Programs to provide Dire Wolf.'; return 6; }
+      if [[ $(jq -r .ptt <<< "$wiring") == cat && $(dxb_gateway_ptt "$(dxb_radio_get "$radio")") != true ]]; then
+        dxb_error 'Set up a working CAT PTT and release path on this radio.'; return 6
+      fi ;;
+    xara)
+      [[ -x $DXB_APPS_OPT/xara/xara ]] || { dxb_error 'Install XARA HF in Programs first.'; return 6; }
       if [[ $(jq -r .ptt <<< "$wiring") == cat && $(dxb_gateway_ptt "$(dxb_radio_get "$radio")") != true ]]; then
         dxb_error 'Set up a working CAT PTT and release path on this radio.'; return 6
       fi ;;

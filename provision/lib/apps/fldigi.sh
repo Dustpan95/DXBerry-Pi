@@ -156,6 +156,9 @@ app_fldigi_wire() {
 
 # app_fldigi_command RADIO INDEX: the command line, one argument per line.
 app_fldigi_command() {
+  if [[ -f $DXB_APPS_HOME/.local/share/dxberry-fldigi/$1/operator.db ]]; then
+    HOME="$DXB_APPS_HOME" python3 "$DXB_LIB/fldigi_operator.py" startup-profile "$1" "$((7362+$2))" < /dev/null > /dev/null || return 6
+  fi
   printf '%s\n' fldigi --config-dir "$(_dxb_fldigi_dir "$1")/"
 }
 

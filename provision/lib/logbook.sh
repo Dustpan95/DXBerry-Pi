@@ -422,6 +422,9 @@ _dxb_lb_adopt() {
   q=$(_dxb_lb_queue)
   [[ -d $q ]] || return 0
   _dxb_lb_lock_queue || return 0
+  if [[ -d $q/rtty ]]; then
+    python3 "${DXB_LIB:-/opt/dxberry/lib}/rtty_contact.py" recover "$q" || dxb_warn "Could not recover a held RTTY contact."
+  fi
   while IFS= read -r f; do
     if grep -qi '<call:' "$f" 2> /dev/null; then
       name=$(_dxb_lb_place "$f" "$q") && dxb_info "logbook: adopted a contact a stopped submit left ($name)"

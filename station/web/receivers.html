@@ -1,0 +1,22 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Receive station · DXBerry</title><link rel="stylesheet" href="/dxberry.css"><link rel="stylesheet" href="/automation.css"></head>
+<body><main class="automation"><header><a href="/#programs">Programs</a><h1>Receive station</h1></header>
+<section class="card"><h2>HF spectrum receiver</h2><p>Choose an HF-capable SDR in OpenWebRX settings. Select HFDL for aircraft messages and reported positions, or DRM to listen to a digital shortwave service. A DRM channel usually needs about 10 kHz of usable bandwidth.</p>
+<div id="openwebrx"></div>
+<form id="admin"><label for="password">OpenWebRX admin password</label><input type="password" id="password" minlength="12" maxlength="128" autocomplete="new-password" required>
+<button class="btn" type="submit">Set password</button><p>Sign in as <strong>admin</strong> inside the receiver to configure devices and profiles.</p></form></section>
+<section class="card"><h2>Satellite reception</h2><p>Open the SatDump desktop to choose a satellite and decoding pipeline. Live passes need a receiver and antenna covering that downlink. Upload a recorded pass below for offline processing. Images and settings stay in the satellite desktop between sessions.</p><div id="satdump"></div></section>
+<section class="card"><h2>Recorded I/Q</h2>
+<form id="iq-upload"><label>Receiver<select id="iq-kind"><option value="hfdl">Aeronautical HFDL</option><option value="sat">SatDump satellite desktop</option></select></label>
+<label>Recording<input type="file" id="iq-input" required></label>
+<button class="btn" type="submit">Upload recording</button></form>
+<label>Saved recording<select id="iq-files"></select></label>
+<p id="iq-location"></p>
+<form id="iq-decode"><label>Sample format<select id="iq-format"><option>CS16</option><option>CU8</option><option>CF32</option></select></label>
+<label>Sample rate (samples/s)<input id="iq-rate" type="number" min="12000" max="1000000" value="12000" required></label>
+<label>Recorded center (kHz)<input id="iq-center" type="number" min="1000" max="30000" step="any" required></label>
+<label>HFDL channel (kHz)<input id="iq-channel" type="number" min="1000" max="30000" step="any" required></label>
+<button class="btn primary" type="submit">Decode recording</button></form>
+<button class="btn" type="button" id="iq-read">Open decoded messages</button>
+<button class="btn" type="button" id="iq-remove">Delete selected recording</button>
+<p role="status" id="iq-status"></p><pre id="iq-result" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre></section>
+<p role="status" id="message"></p></main><script src="/app.js"></script><script src="/receivers.js"></script><script src="/receiver-recordings.js"></script></body></html>

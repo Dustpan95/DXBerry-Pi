@@ -61,16 +61,24 @@ def decode_frame(raw):
     return call, freq or None, grid or None, BANDWIDTH[bw & 3] or None
 
 
-def kiss_frame(raw):
-    return b"\xc0" + (b"\x03" + raw).replace(b"\xdb", b"\xdb\xdd").replace(b"\xc0", b"\xdb\xdc") + b"\xc0"
+def kiss_frame(raw, command=3):
+    # Raw TX uses MODEM_FRAME (3). Mercury returns received file data as CMD_DATA (2).
+    return b"\xc0" + (bytes([command]) + raw).replace(b"\xdb", b"\xdb\xdd").replace(b"\xc0", b"\xdb\xdc") + b"\xc0"
+
+
+async def kiss_frames(reader):
+    while True:
+        packet = (await reader.readuntil(b"\xc0"))[:-1]
+        if not packet or packet[0] not in (2, 3) or re.search(rb"\xdb(?![\xdc\xdd])", packet):
+            continue
+        yield packet[0], packet[1:].replace(b"\xdb\xdc", b"\xc0").replace(b"\xdb\xdd", b"\xdb")
 
 
 async def station_messages(reader):
-    while True:
-        packet = (await reader.readuntil(b"\xc0"))[:-1]
-        if not packet.startswith(b"\x03") or re.search(rb"\xdb(?![\xdc\xdd])", packet):
+    async for command, frame in kiss_frames(reader):
+        if command != 3:
             continue
-        message = decode_frame(packet[1:].replace(b"\xdb\xdc", b"\xc0").replace(b"\xdb\xdd", b"\xdb"))
+        message = decode_frame(frame)
         if message:
             yield message
 

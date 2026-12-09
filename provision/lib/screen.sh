@@ -398,7 +398,7 @@ dxb_screen_prepare() {
   dxb_radio_present "$r" || { dxb_error "radio $r is not plugged in"; return 4; }
   # These TNCs listen on all interfaces. Only the local client and rigctld need IP access.
   case $a in
-    mercury|hfpacket|varac|xara|freedata)
+    mercury|hfpacket|varac|xara|freedata|hfmodem|linbpq|js8mail|hrrm|ardopmesh)
       "$DXB_SYSTEMCTL" set-property --runtime "$(dxb_app_session_unit "$a" "$r")" IPAddressDeny=any IPAddressAllow=localhost || return 6 ;;
   esac
   if [[ $a == mercurygw ]]; then
@@ -453,7 +453,7 @@ dxb_screen_prepare() {
   for u in $(_dxb_screen_companions "$a" "$r"); do
     if ! "$DXB_SYSTEMCTL" start "$u"; then
       dxb_warn "$s: could not start $u"
-      [[ $a != mercurygw && $u != dxberry-packet-mail@* ]] || return 6
+      [[ $a != mercurygw && $u != dxberry-packet-mail@* && $u != dxberry-xara-mail@* ]] || return 6
     fi
   done
   # rigctld (model 4) depends on flrig, not the other way round: flrig never waits for it

@@ -185,7 +185,7 @@ main() {
   cmd=${args[0]:-}; args=("${args[@]:1}")
   case $cmd in
     -h|--help) usage; return 0 ;;
-    scan|add|set|remove|apply|claim|claim-free|release|status|hotplug|gps|models|power|automate) ;;
+    scan|add|set|remove|apply|claim|claim-free|handoff-idle|release|status|hotplug|gps|models|power|automate) ;;
     '') usage >&2; return 2 ;;
     *) echo "unknown subcommand: $cmd" >&2; usage >&2; return 2 ;;
   esac
@@ -196,7 +196,7 @@ main() {
   # of /dev/null) - chmod 600 on /dev/null as root breaks every other program that opens it
   if [[ ! -e $DXB_LOG_FILE || -f $DXB_LOG_FILE ]]; then : >> "$DXB_LOG_FILE" 2> /dev/null; chmod 600 "$DXB_LOG_FILE" 2> /dev/null; fi
   load_config_if_any
-  case $cmd in add|set|remove|claim|claim-free|release|power|automate) lock_record || return 6 ;; esac
+  case $cmd in add|set|remove|claim|claim-free|handoff-idle|release|power|automate) lock_record || return 6 ;; esac
   case $cmd in
     automate)
       [[ ${#args[@]} == 2 && ${args[0]} =~ $DXB_RADIO_NAME_RE ]] || return 2
@@ -235,6 +235,36 @@ main() {
       return $rc ;;
     apply) dxb_radio_apply; rc=$?; (( rc == 0 )) && json_ok; return $rc ;;
     hotplug) dxb_radio_apply hotplug; rc=$?; (( rc == 0 )) && json_ok; return $rc ;;
+    handoff-idle)
+      [[ ${#args[@]} == 4 && ${args[0]} =~ $DXB_RADIO_NAME_RE && ${args[1]} =~ ^(-|[a-z][a-z0-9]{0,15})$ && ${args[2]} =~ ^[0-9]{1,15}$ && ${args[3]} =~ ^(-|[a-z][a-z0-9]{0,15})$ ]] || return 2
+      dxb_radio_load || return 6
+      rec=$(dxb_radio_get "${args[0]}") || return 3
+      local expected=${args[1]} next=${args[3]} owner epoch state
+      owner=$(jq -r '.owner // empty' <<< "$rec")
+      epoch=$(jq -r '.assignment_epoch // 0' <<< "$rec")
+      [[ $owner == "${expected#-}" && $epoch == "${args[2]}" ]] || { echo '{"changed":false}'; return 0; }
+      if [[ -n $owner ]]; then
+        if ! dxb_app_load "$owner" || ! dxb_app_is_session "$owner"; then
+          echo '{"changed":false}'; return 0
+        fi
+        state=$("$DXB_SYSTEMCTL" show --property=ActiveState --value "$(dxb_app_session_unit "$owner" "${args[0]}")") || return 6
+        [[ $state == inactive ]] || { echo '{"changed":false}'; return 0; }
+      fi
+      if jq -e '.cat != null and .cat != ""' <<< "$rec" > /dev/null; then
+        local ptt now_port
+        now_port=$(jq -r .rigctld_port <<< "$rec")
+        ptt=$(timeout 3 "${DXB_RIGCTL:-rigctl}" -m 2 -r "127.0.0.1:$now_port" t </dev/null 2>/dev/null) || ptt=unknown
+        [[ $ptt == 0 ]] || { echo '{"changed":false}'; return 0; }
+      fi
+      dxb_radio_scan_cache
+      if [[ $next == - ]]; then
+        dxb_radio_release "${args[0]}" >&2 || return $?
+      else
+        dxb_radio_claim "${args[0]}" "$next" >&2 || return $?
+      fi
+      rec=$(dxb_radio_get "${args[0]}") || return 6
+      jq -c '{changed:true,epoch:.assignment_epoch}' <<< "$rec"
+      return ;;
     claim|claim-free)
       [[ ${#args[@]} -eq 2 ]] || { echo "usage: dxberry-radio claim NAME APP" >&2; return 2; }
       dxb_radio_load || return 6; dxb_radio_scan_cache

@@ -1,0 +1,29 @@
+[Unit]
+Description=DXBerry satellite reception desktop
+After=network.target
+StartLimitIntervalSec=120
+StartLimitBurst=3
+[Service]
+User=dxbsat
+SupplementaryGroups=plugdev
+StateDirectory=dxberry-satellite
+StateDirectoryMode=0700
+RuntimeDirectory=dxberry-satellite
+RuntimeDirectoryMode=0700
+Environment=HOME=/var/lib/dxberry-satellite
+Environment=XDG_RUNTIME_DIR=/run/dxberry-satellite
+Environment=LIBGL_ALWAYS_SOFTWARE=1
+WorkingDirectory=/var/lib/dxberry-satellite
+ExecStart=/opt/dxberry/bin/dxberry-satellite
+Restart=on-failure
+RestartSec=5
+PrivateTmp=yes
+PrivateNetwork=no
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+DevicePolicy=closed
+DeviceAllow=char-usb_device rw
+UMask=0077
+[Install]
+WantedBy=multi-user.target

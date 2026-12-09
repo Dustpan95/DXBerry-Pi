@@ -9,6 +9,21 @@ the browser or connect a VNC viewer to its desktop.
 
 Host a native Mercury HF gateway with a bulletin board, a two-way keyboard console and optional calling-channel visits. Call a station or join an incoming bulletin-board contact from the web page while the same modem holds the radio. The gateway records DATAC16 announcements, tests links on operator request, and exports measurements. [Mercury gateway setup](docs/mercury-gateway.md)
 
+## Operating desks
+
+| To operate | Open | Operator guide |
+| --- | --- | --- |
+| Mercury gateway, keyboard or files | Radio Desk → Mercury Gateway | [Connections and bulletin board](docs/mercury-gateway.md) · [Directed and broadcast files](docs/mercury-station-files.md) |
+| Winlink mail | Programs → Pat → Winlink Mail | [Mailbox and drafts](docs/winlink-mail.md) · [Radio modems](docs/winlink-modems.md) · [Internet exchange and RMS directory](docs/winlink-internet.md) |
+| Radio handoffs and scheduled mail | Modems → Assignment queue and mail schedule | [Station operations](docs/station-operations.md) |
+| RTTY, MFSK pictures or weatherfax | Radio Desk → fldigi → Digital operating desk | [Operating controls](docs/fldigi-operating-desk.md) · [QSO logging, profiles and chart schedules](docs/fldigi-operating-profiles.md) |
+| Aircraft HFDL, digital shortwave or satellite imagery | Programs → Receiver settings | [Live reception and recorded I/Q](docs/receive-station.md) |
+| HF packet, routing and relay mail | Programs → choose the peer’s protocol | [LinBPQ](docs/linbpq-station.md) · [HF Relay Messenger](docs/hf-relay.md) · [JS8Mail, HRRM and ARDOP Mesh](docs/community-relays.md) |
+| FreeDATA messaging and file transfer | Programs → FreeDATA | [FreeDATA station setup](docs/freedata.md) |
+| Digital voice | Programs → FreeDV | [Voice setup and operating controls](docs/freedv.md) |
+| VarAC keyboard contacts | Programs → VarAC with native XARA HF | [Radio profile and modem selection](docs/modems.md) |
+| Software PACTOR and Robust Packet | Programs → Experimental HF modems | [Modems, supported connections and bench operation](docs/experimental-hf-modems.md) |
+
 ## Quick start
 
 1. Download `DXBerry-Pi-<version>-rpi234-arm64.img.xz` from the Releases page (Raspberry Pi 2/3/4, 64-bit).
@@ -202,7 +217,7 @@ Current release notes and image checksums are on [GitHub Releases](https://githu
 
 ## HF chat and packet experiments
 
-Under **Programs**, install the program you want. On the FT-991 radio card, use
+Under **Programs**, install the program you want. On the assigned radio’s card, use
 **Switch program**, choose the program, then open its window. In the phone viewer,
 slide one finger to move the pointer, tap to click, or hold and slide to drag.
 Pinch or tap **+** and **−** to zoom, pan with two fingers, and tap the percentage to fit the whole desktop. Tap a field in the program, then **Keyboard** to type. Returning to the viewer after switching apps reconnects to the program on the Pi.

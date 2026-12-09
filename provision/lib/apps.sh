@@ -195,7 +195,7 @@ dxb_apps_latest() {
   row=$(dxb_apps_row "$1") || return $?
   local source offline installed
   source=$(jq -r .source <<< "$row")
-  if [[ $source == github:* ]] && _dxb_apps_has "$1" remote_latest; then
+  if [[ $source == github:* || $source == tag:* ]] && _dxb_apps_has "$1" remote_latest; then
     "app_${1}_remote_latest"
     return $?
   fi
@@ -224,6 +224,52 @@ dxb_apps_upgrade_available() {
     dpkg --compare-versions "$installed" lt "$latest"
   fi
 }
+
+# Experimental relay clients are acquired directly from the upstream revision used by the ARM64 tests.
+dxb_community_source() {
+  local repo=$1 wanted=$2 meta
+  meta=$(_dxb_apps_api "$DXB_GH_API/$repo/commits/$wanted") || return 1
+  jq -ce --arg repo "$repo" --arg sha "$wanted" '
+    select(.sha==$sha) | (.commit.committer.date | gsub("[^0-9]";"")) as $date |
+    {version:($date+"+git"+$sha[0:8]), asset:("source-"+$sha+".tar.gz"),type:"tarball",
+     url:("https://github.com/"+$repo+"/archive/"+$sha+".tar.gz"),sha256:null}' <<< "$meta"
+}
+
+# Keep the operator's ordinary JS8Call and fldigi settings independent of the relay desk.
+dxb_community_wire() (
+  local app=$1 radio=$2 file station wiring cfg index
+  file=$("app_${app}_settings_file" "$radio")
+  station=$(dxb_apps_station) || return 6
+  wiring=$(dxb_apps_wiring "$radio") || return 6
+  mkdir -p "${file%/*}" || return 6
+  index=$(jq -er .index <<< "$wiring") || return 6
+  case $app in
+    js8mail)
+      dxb_app_load js8call || return 6
+      cfg="$DXB_APPS_HOME/.config/JS8Call - relay-$radio.ini"
+      if [[ ! -f $cfg && -f $(app_js8call_settings_file "$radio") ]]; then cp "$(app_js8call_settings_file "$radio")" "$cfg" || return 6; fi
+      # The per-radio path is read by the sourced JS8Call settings hooks.
+      # shellcheck disable=SC2317
+      app_js8call_settings_file() { echo "$cfg"; }
+      app_js8call_firstfill "$radio" && app_js8call_wire "$radio" || return 6
+      _dxb_js8call_set "$cfg" TCPServer 127.0.0.1 && _dxb_js8call_set "$cfg" TCPServerPort "$((18400+index))" &&
+        _dxb_js8call_set "$cfg" TCPEnabled true && _dxb_js8call_set "$cfg" AcceptTCPRequests true &&
+        _dxb_js8call_set "$cfg" AutoreplyOnAtStartup false && _dxb_js8call_set "$cfg" TransmitOFF true &&
+        _dxb_js8call_set "$cfg" SpotToAPRS false || return 6 ;;
+    hrrm)
+      dxb_app_load fldigi || return 6
+      cfg="$DXB_APPS_HOME/.fldigi-hrrm-$radio"
+      mkdir -p "$cfg" || return 6
+      if [[ ! -f $cfg/fldigi_def.xml && -f $(app_fldigi_settings_file "$radio") ]]; then
+        cp "$(app_fldigi_settings_file "$radio")" "$cfg/fldigi_def.xml" || return 6
+      fi
+      # The sourced fldigi hooks resolve their settings directory at call time.
+      # shellcheck disable=SC2317
+      _dxb_fldigi_dir() { echo "$cfg"; }
+      app_fldigi_firstfill "$radio" && app_fldigi_wire "$radio" || return 6 ;;
+  esac
+  jq -cn --argjson station "$station" --argjson wire "$wiring" '{call:$station.call,grid:$station.grid,radio:$wire.radio,index:$wire.index,ptt:$wire.ptt,device:$wire.device,rigctld:$wire.rigctld}' > "$file"
+)
 
 # ---- what is installed ---------------------------------------------------------------------
 # _dxb_apps_dpkg_version PACKAGE: its version when dpkg has it installed, else nothing.
@@ -719,7 +765,7 @@ provision_apps() {
   # non-fatal complaints of the user step are warnings
   while IFS= read -r line; do [[ -z $line ]] || dxb_warn "apps: $line"; done <<< "$msg"
   mkdir -p "$DXB_SYSTEMD_DIR" "$DXB_TMPFILES_DIR" 2> /dev/null
-  for t in dxberry-winlink-internet.service dxberry-screen@.service dxberry-fldigi-monitor@.service dxberry-ardop@.service dxberry-packet-mail@.service dxberry-mercury-gateway@.service dxberry-hfrelay@.service; do
+  for t in dxberry-winlink-internet.service dxberry-screen@.service dxberry-fldigi-monitor@.service dxberry-ardop@.service dxberry-packet-mail@.service dxberry-xara-mail@.service dxberry-mercury-gateway@.service dxberry-hfrelay@.service dxberry-satellite.service dxberry-planner.timer dxberry-planner.service; do
     content=$(< "$DXB_TEMPLATES/$t") || { dxb_step_failed apps "the $t template is missing"; return 1; }
     dest=$DXB_SYSTEMD_DIR/$t
     if dxb_write_if_changed "$dest" "$content" 644; then
@@ -763,7 +809,7 @@ provision_apps() {
   # without the station certificate (an update from before the station app) there is nothing to
   # render against yet: provision_station renders these sites once the app has made it
   if [[ -n $(_dxb_apps_dpkg_version nginx) ]] && dxb_webproxy_cert > /dev/null 2>&1; then
-    for name in pat wavelog; do
+    for name in pat wavelog openwebrx satdump; do
       site=$DXB_NGINX_DIR/sites-enabled/dxberry-$name.conf
       [[ -e $site ]] || continue
       dxb_apps_installed "$name" || continue

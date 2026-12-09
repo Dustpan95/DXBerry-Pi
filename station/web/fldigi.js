@@ -29,6 +29,7 @@
     el("rtty-panel").hidden = !operating;
     el("rtty-keyboard").hidden = !operating;
     if (!operating) { edits.clear(); return; }
+    if (!el("contact-khz").value && r.dial_hz > 0) el("contact-khz").value = (r.dial_hz/1000).toFixed(3);
     const {quality, bandwidth, sideband, status, values} = r.rtty;
     el("rtty-quality").value = quality;
     el("rtty-measure").textContent = "Signal quality " + Math.round(quality) + "/100 · Squelch " +

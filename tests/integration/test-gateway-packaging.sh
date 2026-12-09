@@ -19,16 +19,16 @@ loop=$(losetup --find --show --read-only --partscan "$work/image")
 udevadm settle
 mount -t ext4 -o ro,noload "${loop}p2" "$work/root"
 tar -xzf "$out/dxberry-pi-$version.tar.gz" -C "$work"
-for file in VERSION bin/dxberryd bin/dxberry-gateway lib/mercury_gateway{,_host,_bridge,_discovery,_detector,_spectrum,_chat,_mail}.py \
-    bin/dxberry-freedv bin/dxberry-freedv-session lib/apps/freedv.sh bin/dxberry-mail bin/dxberry-fldigi lib/{winlink_mail,winlink_files,fldigi_desk,fldigi_images}.py lib/apps/{mercury,mercurygw,fldigi,pat}.sh templates/dxberry-mercury-gateway@.service share/apps.tsv; do
-  cmp "$work/root/opt/dxberry/$file" "$work/dxberry/$file"
-done
-for file in bin/dxberry-relay lib/hfrelay.py lib/apps/hfrelay.sh templates/dxberry-hfrelay@.service; do
-  cmp "$work/root/opt/dxberry/$file" "$work/dxberry/$file"
+# The tarball alone contains RELEASE metadata. The image stamps its release file in /etc.
+diff -qr --exclude=RELEASE "$work/root/opt/dxberry" "$work/dxberry"
+for file in share/mercury-broadcast.so share/mercury-broadcast-source.tar.gz share/xara.zip \
+    bin/dxberry-gateway bin/dxberry-planner lib/receiver_recordings.py lib/winlink_transport.py \
+    lib/apps/{freedata,hfmodem,linbpq,hrrm,js8mail,ardopmesh,satdump,openwebrx}.sh; do
+  test -s "$work/dxberry/$file"
 done
 [[ $(cat "$work/dxberry/VERSION") == "$version" && -x $work/root/opt/dxberry/bin/dxberry-gateway ]]
 [[ ! -e $work/root/var/lib/dxberry-apps/.local/share/dxberry-gateway ]]
 if find "$work/root/etc/systemd/system" -path '*.wants/*mercurygw*' -print -quit | grep -q .; then
   echo 'Fresh image unexpectedly enables a gateway assignment' >&2; exit 1
 fi
-echo "Flash image and updater contain the same gateway, Winlink mailbox, digital operating desk and station console."
+echo "Flash image and updater contain the same station programs, packaged modems and web console."

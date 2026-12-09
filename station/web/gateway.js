@@ -153,6 +153,7 @@
     const age = (r.reported_at || Date.now()/1000) - v.updated;
     const fresh = r.owner === "mercurygw" && age >= -1 && age < 10 && !!k && v.state !== "No current modem report";
     keyboardReport = fresh ? r : null;
+    window.dispatchEvent(new CustomEvent("gateway-file-state",{detail:keyboardReport}));
     by("keyboard-dial").textContent = v.dial ? mhz(v.dial) + " · " + r.profile.bandwidth + " Hz" : "";
     by("keyboard-status").textContent = fresh ?
       [k.note, v.peer ? v.state + " · " + v.peer : k.unavailable || "Listening · ready to call"].filter(Boolean).join(" · ") :

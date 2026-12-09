@@ -1,0 +1,9 @@
+[Unit]
+Description=Check operator-requested station assignments and mail schedules
+After=dxberry-radio-hotplug.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/dxberry/bin/dxberry-planner tick
+UMask=0077
+TimeoutStartSec=5min

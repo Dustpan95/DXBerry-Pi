@@ -4,8 +4,13 @@ const modemDesk = {radio:"", engines:null, loading:false, at:0, error:""};
 const MODEM_APPS = [
   {id:"mercury", label:"Mercury HF", apps:[["mercurygw","Gateway, keyboard and Winlink"],["mercury","Mercury desktop"]]},
   {id:"ardop", label:"ARDOP", apps:[["pat","Winlink Mail"]]},
+  {id:"meshardop", label:"ARDOP mesh modem", apps:[["ardopmesh","ARDOP Mesh Chat"]]},
   {id:"xara", label:"XARA HF", apps:[["varac","VarAC"],["xara","Receive monitor"]]},
-  {id:"packet", label:"Dire Wolf", apps:[["hfpacket","HF APRS and AX.25 packet"]]}
+  {id:"packet", label:"Dire Wolf", apps:[["hfpacket","HF APRS and AX.25 packet"],["linbpq","LinBPQ packet node and bulletin board"]]},
+  {id:"freedata", label:"FreeDATA", apps:[["freedata","Messaging and files"]]},
+  {id:"hfmodem", label:"Experimental HF modems", apps:[["hfmodem","Shrike, Brubru, Kestrel and Besra"]]},
+  {id:"fldigi", label:"fldigi", apps:[["fldigi","Digital operating desk"],["hrrm","Ham Radio Relay Messenger"]]},
+  {id:"js8call", label:"JS8Call", apps:[["js8call","JS8Call desktop"],["js8mail","JS8Mail relay mailbox"]]}
 ];
 
 function modemInstalled(id) { return modemDesk.engines?.find(engine => engine.id === id); }
@@ -84,12 +89,18 @@ function modemRender(s) {
     nodes.push(el("div", {class:"modem-profile"}, el("div",{},el("label", {for:"modem-radio"}, "Radio"), selector),
       el("div", {}, el("small", {}, "Current assignment"), el("strong", {}, radio.owner ? appLabel(s.radios,radio.owner) : "Available")),
       el("div", {}, el("small", {}, "Audio interface"), el("strong", {}, radio.alsa_id || radio.kernel?.audio || (radio.audio ? "Configured" : "None")))));
+    nodes.push(el("a", {class:"btn", href:"/station-planner.html?radio="+encodeURIComponent(n)}, "Assignment queue and mail schedule"));
     if (modemDesk.error) nodes.push(el("p", {class:"error"}, modemDesk.error));
     const cards = el("div", {class:"modem-grid"});
     for (const engine of MODEM_APPS) {
       const info = modemInstalled(engine.id);
       const version = !info ? "Inventory unavailable" : info.installed ? (info.version || "Installed · version unavailable") : "Not installed";
       const card = el("article", {class:"modem-card"}, el("header",{},el("h3",{},engine.label),el("span", {class:"muted"}, version)));
+      const profiles = {xara:["xara","XARA HF"],packet:["packet300","connected packet"],ardop:["ardop","ARDOP"]};
+      if (profiles[engine.id] && dashProgram(s,"pat")?.installed) {
+        const [mode, title] = profiles[engine.id];
+        card.append(el("a",{class:"btn small",href:"/winlink.html?radio="+encodeURIComponent(n)+"&modem="+mode},"Configure "+title+" for Winlink"));
+      }
       for (const [app, title] of engine.apps) card.append(modemApp(s, n, radio, engine, app, title));
       cards.append(card);
     }
