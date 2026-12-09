@@ -1,10 +1,10 @@
 name: Independent receive consoles
 on:
   pull_request:
-    paths: ['.github/workflows/receive-station.yml', 'provision/lib/apps/openwebrx.sh', 'provision/lib/apps/satdump.sh', 'provision/bin/dxberry-receiver', 'provision/bin/dxberry-satellite', 'provision/templates/nginx-openwebrx.conf', 'provision/templates/nginx-satdump.conf', 'provision/templates/dxberry-satellite.service', 'provision/share/openwebrx-archive.asc', 'tests/integration/receive-station/**']
+    paths: ['.github/workflows/receive-station.yml', 'provision/lib/apps/openwebrx.sh', 'provision/lib/apps/satdump.sh', 'provision/bin/dxberry-receiver', 'provision/lib/receiver_station.py', 'provision/bin/dxberry-satellite', 'provision/templates/nginx-openwebrx.conf', 'provision/templates/nginx-satdump.conf', 'provision/templates/dxberry-satellite.service', 'provision/share/openwebrx-archive.asc', 'tests/integration/receive-station/**']
   push:
     branches: [main]
-    paths: ['.github/workflows/receive-station.yml', 'provision/lib/apps/openwebrx.sh', 'provision/lib/apps/satdump.sh', 'provision/bin/dxberry-receiver', 'provision/bin/dxberry-satellite', 'tests/integration/receive-station/**']
+    paths: ['.github/workflows/receive-station.yml', 'provision/lib/apps/openwebrx.sh', 'provision/lib/apps/satdump.sh', 'provision/bin/dxberry-receiver', 'provision/lib/receiver_station.py', 'provision/bin/dxberry-satellite', 'tests/integration/receive-station/**']
   workflow_dispatch:
 permissions:
   contents: read

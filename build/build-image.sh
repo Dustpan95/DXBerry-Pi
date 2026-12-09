@@ -77,10 +77,11 @@ REQUIRED_FILES=(
   station/web/settings.js station/web/updates.js
   provision/bin/dxberry-config provision/lib/settings.sh provision/templates/dxberry-config-boot.service
   provision/bin/dxberry-update provision/lib/update.sh
-  provision/bin/dxberry-receiver provision/bin/dxberry-satellite provision/lib/apps/openwebrx.sh provision/lib/apps/satdump.sh
+  provision/bin/dxberry-receiver provision/lib/receiver_station.py provision/bin/dxberry-satellite provision/lib/apps/openwebrx.sh provision/lib/apps/satdump.sh
   provision/share/openwebrx-archive.asc provision/templates/nginx-{openwebrx,satdump}.conf provision/templates/dxberry-satellite.service
   provision/lib/webproxy.sh provision/lib/apps/pat.sh provision/templates/nginx-dxberry-auth-gate.conf provision/templates/nginx-dxberry-auth-endpoints.conf
   provision/templates/nginx-pat.conf provision/templates/dxberry-ardop@.service
+  provision/templates/dxberry-packet-mail@.service provision/lib/winlink_transport.py provision/bin/dxberry-winlink
   provision/bin/dxberry-logbook provision/lib/logbook.sh provision/lib/apps/wavelog.sh provision/templates/nginx-wavelog.conf
   provision/templates/dxberry-logbridge.service provision/templates/dxberry-logbook-flush.service provision/templates/dxberry-logbook-flush.timer
   provision/bin/dxberry-vnc provision/lib/native-vnc.py provision/bin/dxberry-automation provision/lib/automation.py provision/templates/dxberry-automation@.service provision/bin/dxberry-vnc-generator provision/templates/dxberry-native-vnc@.service
