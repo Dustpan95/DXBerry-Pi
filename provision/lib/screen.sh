@@ -40,7 +40,7 @@
 # seconds the session waits for Xvnc's X socket
 : "${DXB_XVNC_WAIT_S:=30}"
 # the env file's keys, in the order they are written
-DXB_SCREEN_KEYS='APP RADIO LABEL RADIO_LABEL INDEX DEVICE CARD RIGCTLD AUDIO SCREEN GEOMETRY DISPLAY_NUM GW_PTT VARAC_MODE VARAC_CALL VARAC_GRID VARAC_CAT WSJTZ_STARTUP_MODE WSJTZ_DIGITAL_MODE WSJTZ_BAND WSJTZ_LEVELS'
+DXB_SCREEN_KEYS='APP RADIO LABEL RADIO_LABEL INDEX DEVICE CARD RIGCTLD AUDIO SCREEN GEOMETRY DISPLAY_NUM FREEDV_HEADSET_CARD FREEDV_CAT_PTT GW_PTT VARAC_MODE VARAC_CALL VARAC_GRID VARAC_CAT WSJTZ_STARTUP_MODE WSJTZ_DIGITAL_MODE WSJTZ_BAND WSJTZ_LEVELS'
 
 # dxb_screen_split S: "APP RADIO". 2 when S is not a session name.
 dxb_screen_split() {
@@ -134,6 +134,12 @@ dxb_screen_env() {
     INDEX "$i" DEVICE "$(jq -r .device <<< "$w")" CARD "$(jq -r .card <<< "$w")" \
     RIGCTLD "$(jq -r .rigctld <<< "$w")" AUDIO "$(dxb_screen_audio "$a")" SCREEN "$(dxb_screen_wants_screen "$a")" \
     GEOMETRY "$DXB_SCREEN_GEOMETRY" DISPLAY_NUM "$(dxb_screen_display "$a" "$i")"
+  if [[ $a == freedv ]]; then
+    local headset cmdptt=0
+    headset=$(dxb_freedv_resolve_headset "$r") || return 6
+    [[ $(dxb_gateway_ptt "$(dxb_radio_get "$r")") != true ]] || cmdptt=1
+    printf 'FREEDV_HEADSET_CARD=%q\nFREEDV_CAT_PTT=%s\n' "$headset" "$cmdptt"
+  fi
   if [[ $a == mercurygw ]]; then
     printf 'GW_PTT=%s\n' "$(dxb_gateway_ptt "$(dxb_radio_get "$r")")"
   fi
@@ -614,6 +620,9 @@ dxb_screen_session_run() {
   export HOME=$DXB_APPS_HOME XDG_RUNTIME_DIR=$dir PULSE_SERVER="unix:$ps" PULSE_CLIENTCONFIG="$dir/client.conf" \
     APP=$a RADIO=$r INDEX=${DXB_SCREEN_ENV[INDEX]:-} DEVICE=${DXB_SCREEN_ENV[DEVICE]:-} CARD=${DXB_SCREEN_ENV[CARD]:-} \
     RIGCTLD=${DXB_SCREEN_ENV[RIGCTLD]:-} DXB_APPS_OPT
+  if [[ $a == freedv ]]; then
+    export FREEDV_HEADSET_CARD=${DXB_SCREEN_ENV[FREEDV_HEADSET_CARD]:-} FREEDV_CAT_PTT=${DXB_SCREEN_ENV[FREEDV_CAT_PTT]:-0}
+  fi
   if [[ $a == mercurygw ]]; then export GW_PTT=${DXB_SCREEN_ENV[GW_PTT]:-false}; fi
   unset DISPLAY XAUTHORITY
   _DXB_SCREEN_TERM=0

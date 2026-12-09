@@ -1,0 +1,31 @@
+#!/bin/bash
+set -eo pipefail
+lib=${DXB_LIB:-/opt/dxberry/lib}
+# shellcheck disable=SC1090
+for module in common config radio apps; do source "$lib/$module.sh"; done
+[[ $# == 3 && $2 =~ $DXB_RADIO_NAME_RE && $3 == --json ]] || exit 2
+case $1 in get|set) ;; *) exit 2 ;; esac
+dxb_app_load freedv
+headset() {
+  local action=$1 radio=$2 selected options tmp
+  dxb_radio_load || return 6
+  dxb_radio_get "$radio" >/dev/null || return 3
+  options=$(dxb_freedv_headsets) || return 6
+  if [[ $action == set ]]; then
+    if "$DXB_SYSTEMCTL" is-active --quiet "$(dxb_app_session_unit freedv "$radio")"; then
+      echo 'Stop FreeDV before changing operator audio.' >&2; return 5
+    fi
+    selected=$(jq -er '.key | strings | select(length <= 512)' ) || return 2
+    if [[ -n $selected ]]; then
+      jq -e --arg k "$selected" 'any(.[]; .key==$k)' <<< "$options" >/dev/null ||
+        { echo 'Select a currently available spare USB headset.' >&2; return 2; }
+    fi
+    mkdir -p "$DXB_STATE_DIR/freedv"
+    tmp=$(mktemp "$DXB_STATE_DIR/freedv/$radio.XXXXXX")
+    printf '%s\n' "$selected" > "$tmp"
+    mv "$tmp" "$DXB_STATE_DIR/freedv/$radio"
+  fi
+  selected=$(dxb_freedv_headset_choice "$radio")
+  jq -cn --argjson options "$options" --arg selected "$selected" '{options:$options,selected:$selected}'
+}
+if [[ $1 == set ]]; then _dxb_radio_with_apply_lock headset "$1" "$2"; else headset "$1" "$2"; fi
