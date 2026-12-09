@@ -7,7 +7,7 @@ the browser or connect a VNC viewer to its desktop.
 
 [Download the current stable image](https://github.com/Dustpan95/DXBerry-Pi/releases/latest) · [Operator guide](docs/operator-guide.md)
 
-Host a native Mercury HF gateway with incoming ARQ, a bulletin board and optional calling-channel visits. The gateway records DATAC16 announcements, tests links on operator request, and exports measurements. [Mercury gateway setup](docs/mercury-gateway.md)
+Host a native Mercury HF gateway with a bulletin board, a two-way keyboard console and optional calling-channel visits. Call a station or join an incoming bulletin-board contact from the web page while the same modem holds the radio. The gateway records DATAC16 announcements, tests links on operator request, and exports measurements. [Mercury gateway setup](docs/mercury-gateway.md)
 
 ## Quick start
 

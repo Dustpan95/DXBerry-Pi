@@ -1,6 +1,7 @@
 """Two released ARM64 modems and a dummy CAT radio on a closed audio circuit."""
 import array
 import asyncio
+import json
 import math
 import random
 import os
@@ -11,6 +12,7 @@ import tempfile
 import time
 
 from mercury_gateway import DEFAULT, Station
+from mercury_gateway_chat import request as keyboard_request
 from mercury_gateway_detector import sample_audio
 from mercury_gateway_host import ini
 from mercury_gateway_discovery import kiss_frame, station_frame, station_messages
@@ -148,6 +150,24 @@ async def trial():
         await tx.drain()
         await asyncio.wait_for(data.readuntil(b"ENDTOEND\r"), 200)
         print("Remote caller read INFO from the public bulletin via native ARQ.")
+
+        async def keyboard(action, **args):
+            live = st.report()["live"]
+            payload = dict(visit=live["visit"], session=live["keyboard"]["session"], action=action, **args)
+            return await asyncio.to_thread(keyboard_request, st, json.dumps(payload).encode())
+
+        same_modem = modem()
+        await keyboard("join")
+        await asyncio.wait_for(data.readuntil(b"joined the keyboard.\r"), 120)
+        tx.write(b"hello from the remote keyboard\n")
+        await tx.drain()
+        await wait_for(lambda: ["rx","hello from the remote keyboard"] in st.report()["live"]["keyboard"]["lines"],
+                       time.monotonic()+120, "inbound keyboard text")
+        await keyboard("send", body="hello from the operator", id="1"*32)
+        await asyncio.wait_for(data.readuntil(b"hello from the operator\n"), 120)
+        assert modem() == same_modem
+        print("Operator joined a live bulletin-board contact and exchanged native keyboard text.")
+
         ctrl.write(b"DISCONNECT\r")
         await asyncio.wait_for(until("DISCONNECTED"), 80)
         await wait_for(lambda: st.report()["history"][0]["result"] == "Disconnected", time.monotonic() + 55, "gateway history")
@@ -156,6 +176,21 @@ async def trial():
         assert row["stats"].get("modulation") and row["stats"].get("bps") is not None
         assert row["stats"]["announcement"]["id"] == heard["id"] and row["stats"]["duration_s"] > 0
         assert row["stats"]["host_bps"] > 0
+        ctrl.write(b"LISTEN ON\r")
+        await ctrl.drain()
+        await asyncio.wait_for(until("OK"), 10)
+        await wait_for(lambda: state() == "Listening" and not st.report()["live"]["keyboard"]["unavailable"],
+                       time.monotonic()+65, "idle home channel")
+        await keyboard("call", peer="K2ABC")
+        await asyncio.wait_for(until("CONNECTED "), 150)
+        await wait_for(lambda: state()=="Keyboard connected", time.monotonic()+25, "outgoing connected")
+        await keyboard("send", body="outgoing test", id="2"*32)
+        await asyncio.wait_for(data.readuntil(b"outgoing test\n"), 120)
+        await keyboard("end")
+        await asyncio.wait_for(until("DISCONNECTED"), 100)
+        await wait_for(lambda: state()=="Listening", time.monotonic()+60, "listening after keyboard")
+        assert modem() == same_modem
+        print("Outgoing call, text and return to listening used the same Mercury process.")
         profile.update(scan=True, calling=[10140000], visit_interval=30, dwell=25, jitter=0, announcements="manual")
         profile = st.save(profile, False, True)
         await wait_for(lambda: st.report()["live"].get("can_announce"), time.monotonic() + 90, "manual discovery visit")
@@ -177,7 +212,6 @@ async def trial():
         await wait_for(lambda: st.report()["live"].get("can_probe"), time.monotonic() + 40, "operator link test availability")
         probe = await asyncio.create_subprocess_exec("python3", "/opt/dxberry/lib/mercury_gateway.py", "probe", "bench",
             env=dict(os.environ, GW_OWNER="mercurygw"), stdin=asyncio.subprocess.PIPE)
-        import json
         await probe.communicate(json.dumps({"id": heard["id"]}).encode())
         assert probe.returncode == 0
         await asyncio.wait_for(until("CONNECTED "), 100)

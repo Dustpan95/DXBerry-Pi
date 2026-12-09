@@ -14,6 +14,7 @@ const {chromium} = require("playwright");
     let profile = {revision: 0, ...detector, rx_filter_hz:0, callsign: "", grid: "", frequency: 0, mode: "USB", bandwidth: 500,
       probes:false, scan:false, calling:[], visit_interval:900, dwell:45, jitter:60, announcements:"off", timezone: "UTC", start: "", end: "", answer: false, beacon: false, interval: 900, posts: false, monitor: false, bulletin: ""};
     let saves = 0;
+    const keyboardActions = [];
     let reading = {connected:true,answering:true,freq:10135000,mode:"PKTUSB",optimistic:{}};
     let ranges = [{Lo:100000,Hi:60000000}];
     await page.route("http://127.0.0.1:8092/**", async route => {
@@ -34,6 +35,23 @@ const {chromium} = require("playwright");
         } else if (args[0] === "audio-check") {
           data = {ts:Date.now()/1000,dial:10135000,rms_dbfs:-24.1,peak_dbfs:-12,clipped:0,samples:16000,
             strongest_band_hz:1425,band_spread_db:3.2};
+        } else if (args[0] === "keyboard") {
+          const q = JSON.parse(stdin);
+          assert.equal(q.visit,live.visit);
+          assert.equal(q.session,live.keyboard.session);
+          keyboardActions.push(q.action);
+          if (q.action === "call") {
+            assert.equal(q.peer,"K2ABC");
+            live.state="Keyboard connected"; live.peer=q.peer; live.stats={connected:true,direction:"outbound chat"};
+            Object.assign(live.keyboard,{active:true,session:"new",unavailable:"ARQ session"});
+          } else if (q.action === "send") {
+            assert.match(q.id,/^[0-9a-f]{32}$/);
+            live.keyboard.lines.push(["tx",q.body]);
+          } else if (q.action === "end") {
+            live.state="Listening"; live.peer=null; live.stats={};
+            Object.assign(live.keyboard,{active:false,session:"done",unavailable:null});
+          } else { assert.fail(q.action); }
+          live.updated=Date.now()/1000; data={ok:true};
         } else if (args[0] === "post") {
           assert.deepEqual(JSON.parse(stdin), {body:"Station news"});
           data = {id:1,call:profile.callsign}; posts.push({...data,ts:Date.now()/1000,body:"Station news"});
@@ -159,6 +177,21 @@ const {chromium} = require("playwright");
     await dial.fill("1296.123456 MHz"); await page.locator("button[type=submit]").click();
     await page.getByText("Settings saved.").waitFor();
     assert.equal(profile.frequency, 1296123456);
+    live={state:"Listening",dial:10135000,visit:"host1",updated:Date.now()/1000,busy:false,keyed:false,pending:false,
+      keyboard:{active:false,session:"",lines:[],unavailable:null},detector};
+    await page.reload();
+    await page.locator("#keyboard-peer").fill("k2abc");
+    page.once("dialog", dialog=>dialog.accept());
+    await page.locator("#keyboard-call").click();
+    await page.locator("#keyboard-end").waitFor();
+    await page.locator("#keyboard-body").fill("Hello from the bench");
+    await page.locator("#keyboard-send").click();
+    await page.locator("#keyboard-log").getByText("Hello from the bench",{exact:false}).waitFor();
+    await page.reload();
+    await page.locator("#keyboard-end").click();
+    await page.waitForFunction(()=>document.querySelector("#keyboard-end").hidden);
+    assert.deepEqual(keyboardActions,["call","send","end"]);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth),true);
     console.log("Gateway settings and assignment status verified in a mobile viewport.");
   } finally { await browser.close(); }
 })().catch(e => { console.error(e); process.exitCode=1; });

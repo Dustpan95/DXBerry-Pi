@@ -41,6 +41,63 @@ class GatewayTests(unittest.TestCase):
         self.st.runtime.mkdir(parents=True)
         self.c = dict(gateway.DEFAULT, callsign="W1XYZ", grid="FN31", frequency=10135000)
 
+    def test_keyboard_session_and_interlocks(self):
+        c = self.st.save(dict(self.c, answer=True, posts=True), False, True)
+        h = Host(self.st, c)
+        h.data, h.control = Writer(), Writer()
+        h.ready, h.state = True, "Listening"
+
+        def idle():
+            h.stats["queued_bytes"] = 0
+            h.buffer_at = time.monotonic()
+            h.activity = h.buffer_at - 10
+
+        def operate(action, **kwargs):
+            payload = dict(visit=h.visit, session=h.keyboard.session, action=action)
+            return asyncio.run(h.keyboard.handle(dict(payload, **kwargs)))
+
+        idle()
+        with self.assertRaisesRegex(ValueError, "clear-channel"):
+            operate("call", peer="K2ABC")
+        h.on_control("BUSY ON")
+        with self.assertRaisesRegex(ValueError, "busy"):
+            operate("call", peer="K2ABC")
+        h.on_control("BUSY OFF")
+        idle()
+        with self.assertRaisesRegex(ValueError, "callsign"):
+            operate("call", peer="K2ABC\rTUNE")
+        with patch("mercury_gateway_host.dial_ok", return_value=True), patch("mercury_gateway_host.rig", return_value=["1"]):
+            with self.assertRaisesRegex(ValueError, "channel changed"):
+                operate("call", peer="K2ABC")
+        self.assertEqual(h.control.output, b"")
+        with patch("mercury_gateway_host.dial_ok", return_value=True), patch("mercury_gateway_host.rig", return_value=["0"]):
+            operate("call", peer="K2ABC")
+        self.assertEqual(h.control.output, b"CONNECT W1XYZ K2ABC\r")
+        h.on_control("CONNECTED W1XYZ K2ABC 500")
+        token = h.keyboard.session
+        for _ in range(2):
+            operate("send", body="First line", id="1"*32)
+        self.assertEqual(h.data.output, b"First line\n")
+        h.on_data(b"POST Never publish this\r\n")
+        self.assertFalse(self.st.report()["posts"])
+        self.assertIn(("rx", "POST Never publish this"), h.keyboard.lines)
+        operate("end")
+        h.on_control("DISCONNECTED")
+        self.assertEqual(h.state, "Listening")
+        h.on_control("CONNECTED K3XYZ W1XYZ 500")
+        h.on_data(b"CHAT\r")
+        self.assertIn("requested", h.keyboard.notice)
+        with self.assertRaisesRegex(ValueError, "session changed"):
+            operate("send", session=token, body="stale", id="1"*32)
+        operate("join")
+        h.on_data(b"LIST\n")
+        self.assertEqual(h.keyboard.lines[-1], ("rx", "LIST"))
+        operate("send", body="Hello", id="2"*32)
+        h.on_control("DISCONNECTED")
+        self.assertTrue(h.ready)
+        self.assertFalse(h.keyboard.active)
+        self.assertEqual([r["stats"]["direction"] for r in self.st.report()["history"]], ["inbound","outbound chat"])
+
     def test_defaults_are_silent_and_separate(self):
         self.assertFalse(self.st.read()["answer"])
         self.assertFalse(self.st.read()["beacon"])
