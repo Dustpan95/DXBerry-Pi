@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+set -euo pipefail
+up=$(realpath "${1:?upstream checkout}")
+out=$(realpath -m "${2:?output directory}")
+[[ $(dpkg --print-architecture) == arm64 ]]
+[[ $(git -C "$up" rev-parse HEAD) == 2b3f037db7aefa5c693acbbf51548fd43cd0e1c3 ]]
+(cd "$up/freedata_gui"; npm ci --no-audit --no-fund; ./node_modules/.bin/vue-cli-service build)
+pkg=$(mktemp -d)
+trap 'rm -rf "$pkg"' EXIT
+dest=$pkg/usr/lib/dxberry-freedata
+mkdir -p "$dest/freedata_gui" "$pkg/usr/share/doc/freedata" "$pkg/DEBIAN" "$out"
+cp -R "$up/freedata_server" "$dest/"
+rm -r "$dest/freedata_server/lib/codec2"
+mkdir "$dest/freedata_server/lib/codec2"
+ln -s /usr/lib/aarch64-linux-gnu/libcodec2.so.1.2 "$dest/freedata_server/lib/codec2/libcodec2.so"
+cp -R "$up/freedata_gui/dist" "$dest/freedata_gui/"
+cp "$up/LICENSE" "$pkg/usr/share/doc/freedata/copyright"
+cat > "$pkg/DEBIAN/control" <<'EOF'
+Package: freedata
+Version: 0.18.2+dxb1
+Architecture: arm64
+Maintainer: DXBerry-Pi maintainers <noreply@github.com>
+Depends: python3, python3-numpy, python3-psutil, python3-serial, python3-sounddevice, python3-structlog, python3-requests, python3-chardet, python3-colorama, python3-ordered-set, python3-sqlalchemy, python3-websocket, python3-fastapi, python3-uvicorn, python3-websockets, libcodec2-1.2, libasound2-plugins
+Description: FreeDATA HF messaging modem and graphical station client
+ Built from upstream FreeDATA for native Raspberry Pi operation.
+Homepage: https://freedata.app
+EOF
+dpkg-deb --root-owner-group --build "$pkg" "$out/freedata_0.18.2+dxb1_arm64.deb"
