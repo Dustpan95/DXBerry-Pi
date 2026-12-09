@@ -4,7 +4,13 @@ up=$(realpath "${1:?upstream checkout}")
 out=$(realpath -m "${2:?output directory}")
 [[ $(dpkg --print-architecture) == arm64 ]]
 [[ $(git -C "$up" rev-parse HEAD) == 2b3f037db7aefa5c693acbbf51548fd43cd0e1c3 ]]
-(cd "$up/freedata_gui"; npm ci --no-audit --no-fund; ./node_modules/.bin/vue-cli-service build)
+(
+  cd "$up/freedata_gui"
+  # v0.18.2 ships inconsistent uuid versions in its manifest and lock.
+  npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+  npm ci --no-audit --no-fund
+  ./node_modules/.bin/vue-cli-service build
+)
 pkg=$(mktemp -d)
 trap 'rm -rf "$pkg"' EXIT
 dest=$pkg/usr/lib/dxberry-freedata
