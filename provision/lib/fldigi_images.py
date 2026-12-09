@@ -1,6 +1,7 @@
 """List and read saved fldigi pictures in the per-radio image directories."""
 import base64
 import hashlib
+import html
 import json
 import os
 from pathlib import Path
@@ -8,7 +9,6 @@ import re
 import stat
 import struct
 import sys
-import xml.etree.ElementTree as ET
 
 CHUNK = 256 * 1024
 MAX_IMAGE = 32 * 1024 * 1024
@@ -21,7 +21,10 @@ def directories(root):
     try:
         if config.stat().st_size > 2 * 1024 * 1024:
             raise ValueError("fldigi configuration is too large to read.")
-        custom = (ET.parse(config).findtext(".//WEFAXSAVEDIR") or "").strip()
+        # fldigi includes literal control characters in comments in its own
+        # settings file. Read just the scalar it writes, like dxb_xml_get.
+        setting = re.search(r"<WEFAXSAVEDIR>([^<>]*)</WEFAXSAVEDIR>", config.read_text(errors="replace"))
+        custom = html.unescape(setting.group(1)).strip() if setting else ""
     except FileNotFoundError:
         custom = ""
     note = ""
@@ -109,5 +112,5 @@ if __name__ == "__main__":
     try:
         root = Path.home() / (".fldigi-" + sys.argv[2])
         print(json.dumps(operate(root, sys.argv[1], json.loads(sys.stdin.buffer.read(4096) or b"{}"))))
-    except (OSError, ValueError, ET.ParseError) as exc:
+    except (OSError, ValueError) as exc:
         sys.exit(str(exc))

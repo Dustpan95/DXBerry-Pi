@@ -30,7 +30,7 @@ class Images(unittest.TestCase):
             (folder / "broken.png").write_bytes(b"broken")
             (folder / "external.png").symlink_to(home / "offsite.png")
             (home / "offsite.png").write_bytes(raw)
-            (root / "fldigi_def.xml").write_text("<cfg><WEFAXSAVEDIR>" + tmp + "</WEFAXSAVEDIR></cfg>")
+            (root / "fldigi_def.xml").write_text("<cfg><!-- display \x07 --><WEFAXSAVEDIR>" + tmp + "</WEFAXSAVEDIR></cfg>")
             listing = operate(root, "pictures", {})
             self.assertEqual(listing["total"], 1)
             self.assertTrue(listing["note"])
