@@ -62,6 +62,7 @@ def decode_frame(raw):
 
 
 def kiss_frame(raw, command=3):
+    # Raw TX uses MODEM_FRAME (3). Mercury returns received file data as CMD_DATA (2).
     return b"\xc0" + (bytes([command]) + raw).replace(b"\xdb", b"\xdb\xdd").replace(b"\xc0", b"\xdb\xdc") + b"\xc0"
 
 

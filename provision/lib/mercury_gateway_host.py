@@ -821,7 +821,7 @@ class Host:
             return
         cur["keys"]=self.file_key_count
         cur["waiting"]=now
-        self.broadcast.write(discovery.kiss_frame(frame, command=2))
+        self.broadcast.write(discovery.kiss_frame(frame, command=3))
         await self.broadcast.drain()
         cur["count"]+=1
         self.carousel_note=f"Submitted {cur['count']} DATAC3 frames."
