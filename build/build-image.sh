@@ -67,6 +67,7 @@ REQUIRED_FILES=(
   provision/bin/dxberry-radio-event provision/templates/dxberry-radio-reconcile.service
   provision/templates/dxberry-radio-reconcile.path provision/templates/dxberry-radio-reconcile.timer
   provision/lib/gps.sh provision/lib/apps/graywolf.sh provision/share/radio-profiles.tsv
+  provision/lib/apps/freedata.sh provision/lib/freedata_station.py
   provision/templates/rigctld@.service provision/templates/dxberry-radio-hotplug.service provision/templates/dxberry-radio-wire.service
   provision/templates/dxberry-radio.tmpfiles provision/templates/70-dxberry-radio.rules.head
   provision/templates/dxberry-audio.conf provision/templates/chrony-dxberry.conf provision/templates/gpsd-default.tmpl
@@ -79,6 +80,7 @@ REQUIRED_FILES=(
   provision/bin/dxberry-update provision/lib/update.sh
   provision/lib/webproxy.sh provision/lib/apps/pat.sh provision/templates/nginx-dxberry-auth-gate.conf provision/templates/nginx-dxberry-auth-endpoints.conf
   provision/templates/nginx-pat.conf provision/templates/dxberry-ardop@.service
+  provision/templates/dxberry-packet-mail@.service provision/lib/winlink_transport.py provision/bin/dxberry-winlink
   provision/bin/dxberry-logbook provision/lib/logbook.sh provision/lib/apps/wavelog.sh provision/templates/nginx-wavelog.conf
   provision/templates/dxberry-logbridge.service provision/templates/dxberry-logbook-flush.service provision/templates/dxberry-logbook-flush.timer
   provision/bin/dxberry-vnc provision/lib/native-vnc.py provision/bin/dxberry-automation provision/lib/automation.py provision/templates/dxberry-automation@.service provision/bin/dxberry-vnc-generator provision/templates/dxberry-native-vnc@.service

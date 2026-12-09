@@ -92,12 +92,51 @@ app_pat_wire() {
 
 # app_pat_command RADIO INDEX: the command line, one argument per line (runs as dxbapps). Pat
 # alone, listening on loopback whatever the settings file says; ARDOP is a companion unit.
-app_pat_command() { printf '%s\n' flock --nonblock --no-fork "$DXB_APPS_HOME/.config/pat" pat http --addr 127.0.0.1:8180; }
+_dxb_pat_mode() {
+  local f="$DXB_STATE_DIR/winlink/$1.json"
+  if [[ -e $f ]]; then jq -er .mode "$f"; else echo ardop; fi
+}
 
-# app_pat_companions RADIO: ARDOP runs in its own unit (dxberry-ardop@.service). ardopcf has no
-# bind option (it listens on every address, 1.0.4.1.3), so the unit confines it to loopback with
-# systemd's IP filter; it reads the card from the session's env file.
-app_pat_companions() { printf 'dxberry-ardop@pat-%s.service\n' "$1"; }
+app_pat_command() {
+  local mode
+  local -a config=()
+  local marker
+  marker="$(dxb_screen_dir "pat-$1")/transport"
+  if [[ -e $marker ]]; then
+    mode=$(< "$marker")
+    case $mode in packet300|packet1200|agwpe|varahf|varafm|pactor|kenwood) ;; *) return 6 ;; esac
+    config=(--config "$DXB_APPS_HOME/.config/dxberry-winlink/$1/$mode.json")
+  fi
+  printf '%s\n' flock --nonblock --no-fork "$DXB_APPS_HOME/.config/pat" pat "${config[@]}" http --addr 127.0.0.1:8180
+}
+
+app_pat_companions() {
+  case $(_dxb_pat_mode "$1") in
+    ardop) printf 'dxberry-ardop@pat-%s.service\n' "$1" ;;
+    packet300|packet1200) printf 'dxberry-packet-mail@pat-%s.service\n' "$1" ;;
+  esac
+}
+
+app_pat_prepare_transport() {
+  local radio=$1 dir=$2 wiring=$3 mode file="$DXB_STATE_DIR/winlink/$1.json" path
+  mode=$(_dxb_pat_mode "$radio") || return 6
+  [[ $mode != ardop ]] || return 0
+  case $mode in
+    packet300|packet1200)
+      command -v direwolf >/dev/null || { dxb_error 'Install HF APRS / Packet in Programs to provide Dire Wolf.'; return 6; }
+      if [[ $(jq -r .ptt <<< "$wiring") == cat && $(dxb_gateway_ptt "$(dxb_radio_get "$radio")") != true ]]; then
+        dxb_error 'Set up a working CAT PTT and release path on this radio.'; return 6
+      fi ;;
+    pactor|kenwood)
+      path=$(jq -er .path "$file") || return 6
+      [[ -c $path ]] || { dxb_error 'The configured serial controller is disconnected.'; return 6; }
+      local used
+      for used in /dev/dxberry/*-cat /dev/dxberry/*-ptt; do
+        if [[ -e $used && $used -ef $path ]]; then dxb_error 'That serial port is reserved for radio control.'; return 6; fi
+      done ;;
+  esac
+  "$DXB_RUNUSER" -u "$DXB_APPS_USER" -- python3 "$DXB_LIB/winlink_transport.py" prepare - "$DXB_APPS_HOME" "$radio" "$dir" <<< "$(jq -cn --argjson w "$wiring" --slurpfile p "$file" '{wiring:$w,profile:$p[0]}')"
+}
 
 # ARDOP (ardopcf, the newest release for ARM) and the proxy; the .deb itself is Pat.
 app_pat_install_extra() {

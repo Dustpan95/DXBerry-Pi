@@ -381,6 +381,20 @@ dxb_apps_wiring() {
        control: (.rig.control // "hamlib"), flrig_port: (12345 + $i), hash: $h}' <<< "$r"
 }
 
+# Look up the architecture-specific package by its immutable release asset digest.
+dxb_station_package_latest() {
+  local name=$1 release pkg
+  release=$(_dxb_apps_api "$DXB_GH_API/Dustpan95/DXBerry-Pi/releases/tags/station-program-packages") || return 1
+  pkg=$(jq -ce --arg app "$name" '
+    select(.tag_name=="station-program-packages") |
+    [.assets[] | select(.state=="uploaded" and (.digest|strings|test("^sha256:[0-9a-f]{64}$"))) | . as $a |
+      .name | capture("^"+$app+"_(?<v>[0-9]+[.][0-9]+[.][0-9]+[+]dxb[0-9]+)_arm64[.]deb$") |
+      {version:.v,asset:$a.name,type:"deb",url:$a.browser_download_url,sha256:($a.digest|ltrimstr("sha256:"))}] |
+    max_by([.version|scan("[0-9]+")|tonumber]) | select(.!=null)' <<< "$release") || return 1
+  _dxb_apps_url_ok "$(jq -r .url <<< "$pkg")" || return 1
+  printf '%s\n' "$pkg"
+}
+
 # ---- getting and placing files -------------------------------------------------------------
 # _dxb_apps_apt ARGS...: apt-get, never asking, waiting out a busy dpkg lock, keeping changed
 # configuration files.
@@ -747,7 +761,7 @@ provision_apps() {
   # non-fatal complaints of the user step are warnings
   while IFS= read -r line; do [[ -z $line ]] || dxb_warn "apps: $line"; done <<< "$msg"
   mkdir -p "$DXB_SYSTEMD_DIR" "$DXB_TMPFILES_DIR" 2> /dev/null
-  for t in dxberry-screen@.service dxberry-fldigi-monitor@.service dxberry-ardop@.service dxberry-mercury-gateway@.service dxberry-hfrelay@.service; do
+  for t in dxberry-screen@.service dxberry-fldigi-monitor@.service dxberry-ardop@.service dxberry-packet-mail@.service dxberry-mercury-gateway@.service dxberry-hfrelay@.service; do
     content=$(< "$DXB_TEMPLATES/$t") || { dxb_step_failed apps "the $t template is missing"; return 1; }
     dest=$DXB_SYSTEMD_DIR/$t
     if dxb_write_if_changed "$dest" "$content" 644; then

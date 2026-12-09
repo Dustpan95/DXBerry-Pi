@@ -398,7 +398,7 @@ dxb_screen_prepare() {
   dxb_radio_present "$r" || { dxb_error "radio $r is not plugged in"; return 4; }
   # These TNCs listen on all interfaces. Only the local client and rigctld need IP access.
   case $a in
-    js8mail|hrrm|ardopmesh|mercury|hfpacket|varac|xara)
+    js8mail|hrrm|ardopmesh|mercury|hfpacket|varac|xara|freedata)
       "$DXB_SYSTEMCTL" set-property --runtime "$(dxb_app_session_unit "$a" "$r")" IPAddressDeny=any IPAddressAllow=localhost || return 6 ;;
   esac
   if [[ $a == mercurygw ]]; then
@@ -447,12 +447,13 @@ dxb_screen_prepare() {
   if ! { mkdir -m 700 "$dir" && "$DXB_CHOWN" -h "$DXB_APPS_USER:$DXB_APPS_USER" "$dir"; }; then
     dxb_error "could not prepare $dir"; return 6
   fi
+  if [[ $a == pat ]]; then app_pat_prepare_transport "$r" "$dir" "$w" || return 7; fi
   # the program's companion units (app_APP_companions RADIO, optional) start now that S.env exists;
   # one that does not start is a warning, not a failed session
   for u in $(_dxb_screen_companions "$a" "$r"); do
     if ! "$DXB_SYSTEMCTL" start "$u"; then
       dxb_warn "$s: could not start $u"
-      [[ $a != mercurygw ]] || return 6
+      [[ $a != mercurygw && $u != dxberry-packet-mail@* ]] || return 6
     fi
   done
   # rigctld (model 4) depends on flrig, not the other way round: flrig never waits for it

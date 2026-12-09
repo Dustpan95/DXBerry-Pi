@@ -13,7 +13,7 @@ js8mail	JS8Mail	radio	github:snetting/JS8Mail:tarball=^source[.]tar[.]gz$	chromi
 hrrm	Ham Radio Relay Messenger	radio	github:gh42lb/HRRM:tarball=^source[.]tar[.]gz$	fldigi python3-venv python3-tk python3-pil.imagetk python3-gps python3-requests pulseaudio xclip	Operator forms, messages and relay queues over fldigi
 ardopmesh	ARDOP Mesh Chat	radio	github:KD9YQK/ardopmeshchat:tarball=^source[.]tar[.]gz$	python3-tk python3-wxgtk4.0 python3-yaml	Cleartext hop-by-hop chat and reachability using ARDOP FEC
 qsstv	QSSTV	radio	apt:qsstv	pulseaudio	Slow-scan TV pictures, analog and digital
-pat	Pat (Winlink)	radio	github:la5nta/pat:deb=^pat_[0-9.]+_linux_arm64\.deb$	-	Winlink email over the air with ARDOP
+pat	Pat (Winlink)	radio	github:la5nta/pat:deb=^pat_[0-9.]+_linux_arm64\.deb$	direwolf	Winlink mailbox with selectable ARDOP, connected packet and external modem profiles
 flrig	flrig	rigcontrol	apt:flrig	-	Rig control with your radio's full front panel
 wavelog	Wavelog	service	tag:wavelog/wavelog	php-fpm php-mysql php-curl php-mbstring php-xml php-zip php-gd mariadb-server	A logbook on this Pi
 mercury	Mercury HF	radio	apt:mercury-ui	mercury pulseaudio crudini	HF modem and chat for direct ARQ connections and broadcasts
@@ -23,3 +23,4 @@ xara	XARA HF	radio	local:xara	python3 pulseaudio libasound2-plugins xterm fonts-
 mercurygw	Mercury HF Gateway	radio	apt:mercury	pulseaudio pulseaudio-utils socat python3 python3-websockets	Scheduled inbound ARQ station with a public message board and gateway discovery
 freedv	FreeDV	radio	apt:freedv	pulseaudio pulseaudio-utils	Digital voice over HF with a separate operator headset and the native FreeDV console
 hfrelay	HF Relay Messenger	service	github:Dustpan95/DXBerry-Pi:deb=^hfrelay_[0-9.+a-z]+_arm64\.deb$	-	Signed cleartext messages and relay receipts using the assigned HF packet modem
+freedata	FreeDATA	radio	github:Dustpan95/DXBerry-Pi:deb=^freedata_[0-9.+a-z]+_arm64\.deb$	chromium pulseaudio pulseaudio-utils	Directed and group HF messaging with the native FreeDATA graphical client
