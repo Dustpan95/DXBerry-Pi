@@ -6,6 +6,7 @@ print("Starting isolated ARM64 operating test.",flush=True)
 import asyncio
 import os
 from pathlib import Path
+import re
 import socket
 import sys
 import tempfile
@@ -80,10 +81,21 @@ async def trial(root):
         await asyncio.sleep(2)
         bw.write(b"SENDNODES 1\r\n"); await bw.drain()
         cw.write(b"BBS\r\n");await cw.drain()
-        board=await read_until(c,b"[BPQ",25)
-        if b"enter your name" in board.lower():
-            cw.write(b"Station C\r\n");await cw.drain()
-        print("Local bulletin board opened",board[-220:],flush=True)
+        await read_until(c,b"Please enter your Name",25)
+        cw.write(b"Station C\r\n");await cw.drain()
+        cw.write(b"SB ALL\r\n");await cw.drain()
+        await read_until(c,b"Enter Title",20)
+        cw.write(b"Evening net report\r\n");await cw.drain()
+        await read_until(c,b"Enter Message Text",15)
+        cw.write(b"The linked station received the bulletin.\r\n/EX\r\n");await cw.drain()
+        receipt=await read_until(c,b" Size:",20)
+        ident=re.search(rb"Message:\s*([0-9]+)",receipt,re.I)
+        assert ident, receipt
+        cw.write(b"LB\r\n");await cw.drain()
+        await read_until(c,b"Evening net report",15)
+        cw.write(b"R "+ident[1]+b"\r\n");await cw.drain()
+        await read_until(c,b"The linked station received the bulletin.",15)
+        print("Posted, listed and read back bulletin",ident[1].decode(),"on the native board.",flush=True)
         # Query the real node's directory until the remote destination has crossed the relay.
         for _ in range(35):
             aw.write(b"NODES\r\n");await aw.drain()
