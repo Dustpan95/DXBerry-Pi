@@ -244,7 +244,9 @@ main() {
       epoch=$(jq -r '.assignment_epoch // 0' <<< "$rec")
       [[ $owner == "${expected#-}" && $epoch == "${args[2]}" ]] || { echo '{"changed":false}'; return 0; }
       if [[ -n $owner ]]; then
-        dxb_app_load "$owner" && dxb_app_is_session "$owner" || { echo '{"changed":false}'; return 0; }
+        if ! dxb_app_load "$owner" || ! dxb_app_is_session "$owner"; then
+          echo '{"changed":false}'; return 0
+        fi
         state=$("$DXB_SYSTEMCTL" show --property=ActiveState --value "$(dxb_app_session_unit "$owner" "${args[0]}")") || return 6
         [[ $state == inactive ]] || { echo '{"changed":false}'; return 0; }
       fi

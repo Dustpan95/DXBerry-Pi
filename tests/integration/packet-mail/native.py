@@ -41,15 +41,6 @@ def trial(mode, root):
                     proc.wait()
             stack.callback(close)
             return proc
-        if mode == "xara":
-            # Drive both isolated monitor clocks before XARA starts its capture watchdog.
-            silence = stack.enter_context(open("/dev/zero","rb"))
-            for i in range(2):
-                player=sp.Popen(["pacat","--playback","--device=station"+str(i),"--rate=48000",
-                                 "--channels=1","--format=s16le","--latency-msec=10"],stdin=silence)
-                stack.callback(player.wait,3)
-                stack.callback(player.terminate)
-            time.sleep(.5)
         for i, call in enumerate(calls):
             home = root / str(i)
             home.mkdir()
@@ -62,16 +53,13 @@ def trial(mode, root):
             (box/"archive/EXISTING.b2f").write_bytes(b"Mid: EXISTING\r\nFrom: K2ABC\r\nTo: W1XYZ\r\nSubject: Earlier\r\nBody: 4\r\n\r\ntest\r\n")
             boxes.append(box)
             folder = home/"profiles"
+            device = f"plughw:CARD=DXBTEST,DEV={i},SUBDEV=0" if mode=="xara" else "pulse"
             prepare({"mode":mode,"bandwidth":500}, cfg, folder, home,
-                    {"device":"pulse","rigctld":"","ptt":"vox","index":i})
+                    {"device":device,"rigctld":"","ptt":"vox","index":i})
             config = json.loads((folder/(mode+".json")).read_text())
             if mode == "xara":
                 port = int(config["varahf"]["addr"].split(":")[1])
                 args = ["/opt/xara", *json.loads((home/"xara.json").read_text())]
-                # No ALSA hardware in this namespace. Name each side of the virtual cable explicitly.
-                args[args.index("--audio")+1] = "pulse"
-                args[args.index("--capture")+1] = env["PULSE_SOURCE"]
-                args[args.index("--playback")+1] = env["PULSE_SINK"]
             else:
                 port = 8312+i
                 config["agwpe"]["addr"] = "127.0.0.1:"+str(port)
@@ -101,8 +89,10 @@ def trial(mode, root):
 with tempfile.TemporaryDirectory() as tmp:
     root = Path(tmp)
     os.environ["XDG_RUNTIME_DIR"] = tmp
-    sp.run(["pulseaudio","--start","--exit-idle-time=-1"], check=True)
-    for i in range(2):
-        sp.run(["pactl","load-module","module-null-sink","sink_name=station"+str(i)], check=True)
-    for mode in sys.argv[1:] or ("packet1200", "packet300"):
+    modes = sys.argv[1:] or ("packet1200", "packet300")
+    if any(mode!="xara" for mode in modes):
+        sp.run(["pulseaudio","--start","--exit-idle-time=-1"], check=True)
+        for i in range(2):
+            sp.run(["pactl","load-module","module-null-sink","sink_name=station"+str(i)], check=True)
+    for mode in modes:
         trial(mode, root/mode)

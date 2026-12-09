@@ -248,6 +248,8 @@ dxb_community_wire() (
       dxb_app_load js8call || return 6
       cfg="$DXB_APPS_HOME/.config/JS8Call - relay-$radio.ini"
       if [[ ! -f $cfg && -f $(app_js8call_settings_file "$radio") ]]; then cp "$(app_js8call_settings_file "$radio")" "$cfg" || return 6; fi
+      # The per-radio path is read by the sourced JS8Call settings hooks.
+      # shellcheck disable=SC2317
       app_js8call_settings_file() { echo "$cfg"; }
       app_js8call_firstfill "$radio" && app_js8call_wire "$radio" || return 6
       _dxb_js8call_set "$cfg" TCPServer 127.0.0.1 && _dxb_js8call_set "$cfg" TCPServerPort "$((18400+index))" &&
@@ -261,6 +263,8 @@ dxb_community_wire() (
       if [[ ! -f $cfg/fldigi_def.xml && -f $(app_fldigi_settings_file "$radio") ]]; then
         cp "$(app_fldigi_settings_file "$radio")" "$cfg/fldigi_def.xml" || return 6
       fi
+      # The sourced fldigi hooks resolve their settings directory at call time.
+      # shellcheck disable=SC2317
       _dxb_fldigi_dir() { echo "$cfg"; }
       app_fldigi_firstfill "$radio" && app_fldigi_wire "$radio" || return 6 ;;
   esac
