@@ -419,6 +419,13 @@ jobs:
           docker run --rm --user "$(id -u):$(id -g)" \
             -v "$PWD:/repo:ro" -v "$RUNNER_TEMP/pat-package:/evidence" \
             dxberry-pat-application bash tests/integration/download-pat.sh /evidence
+      - name: Read and compose a Winlink message with the isolated official Pat package
+        run: |
+          docker run --rm --network none --cap-drop ALL --security-opt=no-new-privileges \
+            --user "$(id -u):$(id -g)" -v "$PWD:/repo:ro" -v "$RUNNER_TEMP/pat-package:/pkg:ro" \
+            -e PYTHONDONTWRITEBYTECODE=1 dxberry-pat-application bash -ec '
+              dpkg-deb -x /pkg/pat_1.0.1_linux_amd64.deb /tmp/pkg
+              PATH=/tmp/pkg/usr/bin:$PATH python3 tests/integration/test-winlink-mail.py'
       - name: Exercise actual idle application without network or radio devices
         run: |
           set -o pipefail

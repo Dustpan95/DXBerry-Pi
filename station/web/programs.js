@@ -73,6 +73,9 @@ function progRow(p, busy) {
   const acts = [];
   const web = p.installed && p.kind === "service" && dashProgramUrl(p.open);
   if (web) acts.push(el("a", { class: "btn small primary", href: web, target: "_blank", rel: "noopener", "data-key": `prog:${p.name}:open` }, `Open ${p.label}`));
+  if (p.name === "pat" && p.installed) {
+    acts.push(el("a", { class: "btn small primary", href: "/winlink.html" }, "Winlink Mail"));
+  }
   if (p.name === "mercurygw") {
     for (const [name, radio] of Object.entries((last.radios && last.radios.radios) || {})) {
       if (p.installed && radio.cat && radio.audio && NAME_RE.test(name)) {
