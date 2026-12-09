@@ -3,9 +3,9 @@
 set -eo pipefail
 lib=${DXB_LIB:-/opt/dxberry/lib}
 # shellcheck disable=SC1090
-for module in common config radio apps; do source "$lib/$module.sh"; done
+for module in common config gps radio apps; do source "$lib/$module.sh"; done
 [[ $# == 3 && $2 =~ $DXB_RADIO_NAME_RE && $3 == --json ]] || exit 2
-case $1 in status|mode|adjust|pictures|picture) ;; *) exit 2 ;; esac
+case $1 in status|mode|adjust|pictures|picture|get|macros|schedule|bulletins|send|stop) ;; *) exit 2 ;; esac
 
 desk() {
   local radio=$2 rec wiring index
@@ -15,6 +15,25 @@ desk() {
     "$DXB_RUNUSER" -u "$DXB_APPS_USER" -- env HOME="$DXB_APPS_HOME" python3 "$lib/fldigi_images.py" "$1" "$radio"
     return
   fi
+  case $1 in
+    get|macros|schedule|bulletins|send|stop)
+      local tx=false call="" boot
+      if [[ $1 == send || $1 == stop ]]; then
+        if [[ $(jq -r .owner <<< "$rec") != fldigi ]] || ! "$DXB_SYSTEMCTL" is-active --quiet "$(dxb_app_session_unit fldigi "$radio")"; then
+          echo 'Start fldigi on this radio first.' >&2; return 3
+        fi
+      fi
+      if [[ $1 == get ]]; then
+        boot="$(dxb_boot_dir)/dxberry.txt"
+        if [[ -f $boot ]]; then dxb_config_load "$boot"; fi
+        call=$(dxb_apps_station | jq -r '.call // ""')
+      fi
+      wiring=$(dxb_apps_wiring "$radio") || return 6
+      index=$(jq -er '.index | select(. >= 0 and . <= 999 and . == floor)' <<< "$wiring") || return 6
+      if [[ $(dxb_gateway_ptt "$rec") == true || $(jq -r .ptt <<< "$wiring") == vox ]]; then tx=true; fi
+      timeout 15 "$DXB_RUNUSER" -u "$DXB_APPS_USER" -- env HOME="$DXB_APPS_HOME" DXB_MY_CALL="$call" DXB_TX="$tx" python3 "$lib/fldigi_operator.py" "$1" "$radio" "$((7362+index))"
+      return ;;
+  esac
   if [[ $(jq -r '.owner // ""' <<< "$rec") != fldigi ]] ||
      ! "$DXB_SYSTEMCTL" is-active --quiet "$(dxb_app_session_unit fldigi "$radio")"; then
     echo "Select fldigi for this radio in Radio desk and start it first." >&2
@@ -24,7 +43,7 @@ desk() {
   index=$(jq -er '.index | select(type == "number" and . >= 0 and . <= 999 and . == floor)' <<< "$wiring") || return 6
   timeout 15 "$DXB_RUNUSER" -u "$DXB_APPS_USER" -- python3 "$lib/fldigi_desk.py" "$1" "$((7362 + index))"
 }
-if [[ $1 == mode || $1 == adjust ]]; then
+if [[ $1 == mode || $1 == adjust || $1 == send || $1 == stop ]]; then
   _dxb_radio_with_apply_lock desk "$1" "$2"
 else
   desk "$1" "$2"

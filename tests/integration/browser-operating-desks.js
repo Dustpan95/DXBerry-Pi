@@ -26,6 +26,13 @@ const { extname, join } = require("node:path");
           if(args[0]==="list") result={call:"N0CALL",radio:"",messages:d.folder==="out"?messages:[],total:d.folder==="out"?messages.length:0};
           if(args[0]==="queue") {assert.equal(d.attachment.name,"test.bin");assert.equal(d.p2p_only,true);assert.equal(d.id,draft.revision);assert.match(d.id,/^[0-9a-f]{32}$/);messages.push({mid:"ABC",sender:"N0CALL",subject:d.subject,body:d.body,to:[d.to],date:"2026/12/09 04:30",files:["4 test.bin"],attachments:[{name:"test.bin",size:4}]});result={queued:true,mid:"ABC"};}
           if(args[0]==="read")result=messages.find(m=>m.mid===d.mid);
+        } else if (args[0] === "get") {
+          result={tx:true,mycall:"N0CALL",macros:{CQ:"CQ DE {MYCALL}"},schedule:{enabled:false,mode:"RTTY",start:"00:00",end:"00:00"}};
+        } else if (args[0] === "bulletins") {
+          result={entries:[]};
+        } else if (args[0] === "send") {
+          assert.equal(d.text,"CQ DE N0CALL"); assert.match(d.id,/^[a-f0-9]{32}$/);
+          result={status:"Message handed to fldigi."};
         } else if (args[0] === "pictures") {
           result = {total:1,images:[chart],note:""};
         } else if (args[0] === "picture") {
@@ -46,7 +53,13 @@ const { extname, join } = require("node:path");
     });
     await page.goto("http://localhost:8900/fldigi.html?radio=bench");
     await page.getByText("RYRY TEST").waitFor();
-    assert.deepEqual(calls.map(c=>c.args[0]),["status"]);
+    await page.getByText("No matching bulletins.").waitFor();
+    assert.deepEqual([...new Set(calls.map(c=>c.args[0]))].sort(),["bulletins","get","status"]);
+    await page.getByRole("button",{name:"CQ",exact:true}).click();
+    assert.equal(await page.locator("#rtty-message").inputValue(),"CQ DE N0CALL");
+    assert.equal(calls.filter(c=>c.args[0]==="send").length,0);
+    await page.getByRole("button",{name:"Transmit text",exact:true}).click();
+    await page.getByText("Message handed to fldigi.").waitFor();
     await page.getByText(/Signal quality 73/).waitFor();
     await page.locator("#rtty-level").fill("40"); await page.getByRole("button",{name:"Apply threshold"}).click();
     await page.getByText("Confirmed by fldigi.").waitFor();

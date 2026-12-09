@@ -103,6 +103,36 @@ def receive_chart(rpc, directory):
     print("Native weatherfax decoded a reference chart and the image gallery indexed it.", flush=True)
 
 
+def operator_trial(rpc, directory):
+    from fldigi_operator import database, dispatch
+    from datetime import datetime, timezone
+    from fldigi_operator import due
+    db = database(directory/"operator")
+    try:
+        station = dispatch(db,"get",{})
+        template = dict(station["macros"], CQ="CQ DE {MYCALL} K")
+        dispatch(db,"macros",template)
+        assert dispatch(db,"get",{})["macros"] == template
+        cfg = {"enabled":True, "mode":"RTTY","start":"23:00","end":"02:00"}
+        assert due(cfg,datetime(2026,1,1,0,0,tzinfo=timezone.utc))
+        assert not due(cfg,datetime(2026,1,1,12,0,tzinfo=timezone.utc))
+        rpc.main.rx_tx()
+        packet = {"id":"12"*16,"text":"DE TEST TEST"}
+        dispatch(db,"send",packet,rpc,True)
+        await_value(lambda: rpc.main.get_trx_state()=="TX", timeout=4)
+        await_value(lambda: rpc.main.get_trx_state()=="RX", timeout=12)
+        dispatch(db,"send",packet,rpc,True)
+        assert rpc.main.get_trx_state()=="RX"
+        packet = {"id":"34"*16,"text":"TEST "*38}
+        dispatch(db,"send",packet,rpc,True)
+        await_value(lambda: rpc.main.get_trx_state()=="TX", timeout=4)
+        dispatch(db,"stop",{},rpc,True)
+        await_value(lambda: rpc.main.get_trx_state()=="RX", timeout=5)
+        print("Native RTTY returned to RX after draining and after an operator stop. Duplicate requests remained idle.", flush=True)
+    finally:
+        db.close()
+
+
 def run():
     with tempfile.TemporaryDirectory() as temp:
         directory = Path(temp)
@@ -158,6 +188,7 @@ def run():
                                 "--device=RXBENCH"], input=rtty(), check=True, timeout=45)
                 await_value(lambda: "DXB TEST" in snapshot(rpc)["text"], timeout=10)
                 assert rpc.main.get_trx_state() == "RX"
+                operator_trial(rpc, directory)
                 print("Decoded ITA2 RTTY from audio, selected WEFAX and MFSK, and preserved RX.")
         except Exception:
             for log in directory.rglob("status_log.txt"):

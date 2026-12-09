@@ -85,6 +85,7 @@ REQUIRED_FILES=(
   provision/bin/dxberry-app provision/lib/screen.sh provision/lib/apps.sh provision/lib/wsjtx.sh provision/lib/wsjtx-close.sh provision/share/apps.tsv provision/share/wsjtx-native-protocol
   provision/bin/dxberry-relay provision/lib/hfrelay.py provision/lib/apps/hfrelay.sh provision/templates/dxberry-hfrelay@.service
   provision/bin/dxberry-freedv provision/bin/dxberry-freedv-session provision/lib/apps/freedv.sh
+  provision/templates/dxberry-fldigi-monitor@.service provision/lib/fldigi_operator.py
   provision/lib/apps/fldigi.sh provision/lib/apps/flrig.sh provision/lib/apps/js8call.sh provision/lib/apps/qsstv.sh provision/lib/apps/wsjtx.sh provision/lib/apps/wsjtz.sh
   provision/lib/apps/varac.sh provision/lib/native-archive.py provision/lib/apps/xara.sh provision/bin/dxberry-varac
   provision/lib/apps/mercurygw.sh provision/bin/dxberry-gateway provision/lib/mercury_gateway.py provision/lib/mercury_gateway_host.py provision/lib/mercury_gateway_bridge.py provision/lib/mercury_gateway_discovery.py provision/lib/mercury_gateway_detector.py provision/lib/mercury_gateway_spectrum.py provision/templates/dxberry-mercury-gateway@.service
