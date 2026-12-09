@@ -709,14 +709,13 @@ test_wsjtz_feed_selects_current_arm64_package_with_digest() (
 test_modem_inventory_uses_engines_independently_of_clients() (
   fx_apps_env
   export -f ap_dpkgq
-  export AP_INSTALLED='pat mercury-ui direwolf=1.7' DXB_FAKE_EUID=0
   mkdir -p "$DXB_APPS_OPT/ardop" "$DXB_APPS_OPT/xara"
   echo 1.1 > "$DXB_APPS_OPT/ardop/VERSION"
   touch "$DXB_APPS_OPT/ardop/ardopcf"
   chmod +x "$DXB_APPS_OPT/ardop/ardopcf"
   echo 9 > "$DXB_APPS_OPT/xara/VERSION"
   local info
-  info=$("$DXB_ROOT/provision/bin/dxberry-app" modems --json) || { _fail "could not read engine inventory"; return; }
+  info=$(AP_INSTALLED='pat mercury-ui direwolf=1.7' DXB_FAKE_EUID=0 "$DXB_ROOT/provision/bin/dxberry-app" modems --json) || { _fail "could not read engine inventory"; return; }
   assert_eq "$(jq -r '.[]|select(.id=="mercury")|.installed' <<< "$info")" false
   assert_eq "$(jq -r '.[]|select(.id=="ardop")|[.installed,.version]|@tsv' <<< "$info")" $'true\t1.1'
   assert_eq "$(jq -r '.[]|select(.id=="xara")|.installed' <<< "$info")" false

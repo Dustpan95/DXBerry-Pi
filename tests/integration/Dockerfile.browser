@@ -26,7 +26,7 @@ COPY --from=build /dxberry-browser-fixture /usr/local/bin/dxberry-browser-fixtur
 COPY tests/page_smoke.js tests/page_smoke.js
 COPY station/web/gateway.* station/web/fldigi.* station/web/fldigi-images.* station/web/winlink.* station/web/automation.css station/web/dxberry.css station/web/app.js station/web/
 COPY tests/integration/browser-gateway.js tests/integration/browser-ptt.js tests/integration/browser-ptt.sh tests/integration/
-COPY tests/integration/browser-operating-desks.js tests/integration/browser-operating-desks.js
+COPY tests/integration/browser-operating-desks.js tests/integration/browser-modems.js tests/integration/
 COPY tests/integration/browser-radio-monitor.js tests/integration/browser-wsjtx.js tests/integration/browser-wsjtx.sh tests/integration/
 CMD ["bash", "tests/integration/browser-ptt.sh"]
 
