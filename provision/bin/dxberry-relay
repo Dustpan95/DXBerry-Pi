@@ -1,0 +1,47 @@
+#!/bin/bash
+# Start or inspect a client of an already assigned packet TNC. Opening the desk is read-only.
+set -euo pipefail
+lib=${DXB_LIB:-/opt/dxberry/lib}
+for m in common config gps radio apps; do
+  # shellcheck disable=SC1090
+  source "$lib/$m.sh"
+done
+[[ $# == 3 && $2 =~ $DXB_RADIO_NAME_RE && $3 == --json ]] || exit 2
+action=$1 radio=$2
+case $action in status|start|stop|trust|send) ;; *) exit 2 ;; esac
+dxb_require_root
+# Serialize the decision to start a relay with assignment and release of its modem.
+if [[ $action == start || $action == stop ]]; then
+  mkdir -p "$DXB_RUN_DIR"; exec 8>"$DXB_RUN_DIR/record.lock"
+  flock -w 10 8 || exit 5
+fi
+dxb_radio_load || exit 6
+record=$(dxb_radio_get "$radio") || exit 3
+owner=$(jq -r '.owner // ""' <<< "$record")
+unit=dxberry-hfrelay@$radio.service
+as_operator() { "$DXB_RUNUSER" -u "$DXB_APPS_USER" -- env HOME="$DXB_APPS_HOME" HFRELAY_OWNER="$owner" HFRELAY_PACKET_RUNNING="${packet_running:-false}" HFRELAY_ACTIVE="${active:-false}" HFRELAY_CALL="${call:-}" HFRELAY_CAN_TX="${can_tx:-false}" python3 "$lib/hfrelay.py" "$1" "$radio"; }
+case $action in
+  stop) "$DXB_SYSTEMCTL" stop "$unit"; jq -cn '{ok:true}';;
+  start)
+    if [[ $owner != hfpacket ]] || ! "$DXB_SYSTEMCTL" is-active --quiet "dxberry-screen@hfpacket-$radio.service"; then
+      echo 'Start HF APRS / Packet on this radio first.' >&2; exit 5
+    fi
+    if "$DXB_SYSTEMCTL" is-active --quiet "$unit"; then echo 'Stop the relay before changing its access to the modem.' >&2; exit 5; fi
+    boot=$(dxb_boot_dir)/dxberry.txt
+    if [[ -f $boot ]]; then dxb_config_load "$boot"; dxb_config_validate >/dev/null 2>&1 || true; fi
+    call=$(dxb_apps_station | jq -er .call)
+    can_tx=false
+    if [[ $(jq -r .wiring <<< "$record") == full ]] && dxb_apps_wiring "$radio" | jq -e '.ptt=="cat" or .ptt=="vox"' >/dev/null; then can_tx=true; fi
+    as_operator prepare
+    # Dire Wolf shares this TNC between the packet terminal and the relay. Confine the
+    # active TNC to this Pi before attaching another client; no program restart is needed.
+    "$DXB_SYSTEMCTL" set-property --runtime "dxberry-screen@hfpacket-$radio.service" IPAddressAllow=localhost IPAddressDeny=any
+    "$DXB_SYSTEMCTL" start "$unit"
+    jq -cn '{ok:true}';;
+  send|trust) [[ $owner == hfpacket ]] || { echo 'This radio no longer owns the packet session.' >&2; exit 5; }; as_operator "$action";;
+  status)
+    active=false; packet_running=false
+    if "$DXB_SYSTEMCTL" is-active --quiet "$unit"; then active=true; fi
+    if [[ $owner == hfpacket ]] && "$DXB_SYSTEMCTL" is-active --quiet "dxberry-screen@hfpacket-$radio.service"; then packet_running=true; fi
+    as_operator status;;
+esac

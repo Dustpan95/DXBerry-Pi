@@ -1,0 +1,13 @@
+# HF Relay Messenger
+
+HF Relay Messenger exchanges readable, signed messages between hm-net stations. A third station can hold a message and forward it when the next path opens. The destination’s signed receipt moves the sender’s message to **Destination confirmed**. A station accepting custody is an intermediate step.
+
+1. Install **HF APRS / Packet** and **HF Relay Messenger** in **Programs**. The optional ARM64 relay package has its own update feed. Set the station callsign and configure the radio’s sound interface and PTT in its profile.
+2. Choose a suitable amateur HF packet channel and the same dial and sideband as the other station. Start **HF APRS / Packet** on the chosen radio. DXBerry uses its existing 300-baud Dire Wolf modem, CAT/PTT and audio assignment. Leave the packet terminal running.
+3. Open **Modems → Dire Wolf → Relay desk** for that radio. **Start** initially selects **Monitor received packets**. The outbound KISS gate blocks every frame in this mode. To exchange messages, stop the relay, select **Two-way messaging**, and confirm. Forwarding for other stations is a separate choice.
+4. Exchange the displayed public identity lines with your partner through a trusted channel. Paste the other station’s callsign and key under **Trusted stations** at each end. In **Messages**, enter the other callsign, write a message and choose **Queue message**. The page displays queued, relay-custody and destination-confirmed states supplied by hm-net.
+5. Choose **Stop relay** to close the messaging client. HF APRS / Packet keeps its existing assignment. Stopping the packet program closes the relay as well. Reopening a browser tab does not start the modem or retune the radio.
+
+Keys, trusted stations, queues and messages are stored separately per radio and station callsign underneath the program account’s data directory. Keep the private key and database together in station backups. Beacons are disabled. All Internet bearers are disabled. Forwarding and all transmissions start disabled on a fresh installation. The authenticated station page reads the private node API. Both the relay and its shared KISS service are limited to loopback during operation. Two-way traffic carries the station callsign and has a per-minute packet budget. Channel access is handled by Dire Wolf.
+
+The ARM64 bench uses three independently keyed native stations and two isolated packet hops. Delivery is checked after cutting the final hop and restarting the relay holding the message. KISS testing verifies the packet protocol and recovery. Physical range and suitable channels depend on the operating stations. [hm-net](https://github.com/mashu/hm) · [Repeat the bench](../tests/integration/hf-relay/README.md)

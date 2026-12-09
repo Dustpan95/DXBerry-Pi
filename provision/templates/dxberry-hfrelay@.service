@@ -1,0 +1,24 @@
+[Unit]
+Description=HF relay messaging over the assigned HF packet modem on %i
+Requisite=dxberry-screen@hfpacket-%i.service
+After=dxberry-screen@hfpacket-%i.service
+PartOf=dxberry-screen@hfpacket-%i.service
+
+[Service]
+User=dxbapps
+Group=dxbapps
+ExecStart=/usr/bin/python3 /opt/dxberry/lib/hfrelay.py serve %i
+RuntimeDirectory=dxberry-hfrelay-%i
+RuntimeDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/dxberry-apps/.local/share/dxberry-hfrelay/%i
+RestrictAddressFamilies=AF_INET AF_UNIX
+IPAddressDeny=any
+IPAddressAllow=localhost
+KillMode=control-group
+TimeoutStopSec=5

@@ -8,7 +8,7 @@ const path = require("node:path");
   try {
     const page = await browser.newPage({viewport:{width:390,height:844}});
     const writes = [], errors = [];
-    const programs = ["mercurygw","mercury","pat","hfpacket","varac","xara"].map(name =>
+    const programs = ["mercurygw","mercury","pat","hfpacket","varac","xara","hfrelay"].map(name =>
       ({name,label:name,kind:"radio",installed:true,version:"1",sessions:[],kept:[]}));
     const radios = {
       home:{present:true,label:"Main receiver",owner:"mercurygw",audio:{},cat:{},wiring:"full",varac_modem:"auto"},
@@ -42,6 +42,7 @@ const path = require("node:path");
     assert.equal(await desk.getByRole("button",{name:"Assign and start"}).count(),0);
     assert.equal(await desk.getByRole("link",{name:"Gateway desk"}).getAttribute("href"),"/gateway.html?radio=home");
     assert.equal(await desk.locator("article header span").first().innerText(),"1.2");
+    assert.equal(await desk.getByRole("link",{name:"Relay desk"}).getAttribute("href"),"/hfrelay.html?radio=home");
     await desk.getByLabel("Radio",{exact:true}).selectOption("portable");
     await desk.getByText("This profile uses its own VarAC modem settings").waitFor();
     const ar = desk.locator("article").filter({has:page.getByRole("heading",{name:"ARDOP",exact:true})});

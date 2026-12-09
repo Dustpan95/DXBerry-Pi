@@ -83,6 +83,7 @@ REQUIRED_FILES=(
   provision/templates/dxberry-logbridge.service provision/templates/dxberry-logbook-flush.service provision/templates/dxberry-logbook-flush.timer
   provision/bin/dxberry-vnc provision/lib/native-vnc.py provision/bin/dxberry-automation provision/lib/automation.py provision/templates/dxberry-automation@.service provision/bin/dxberry-vnc-generator provision/templates/dxberry-native-vnc@.service
   provision/bin/dxberry-app provision/lib/screen.sh provision/lib/apps.sh provision/lib/wsjtx.sh provision/lib/wsjtx-close.sh provision/share/apps.tsv provision/share/wsjtx-native-protocol
+  provision/bin/dxberry-relay provision/lib/hfrelay.py provision/lib/apps/hfrelay.sh provision/templates/dxberry-hfrelay@.service
   provision/bin/dxberry-freedv provision/bin/dxberry-freedv-session provision/lib/apps/freedv.sh
   provision/lib/apps/fldigi.sh provision/lib/apps/flrig.sh provision/lib/apps/js8call.sh provision/lib/apps/qsstv.sh provision/lib/apps/wsjtx.sh provision/lib/apps/wsjtz.sh
   provision/lib/apps/varac.sh provision/lib/native-archive.py provision/lib/apps/xara.sh provision/bin/dxberry-varac

@@ -1,0 +1,80 @@
+name: HF relay bench
+on:
+  pull_request:
+    paths:
+      - 'provision/lib/hfrelay.py'
+      - 'build/hfrelay/**'
+      - 'tests/integration/hf-relay/**'
+      - '.github/workflows/hf-relay.yml'
+  push:
+    branches: [main]
+    paths: ['provision/lib/hfrelay.py', 'build/hfrelay/**', 'tests/integration/hf-relay/**', '.github/workflows/hf-relay.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  packet-relay:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: mashu/hm
+          ref: 840838e347ef4da6dd13d6dcfe77d3894a3c112b
+          path: hm-source
+          persist-credentials: false
+      - name: Exercise the receive-only gate and packet budget
+        run: PYTHONPATH=provision/lib python3 tests/integration/hf-relay/test-desk.py
+      - name: Build a native ARM64 station package from locked source
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev pkg-config
+          bash build/hfrelay/package.sh hm-source dist
+      - name: Install the package on Debian and exchange mail across three KISS stations
+        run: |
+          docker build -f - -t hfrelay-bench . <<'EOF'
+          FROM debian:trixie-slim
+          COPY dist/*.deb /tmp/
+          RUN apt-get update && apt-get install -y --no-install-recommends python3 /tmp/*.deb && rm -rf /var/lib/apt/lists/*
+          RUN useradd -m bench
+          USER bench
+          EOF
+          docker run --rm --network none --cap-drop ALL --security-opt=no-new-privileges \
+            -v "$PWD/tests/integration/hf-relay:/bench:ro" hfrelay-bench python3 /bench/chain.py /usr/lib/dxberry-hfrelay/hm
+          docker run --rm --network none --cap-drop ALL --security-opt=no-new-privileges \
+            -e PYTHONPATH=/lib/dxberry -v "$PWD/provision/lib:/lib/dxberry:ro" \
+            -v "$PWD/tests/integration/hf-relay:/bench:ro" hfrelay-bench python3 /bench/managed.py
+      - name: Verify the managed unit against an active packet owner
+        run: sudo env GITHUB_ACTIONS=true bash tests/integration/hf-relay/systemd.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hfrelay-arm64
+          path: dist/*.deb
+          if-no-files-found: error
+  publish:
+    if: github.ref == 'refs/heads/main'
+    needs: packet-relay
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: hfrelay-arm64
+          path: dist
+      - name: Publish the optional program feed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! gh release view hfrelay-packages --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create hfrelay-packages --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest=false --prerelease \
+              --title "Experimental HF relay packages for Raspberry Pi" --notes "Native Linux arm64 hm-net packages tested with isolated packet stations. Source revision and license files are included in each package."
+          fi
+          for pkg in dist/*.deb; do
+            if ! gh release view hfrelay-packages --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | grep -Fx "$(basename "$pkg")" >/dev/null; then
+              gh release upload hfrelay-packages "$pkg" --repo "$GITHUB_REPOSITORY"
+            fi
+          done

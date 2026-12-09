@@ -491,6 +491,8 @@ jobs:
         run: docker run --rm --network none --shm-size=256m dxberry-browser node tests/integration/browser-modems.js
       - name: Exercise real browser audio and PTT without network or radio devices
         run: docker run --rm --network none --shm-size=256m dxberry-browser
+      - name: Verify the HF relay phone interface and explicit transmit selection
+        run: docker run --rm --network none --shm-size=256m -v "$PWD:/source:ro" -w /source dxberry-browser node tests/integration/hf-relay/browser.js
       - name: Exercise read-only native program status and recovery states
         run: docker run --rm --network none --shm-size=256m dxberry-browser bash tests/integration/browser-wsjtx.sh
       - name: Exercise mobile program sessions in WebKit

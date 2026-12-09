@@ -32,6 +32,9 @@ function modemApp(s, n, radio, engine, app, title) {
   const manual = app === "varac" && (radio.wiring !== "full" || !["auto","receive"].includes(radio.varac_modem));
   const needsCAT = app === "mercurygw" && !radio.cat;
   const available = modemInstalled(engine.id)?.installed;
+  if (app === "hfpacket" && radio.audio && dashProgram(s, "hfrelay")?.installed) {
+    actions.append(el("a", {class:"btn small", href:"/hfrelay.html?radio=" + n}, "Relay desk"));
+  }
   if (app === "mercurygw" && radio.cat && radio.audio && p?.installed) {
     actions.append(el("a", {class:"btn small", href:"/gateway.html?radio=" + n}, "Gateway desk"));
   }
