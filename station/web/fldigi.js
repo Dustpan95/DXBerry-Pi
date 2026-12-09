@@ -2,7 +2,7 @@
 (() => {
   const radio = new URLSearchParams(location.search).get("radio") || "";
   const el = id => document.getElementById(id);
-  const names = {RTTY: "RTTY", WEFAX576: "Weatherfax • IOC 576", WEFAX288: "Weatherfax • IOC 288",
+  const names = {RTTY: "RTTY", NAVTEX: "NAVTEX marine bulletins", SITORB: "SITOR-B maritime text", WEFAX576: "Weatherfax • IOC 576", WEFAX288: "Weatherfax • IOC 288",
     MFSK16: "MFSK16", MFSK32: "MFSK32", MFSK64: "MFSK64", MFSK128: "MFSK128"};
   const call = (action, data) => dxb.runJSON(["dxberry-fldigi", action, radio, "--json"], data && JSON.stringify(data));
   let last, loading = false;
@@ -64,6 +64,19 @@
     el("mode").disabled = !last || last.state !== "RX";
     el("apply").disabled = loading || el("mode").disabled || !el("mode").value || el("mode").value === last?.mode;
   }
+  const marineMode = mode => mode === "NAVTEX" || mode === "SITORB";
+  function dialReading() {
+    const output = el("marine-dial"), rf = el("marine-rf"), side = el("marine-side").value;
+    const center = Number(last?.carrier_hz);
+    if (!rf.value || !rf.validity.valid || !(center > 0)) {
+      output.textContent = "Enter the published center frequency to calculate the receiver dial."; return;
+    }
+    const hz = Math.round(rf.valueAsNumber * 1000) + (side === "USB" ? -center : center);
+    output.textContent = "Set the receiver to " + (hz / 1000).toFixed(3) + " kHz " + side +
+      " with the fldigi audio center at " + center + " Hz.";
+  }
+  el("marine-rf").oninput = dialReading;
+  el("marine-side").onchange = dialReading;
   function render(result) {
     const selector = el("mode"), choices = result.choices;
     const previous = last && last.mode === result.mode ? selector.value : result.mode;
@@ -71,10 +84,21 @@
       selector.replaceChildren(...choices.map(m => new Option(names[m] || m, m)));
     }
     selector.value = choices.includes(previous) ? previous : (choices.includes(result.mode) ? result.mode : "");
+    const marine = marineMode(result.mode);
+    el("marine").hidden = !marine;
+    if (marine && result.mode !== last?.mode) {
+      el("marine-rf").value = result.mode === "NAVTEX" ? "4209.5" : "";
+      el("marine-side").value = "USB";
+      el("marine-format").textContent = result.mode === "NAVTEX" ?
+        "NAVTEX bulletins begin with ZCZC and a station, subject and serial number. NNNN marks the end. Check the transmitting station’s schedule." :
+        "SITOR-B broadcasts carry forward-error-corrected text. Enter the RF center published for the transmitting station.";
+    }
     last = result; controls(result);
+    if (marine) dialReading();
     el("reading").textContent = [result.state, names[result.mode] || result.mode, result.carrier_hz + " Hz audio", "fldigi " + result.version].join(" · ");
     el("detail").textContent = result.mode.startsWith("WEFAX") ? "Open the waterfall to see the chart build and save it." :
       "Use the waterfall to tune a signal. The native keyboard provides transmit, macros, logging, and MFSK pictures.";
+    if (marine) el("detail").textContent = "Use the native waterfall to center the two tones and select reverse tones if required.";
     el("output-heading").textContent = result.mode.startsWith("WEFAX") ? "Chart reception" : "Received text";
     el("decoded").textContent = result.mode.startsWith("WEFAX") ? (result.fax || "Waiting for chart synchronisation…") : (result.text || "Waiting for decoded text…");
   }
@@ -85,7 +109,7 @@
     try { const result = await call("status"); if (atStart === commandCount) render(result); }
     catch (e) {
       if (atStart !== commandCount) return;
-      last = null; controls(null);
+      last = null; controls(null); el("marine").hidden = true;
       el("reading").textContent = e.message;
       el("decoded").textContent = "Receiver unavailable.";
       el("detail").textContent = "";
@@ -99,7 +123,7 @@
     buttons();
     try {
       render(await call("mode", {mode: el("mode").value, current: last.mode}));
-      el("feedback").textContent = last.mode.startsWith("WEFAX") ? "Weatherfax selected with transmit disabled in fldigi." : "Mode confirmed. Manage transmit permissions in fldigi.";
+      el("feedback").textContent = (last.mode.startsWith("WEFAX") || marineMode(last.mode)) ? "Receive mode selected with transmit disabled in fldigi." : "Mode confirmed. Manage transmit permissions in fldigi.";
     } catch (e) { el("feedback").textContent = e.message; last = null; }
     finally { loading = false; buttons(); }
   });
