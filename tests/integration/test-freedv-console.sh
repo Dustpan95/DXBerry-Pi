@@ -33,7 +33,8 @@ xvfb-run -a bash -eu -c '
   grep -Fx "UseForPTT=0" "$1"
   grep -Fx "SquelchLevel=12" "$1"
   pactl list short sinks | grep -Fw FDV_SPEAKER
-  child=$(pgrep -P "$wrapper" -x freedv)
+  window=$(xdotool search --onlyvisible --name "^FreeDV " | head -1)
+  child=$(xdotool getwindowpid "$window")
   kill "$child"
   wait "$wrapper" || true
 ' _ "$cfg"

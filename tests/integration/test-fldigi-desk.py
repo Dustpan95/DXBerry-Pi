@@ -11,6 +11,8 @@ from xmlrpc.client import ServerProxy
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "provision/lib"))
 from fldigi_desk import LocalTransport, change, snapshot
+from fldigi_images import operate
+from PIL import Image
 
 
 def await_value(read, timeout=45):
@@ -45,6 +47,42 @@ def rtty():
     return data.tobytes()
 
 
+def receive_chart(rpc, directory):
+    # A 120-lines-per-minute IOC 576 chart with alternating vertical bars.
+    rpc.modem.set_carrier(1900)
+    rpc.main.set_afc(False)
+    assert rpc.wefax.set_max_lines(100) == ""
+    assert rpc.wefax.start_manual_reception() == ""
+    samples = array.array("h")
+    phase = 0
+    for i in range(4000):
+        phase += 2 * math.pi * (1500 if (i // 500) % 2 == 0 else 2300) / 8000
+        samples.append(round(10000 * math.sin(phase)))
+    subprocess.run(["pacat", "--playback", "--raw", "--rate=8000", "--channels=1", "--format=s16le",
+                    "--device=RXBENCH"], input=samples.tobytes() * 112, check=True, timeout=75)
+    rows = await_value(lambda: operate(directory, "pictures", {})["images"], timeout=8)
+    chart = rows[0]
+    with Image.open(directory / "images" / chart["name"]) as picture:
+        gray = picture.convert("L")
+        decoded_rows = 0
+        extrema = []
+        for y in range(0, gray.height, max(1, gray.height // 200)):
+            values = list(gray.crop((0, y, gray.width, y+1)).getdata())
+            low, high = min(values), max(values)
+            extrema.append((low, high))
+            if high - low < 120:
+                continue
+            blocks = [sum(values[i:i+12])/12 > (low+high)/2 for i in range(0,gray.width-12,12)]
+            changes = sum(a != b for a,b in zip(blocks, blocks[1:]))
+            if 6 <= changes <= 10:
+                decoded_rows += 1
+        print("Received chart", chart["name"], gray.size, "populated rows sampled:", decoded_rows,
+              "range:", min(v[0] for v in extrema), max(v[1] for v in extrema), flush=True)
+        assert decoded_rows >= 4, "Expected repeated alternating bars in the received chart"
+    assert rpc.main.get_trx_state() == "RX"
+    print("Native weatherfax decoded a reference chart and the image gallery indexed it.", flush=True)
+
+
 def run():
     with tempfile.TemporaryDirectory() as temp:
         directory = Path(temp)
@@ -62,6 +100,8 @@ def run():
                     print(f"Switching from {rpc.modem.get_name()} to {mode}", flush=True)
                     info = change(rpc, {"mode": mode, "current": rpc.modem.get_name()})
                     assert info["mode"] == mode and info["state"] == "RX", info
+                    if mode == "WEFAX576":
+                        receive_chart(rpc, directory)
                 for payload in ({"mode": "RTTY", "current": "WEFAX288"}, {"mode": "EXEC", "current": "RTTY"}):
                     try:
                         change(rpc, payload)

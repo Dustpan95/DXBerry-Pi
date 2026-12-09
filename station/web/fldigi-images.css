@@ -1,0 +1,9 @@
+.image-desk { max-width: 72rem; margin: 0 auto; padding: clamp(.85rem,3vw,2rem); }
+.image-desk header small { font: 500 1rem var(--font-mono); }
+.image-actions { display: flex; flex-wrap: wrap; gap: .45rem; }
+.image-desk #list { display: grid; grid-template-columns: repeat(auto-fill,minmax(min(100%,19rem),1fr)); gap: .6rem; margin-block: 1rem; }
+.image-desk #list button { display: grid; padding: .75rem; gap: .4rem; text-align: left; overflow-wrap: anywhere; white-space: normal; }
+.image-desk #viewer { margin-block: 1rem; min-width: 0; padding: .75rem; overflow-wrap: anywhere; }
+.image-desk #frame { overflow: auto; margin-top: .75rem; max-height: 80vh; }
+.image-desk #image { display: block; max-width: 100%; height: auto; }
+.image-desk #frame.full #image { max-width: none; }

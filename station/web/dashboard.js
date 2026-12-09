@@ -351,6 +351,9 @@ function dashRadioCard(s, n, x, channel) {
   }
   if (x.cat && DASH_RADIO_RE.test(n)) acts.push(el("a", { class: "btn small", href: `/radio/${n}`, "data-key": `dash:${n}:vfo`, "aria-label": `Open the VFO page of ${n}` }, "Open VFO"));
   if (DASH_RADIO_RE.test(n)) acts.push(el("a", { class: "btn small", href: `/automation.html?radio=${n}`, "data-key": `dash:${n}:automation`, "aria-label": `Automation for ${n}` }, "Automation"));
+  if (DASH_RADIO_RE.test(n) && x.audio && dashProgram(s, "fldigi")?.installed) {
+    options.push(el("a", { class: "btn small", href: `/fldigi-images.html?radio=${n}` }, "Received fldigi images"));
+  }
   if (x.owner !== "mercurygw" && x.cat && x.audio && DASH_RADIO_RE.test(n) && dashProgram(s, "mercurygw")?.installed) {
     options.push(el("a", { class: "btn small", href: `/gateway.html?radio=${n}` }, "Mercury gateway settings"));
   }
