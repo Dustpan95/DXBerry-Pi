@@ -1,0 +1,17 @@
+[Unit]
+Description=DXBerry fldigi bulletin archive for session %i
+StopPropagatedFrom=dxberry-screen@%i.service
+
+[Service]
+User=dxbapps
+Group=dxbapps
+EnvironmentFile=/run/dxberry/sessions/%i.env
+ExecStart=/usr/bin/python3 /opt/dxberry/lib/fldigi_operator.py monitor ${RADIO}
+Restart=on-failure
+RestartSec=5
+IPAddressAllow=localhost
+IPAddressDeny=any
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/dxberry-apps
+PrivateTmp=yes

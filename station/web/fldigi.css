@@ -10,3 +10,9 @@
 #rtty-switches [aria-pressed="true"] { border-color: currentColor; font-weight: 700; text-decoration: underline; }
 #rtty-panel label { display: grid; gap: .3rem; }
 #rtty-result:empty { display: none; }
+
+.digital-desk .contact-fields { display: flex; flex-wrap: wrap; gap: 1rem; }
+#rtty-keyboard label, #macro-inputs label { display: grid; gap: .25rem; margin-block: .6rem; }
+#rtty-keyboard textarea { width: 100%; box-sizing: border-box; font: inherit; }
+#bulletin-list pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+#bulletin-list details { padding-block: .6rem; border-bottom: 1px solid var(--line); }

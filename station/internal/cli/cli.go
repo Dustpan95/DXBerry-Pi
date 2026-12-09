@@ -95,7 +95,7 @@ var allow = map[string][][]string{
 	"dxberry-status":     {{"--json"}},
 	"dxberry-preset":     {{"--json"}},
 	"dxberry-mail":       {{"list", "--json"}, {"read", "--json"}, {"queue", "--json"}, {"draft", "--json"}, {"save", "--json"}, {"account", "--json"}, {"set-account", "--json"}, {"upload", "--json"}, {"attachment", "--json"}},
-	"dxberry-fldigi":     {{"status", "NAME", "--json"}, {"mode", "NAME", "--json"}, {"adjust", "NAME", "--json"}, {"pictures", "NAME", "--json"}, {"picture", "NAME", "--json"}},
+	"dxberry-fldigi":     {{"status", "NAME", "--json"}, {"mode", "NAME", "--json"}, {"adjust", "NAME", "--json"}, {"pictures", "NAME", "--json"}, {"picture", "NAME", "--json"}, {"get", "NAME", "--json"}, {"macros", "NAME", "--json"}, {"schedule", "NAME", "--json"}, {"bulletins", "NAME", "--json"}, {"send", "NAME", "--json"}, {"stop", "NAME", "--json"}},
 	"dxberry-relay":      {{"status", "NAME", "--json"}, {"start", "NAME", "--json"}, {"stop", "NAME", "--json"}, {"trust", "NAME", "--json"}, {"send", "NAME", "--json"}},
 	"dxberry-receiver":   {{"status", "--json"}, {"start", "--json"}, {"stop", "--json"}, {"enable", "--json"}, {"disable", "--json"}, {"password", "--json"}},
 	"dxberry-freedv":     {{"get", "NAME", "--json"}, {"set", "NAME", "--json"}},

@@ -23,5 +23,17 @@
 <button class="btn">Tune audio</button></form>
 <form id="rtty-sql"><label>Squelch threshold (0–100)<input id="rtty-level" type="number" min="0" max="100" required></label>
 <button class="btn">Apply threshold</button></form><p id="rtty-result" role="status"></p>
+</section><section id="rtty-keyboard" class="card" hidden><h2>RTTY contact</h2>
+<div class="contact-fields"><label>Other station<input id="rtty-peer" maxlength="16" autocapitalize="characters"></label><label>Report to send<input id="rtty-report" value="599" maxlength="3"></label></div>
+<div id="macro-buttons" class="actions"></div><label>Text to transmit<textarea id="rtty-message" rows="3" maxlength="200" autocapitalize="characters"></textarea></label>
+<div class="actions"><button class="btn primary" id="rtty-send">Transmit text</button><button class="btn" id="rtty-stop">Stop TX / Return to RX</button></div>
+<p id="send-result" role="status"></p><details><summary>Edit station macros</summary><div id="macro-inputs"></div><small>Use {MYCALL}, {CALL} and {RST} for the station callsign, other station and report.</small><p><button id="save-macros" class="btn">Save macros</button></p></details>
 </section><section class="card"><h2 id="output-heading">Received text</h2><pre id="decoded"></pre></section>
-</main><script src="/app.js"></script><script src="/fldigi.js"></script></body></html>
+<section class="card"><h2>Bulletin archive</h2>
+<details><summary>Receive window</summary><p>Keep fldigi running in the selected mode on the bulletin frequency. Received text is saved during this daily UTC window.</p>
+<form id="bulletin-window"><label>Decoder<select id="bulletin-mode"><option>RTTY</option><option>NAVTEX</option><option>SITORB</option></select></label>
+<label>Start UTC<input type="time" id="bulletin-start" required></label><label>End UTC<input type="time" id="bulletin-end" required></label>
+<label><input type="checkbox" id="bulletin-enabled">Enable capture</label><button class="btn">Save receive window</button></form></details>
+<form id="bulletin-search"><label>Find received text<input id="bulletin-query" maxlength="80" type="search"></label><button class="btn">Search archive</button></form>
+<p id="bulletin-status" role="status"></p><div id="bulletin-list"></div></section>
+</main><script src="/app.js"></script><script src="/fldigi.js"></script><script src="/fldigi-operator.js"></script></body></html>

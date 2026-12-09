@@ -158,3 +158,5 @@ app_fldigi_wire() {
 app_fldigi_command() {
   printf '%s\n' fldigi --config-dir "$(_dxb_fldigi_dir "$1")/"
 }
+
+app_fldigi_companions() { printf 'dxberry-fldigi-monitor@fldigi-%s.service\n' "$1"; }
