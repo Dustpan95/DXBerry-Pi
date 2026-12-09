@@ -18,7 +18,7 @@ desk() {
   fi
   wiring=$(dxb_apps_wiring "$radio") || return 6
   index=$(jq -er '.index | select(type == "number" and . >= 0 and . <= 999 and . == floor)' <<< "$wiring") || return 6
-  timeout 8 "$DXB_RUNUSER" -u "$DXB_APPS_USER" -- python3 "$lib/fldigi_desk.py" "$1" "$((7362 + index))"
+  timeout 15 "$DXB_RUNUSER" -u "$DXB_APPS_USER" -- python3 "$lib/fldigi_desk.py" "$1" "$((7362 + index))"
 }
 if [[ $1 == mode ]]; then
   _dxb_radio_with_apply_lock desk "$1" "$2"

@@ -1,7 +1,6 @@
 """Run the narrow desk API against a real Debian fldigi session on an isolated display."""
 import array
 import math
-import os
 from pathlib import Path
 import subprocess
 import sys
@@ -60,6 +59,7 @@ def run():
                 assert {"RTTY", "WEFAX576", "MFSK16"} <= set(first["choices"]), first
                 await_value(lambda: rpc.main.get_trx_state() == "RX")
                 for mode in ("MFSK16", "WEFAX576", "RTTY"):
+                    print(f"Switching from {rpc.modem.get_name()} to {mode}", flush=True)
                     info = change(rpc, {"mode": mode, "current": rpc.modem.get_name()})
                     assert info["mode"] == mode and info["state"] == "RX", info
                 for payload in ({"mode": "RTTY", "current": "WEFAX288"}, {"mode": "EXEC", "current": "RTTY"}):
@@ -77,6 +77,11 @@ def run():
                 await_value(lambda: "DXB TEST" in snapshot(rpc)["text"], timeout=10)
                 assert rpc.main.get_trx_state() == "RX"
                 print("Decoded ITA2 RTTY from audio, selected WEFAX and MFSK, and preserved RX.")
+        except Exception:
+            for log in directory.rglob("status_log.txt"):
+                print(log.read_text(errors="replace")[-5000:], flush=True)
+            subprocess.run(["xwininfo", "-root", "-tree"], check=False)
+            raise
         finally:
             app.terminate()
             try:

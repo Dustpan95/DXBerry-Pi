@@ -39,7 +39,7 @@ jobs:
         run: |
           docker build -t dxberry-fldigi - <<'EOF'
           FROM debian:trixie-slim
-          RUN apt-get update && apt-get install -y --no-install-recommends fldigi python3 xvfb xauth pulseaudio pulseaudio-utils && rm -rf /var/lib/apt/lists/*
+          RUN apt-get update && apt-get install -y --no-install-recommends fldigi python3 xvfb xauth x11-utils pulseaudio pulseaudio-utils && rm -rf /var/lib/apt/lists/*
           RUN useradd -m bench
           USER bench
           EOF

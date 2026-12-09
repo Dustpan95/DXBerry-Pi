@@ -9,7 +9,7 @@ MODES = ("RTTY", "WEFAX576", "WEFAX288", "MFSK16", "MFSK32", "MFSK64", "MFSK128"
 class LocalTransport(Transport):
     def make_connection(self, host):
         connection = super().make_connection(host)
-        connection.timeout = 2
+        connection.timeout = 10
         return connection
 
 
