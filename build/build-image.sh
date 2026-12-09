@@ -77,6 +77,7 @@ REQUIRED_FILES=(
   station/web/settings.js station/web/updates.js
   provision/bin/dxberry-config provision/lib/settings.sh provision/templates/dxberry-config-boot.service
   provision/bin/dxberry-update provision/lib/update.sh
+  provision/lib/apps/hfmodem.sh provision/lib/hfmodem_desk.py
   provision/lib/webproxy.sh provision/lib/apps/pat.sh provision/templates/nginx-dxberry-auth-gate.conf provision/templates/nginx-dxberry-auth-endpoints.conf
   provision/templates/nginx-pat.conf provision/templates/dxberry-ardop@.service
   provision/bin/dxberry-logbook provision/lib/logbook.sh provision/lib/apps/wavelog.sh provision/templates/nginx-wavelog.conf

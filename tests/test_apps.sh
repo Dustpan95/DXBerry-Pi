@@ -18,7 +18,9 @@ ap_module() {
 
 test_apps_tsv_has_every_program_once() {
   fx_apps_env
-  assert_eq "$(dxb_apps_rows | jq -r 'map(.name) | join(" ")')" "graywolf wsjtx wsjtz js8call fldigi qsstv pat flrig wavelog mercury hfpacket varac xara mercurygw freedv hfrelay"
+  local f names=()
+  for f in "$DXB_APPS_DIR"/*.sh; do f=${f##*/}; names+=("${f%.sh}"); done
+  assert_eq "$(dxb_apps_rows | jq -r '.[].name' | LC_ALL=C sort)" "$(printf '%s\n' "${names[@]}" | LC_ALL=C sort)"
   assert_eq "$(dxb_apps_row js8call | jq -c .packages)" '["libxcb-cursor0","pulseaudio"]'
   dxb_apps_row nope > /dev/null 2>&1; assert_eq "$?" "3"
 }
