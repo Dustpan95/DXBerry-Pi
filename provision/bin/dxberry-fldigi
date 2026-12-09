@@ -1,0 +1,27 @@
+#!/bin/bash
+# Narrow web console for the existing fldigi session on one registered radio.
+set -eo pipefail
+lib=${DXB_LIB:-/opt/dxberry/lib}
+# shellcheck disable=SC1090
+for module in common config radio apps; do source "$lib/$module.sh"; done
+[[ $# == 3 && $2 =~ $DXB_RADIO_NAME_RE && $3 == --json ]] || exit 2
+case $1 in status|mode) ;; *) exit 2 ;; esac
+
+desk() {
+  local radio=$2 rec wiring index
+  dxb_radio_load || return 6
+  rec=$(dxb_radio_get "$radio") || return 3
+  if [[ $(jq -r '.owner // ""' <<< "$rec") != fldigi ]] ||
+     ! "$DXB_SYSTEMCTL" is-active --quiet "$(dxb_app_session_unit fldigi "$radio")"; then
+    echo "Select fldigi for this radio in Radio desk and start it first." >&2
+    return 3
+  fi
+  wiring=$(dxb_apps_wiring "$radio") || return 6
+  index=$(jq -er '.index | select(type == "number" and . >= 0 and . <= 999 and . == floor)' <<< "$wiring") || return 6
+  timeout 8 "$DXB_RUNUSER" -u "$DXB_APPS_USER" -- python3 "$lib/fldigi_desk.py" "$1" "$((7362 + index))"
+}
+if [[ $1 == mode ]]; then
+  _dxb_radio_with_apply_lock desk "$1" "$2"
+else
+  desk "$1" "$2"
+fi

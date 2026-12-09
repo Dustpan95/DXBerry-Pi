@@ -1,0 +1,6 @@
+.digital-desk { max-width: 52rem; margin-inline: auto; }
+.digital-desk .card { margin-block: 1rem; }
+.digital-desk header span { font-family: var(--font-mono); }
+.digital-desk form { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; }
+.digital-desk #decoded { white-space: pre-wrap; overflow-wrap: anywhere; min-height: 8em; max-height: 28em; overflow-y: auto; }
+.digital-desk #feedback:empty { display: none; }
