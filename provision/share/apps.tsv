@@ -10,7 +10,7 @@ wsjtz	WSJT-Z	radio	github:Dustpan95/DXBerry-Pi:deb=^wsjtz_[0-9.+a-z]+_arm64\.deb
 js8call	JS8Call	radio	github:JS8Call-improved/JS8Call-improved:deb=^js8call_[0-9.]+_arm64\.deb$,appimage=^JS8Call-v?[0-9.]+-aarch64\.AppImage$	libxcb-cursor0 pulseaudio	Keyboard-to-keyboard messages and relays over weak-signal FSK
 fldigi	fldigi	radio	apt:fldigi	pulseaudio	RTTY, PSK, Olivia, MFSK, CW and many more
 qsstv	QSSTV	radio	apt:qsstv	pulseaudio	Slow-scan TV pictures, analog and digital
-pat	Pat (Winlink)	radio	github:la5nta/pat:deb=^pat_[0-9.]+_linux_arm64\.deb$	-	Winlink email over the air with ARDOP
+pat	Pat (Winlink)	radio	github:la5nta/pat:deb=^pat_[0-9.]+_linux_arm64\.deb$	direwolf	Winlink mailbox with selectable ARDOP, connected packet and external modem profiles
 flrig	flrig	rigcontrol	apt:flrig	-	Rig control with your radio's full front panel
 wavelog	Wavelog	service	tag:wavelog/wavelog	php-fpm php-mysql php-curl php-mbstring php-xml php-zip php-gd mariadb-server	A logbook on this Pi
 mercury	Mercury HF	radio	apt:mercury-ui	mercury pulseaudio crudini	HF modem and chat for direct ARQ connections and broadcasts
@@ -20,4 +20,5 @@ xara	XARA HF	radio	local:xara	python3 pulseaudio libasound2-plugins xterm fonts-
 mercurygw	Mercury HF Gateway	radio	apt:mercury	pulseaudio pulseaudio-utils socat python3 python3-websockets	Scheduled inbound ARQ station with a public message board and gateway discovery
 freedv	FreeDV	radio	apt:freedv	pulseaudio pulseaudio-utils	Digital voice over HF with a separate operator headset and the native FreeDV console
 hfrelay	HF Relay Messenger	service	github:Dustpan95/DXBerry-Pi:deb=^hfrelay_[0-9.+a-z]+_arm64\.deb$	-	Signed cleartext messages and relay receipts using the assigned HF packet modem
+freedata	FreeDATA	radio	github:Dustpan95/DXBerry-Pi:deb=^freedata_[0-9.+a-z]+_arm64\.deb$	chromium pulseaudio pulseaudio-utils	Directed and group HF messaging with the native FreeDATA graphical client
 hfmodem	Experimental HF modem desk	radio	github:Dustpan95/DXBerry-Pi:deb=^hfmodem_[0-9.+a-z]+_arm64\.deb$	pulseaudio pulseaudio-utils	Software PACTOR, Robust Packet, VARA-compatible and ARDOP experiments on the assigned radio

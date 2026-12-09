@@ -1,0 +1,23 @@
+#!/bin/bash
+set -eo pipefail
+lib=${DXB_LIB:-/opt/dxberry/lib}
+# shellcheck disable=SC1090
+for module in common config radio apps; do source "$lib/$module.sh"; done
+if [[ $# == 2 && $1 == radios && $2 == --json ]]; then
+  dxb_radio_load
+  jq -c '[.radios | to_entries[] | {name:.key,label:(.value.label // .key),owner:.value.owner}]' <<< "$DXB_RADIOS"
+  exit
+fi
+[[ $# == 3 && $2 =~ $DXB_RADIO_NAME_RE && $3 == --json ]] || exit 2
+case $1 in get|save) ;; *) exit 2 ;; esac
+transport() {
+  local action=$1 radio=$2 file="$DXB_STATE_DIR/winlink/$2.json" state
+  dxb_radio_load || return 6
+  dxb_radio_get "$radio" >/dev/null || return 3
+  if [[ $action == save ]]; then
+    state=$("$DXB_SYSTEMCTL" show -p ActiveState --value "$(dxb_app_session_unit pat "$radio")") || return 6
+    case $state in inactive|failed) ;; *) echo 'Stop Pat on this radio before changing its modem.' >&2; return 5 ;; esac
+  fi
+  python3 "$lib/winlink_transport.py" "$action" "$file"
+}
+if [[ $1 == save ]]; then _dxb_radio_with_apply_lock transport "$1" "$2"; else transport "$1" "$2"; fi
