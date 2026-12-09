@@ -2,7 +2,11 @@
 <title>Winlink Mail · DXBerry</title><link rel="stylesheet" href="/dxberry.css"><link rel="stylesheet" href="/winlink.css"></head><body>
 <main class="maildesk"><header><a href="/#programs">Programs</a><h1>Winlink Mail <small id="call"></small></h1>
 <div class="mail-actions"><button class="btn primary" id="compose">Compose</button><button class="btn" id="refresh">Refresh</button>
-<a class="btn" id="transport" href="/#dashboard">Assign a radio</a></div><div class="actions" id="mercury-radios"></div><p id="connection"></p></header>
+<button class="btn" id="open-account">Account</button><a class="btn" id="transport" href="/#dashboard">Assign a radio</a></div><div class="actions" id="mercury-radios"></div><p id="connection"></p></header>
+<form id="account-form" class="card" hidden><h2>Winlink account</h2>
+<label>Account callsign<input id="account-call" required maxlength="12" autocomplete="off" autocapitalize="characters"></label>
+<label>Secure login password<input id="account-password" type="password" maxlength="128" autocomplete="new-password"></label>
+<p id="password-state"></p><div class="mail-actions"><button class="btn primary">Save account</button><button class="btn" type="button" id="close-account">Close</button></div></form>
 <nav id="folders" aria-label="Mail folders"></nav><p id="notice" role="status"></p>
 <section id="listing" class="card"><h2 id="box">Inbox</h2><div id="rows"></div>
 <div class="mail-actions"><button class="btn" id="older" hidden>Older</button><button class="btn" id="newer" hidden>Newer</button></div></section>

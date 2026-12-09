@@ -132,6 +132,8 @@ class Keyboard:
             h.stats = dict(direction=("outbound mail" if exchange else "outbound chat"), connected=False, rx_bytes=0, tx_bytes=0,
                            link_bandwidth=h.c["bandwidth"], version=h.version)
             h.begin_contact("Calling")
+            if exchange:
+                exchange.contact = h.contact
             self.active = True
             self.session = secrets.token_hex(12)
             self.lines.clear()

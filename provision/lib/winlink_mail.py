@@ -32,6 +32,61 @@ def profile(fallback):
     return call
 
 
+def account_view(path, cfg, fallback):
+    revision = str(path.stat().st_mtime_ns) if path.exists() else ""
+    return dict(call=cfg.get("mycall") or fallback, has_password=bool(cfg.get("secure_login_password")),
+                revision=revision)
+
+
+def account(action, fallback, data):
+    path = Path.home() / ".config/pat/config.json"
+    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    directory = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        if action == "set-account":
+            try:
+                fcntl.flock(directory, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                raise ValueError("Finish the active Pat session before editing the account.") from None
+        cfg = json.loads(path.read_text()) if path.exists() else {}
+        if not isinstance(cfg, dict):
+            raise ValueError("Pat's existing configuration is invalid.")
+        current = account_view(path, cfg, fallback)
+        if action == "account":
+            return current
+        call, password = data.get("call"), data.get("password", "")
+        if not isinstance(call, str) or not CALL.fullmatch(call) or not isinstance(password, str) or len(password) > 128 or (password and not password.isprintable()):
+            raise ValueError("Enter a callsign and a valid Winlink secure login password.")
+        if data.get("revision") != current["revision"]:
+            raise ValueError("Pat settings changed. Reopen the account before saving.")
+        if call != current["call"] and current["has_password"] and not password:
+            raise ValueError("Enter the password for the new callsign.")
+        with tempfile.TemporaryDirectory(dir=path.parent) as tmp:
+            work = Path(tmp)
+            if not path.exists():
+                init = work / "defaults.json"
+                subprocess.run(["pat", "--config", str(init), "--log", str(work/"pat.log"), "--event-log", str(work/"events"),
+                                "mps", "list"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                               stderr=subprocess.DEVNULL, timeout=8)
+                if not init.is_file():
+                    raise ValueError("Pat could not initialize its configuration.")
+                cfg = json.loads(init.read_text())
+            cfg["mycall"] = call
+            if password:
+                cfg["secure_login_password"] = password
+            saved = work / "account.json"
+            with saved.open("x") as stream:
+                os.fchmod(stream.fileno(), 0o600)
+                json.dump(cfg, stream, indent=2)
+                stream.flush()
+                os.fsync(stream.fileno())
+            saved.replace(path)
+            syncdir(path.parent)
+        return account_view(path, cfg, fallback)
+    finally:
+        os.close(directory)
+
+
 def message(path, body=False):
     with path.open("rb") as stream:
         lines = bytearray()
@@ -202,6 +257,8 @@ def queue(root, call, data):
 def dispatch(action, fallback, data):
     if not isinstance(data, dict):
         raise ValueError("Invalid mailbox request.")
+    if action in ("account", "set-account"):
+        return account(action, fallback, data)
     call = profile(fallback)
     root = Path.home() / ".local/share/pat/mailbox" / call
     if action == "draft":

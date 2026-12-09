@@ -55,7 +55,9 @@ async def exchange(st, home, spawn, wait_for, modem):
     assert b"The quick brown fox" in (remote/"in"/msg.name).read_bytes()
     await wait_for(lambda: live()["state"]=="Listening", time.monotonic()+90, "Mercury gateway listener")
     assert before and modem() == before and not msg.exists()
+    await wait_for(lambda: st.report()["history"][0]["stats"].get("mail_success") is True, time.monotonic()+25, "Pat exchange receipt")
     history = st.report()["history"][0]
+    assert history["stats"]["mail_sent"] == 1 and history["stats"]["mail_received"] == 0
     assert history["stats"]["direction"] == "outbound mail" and history["stats"]["rx_bytes"] > 0
     assert not live()["keyboard"]["lines"]
     print("Pat delivered the queued message to the peer inbox over two native Mercury modems. Gateway PID and listener recovered.")

@@ -191,6 +191,8 @@ const {chromium} = require("playwright");
     await page.reload();
     await page.locator("#keyboard-end").click();
     await page.waitForFunction(()=>document.querySelector("#keyboard-end").hidden);
+    await page.locator("#keyboard-peer").fill("K2ABC");
+    page.once("dialog", dialog=>dialog.accept());
     await page.locator("#keyboard-mail-p2p").click();
     await page.waitForFunction(()=>!document.querySelector("#keyboard-end").hidden);
     await page.locator("#keyboard-body").fill("private");

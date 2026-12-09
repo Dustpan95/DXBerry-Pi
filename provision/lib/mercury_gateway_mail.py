@@ -20,6 +20,7 @@ class MailExchange:
         self.servers = []
         self.tmp = self.lock = None
         self.ready = asyncio.Event()
+        self.contact = None
 
     async def prepare(self):
         self.binary = shutil.which("pat")
@@ -29,7 +30,7 @@ class MailExchange:
         cfg = home / ".config/pat/config.json"
         account = json.loads(cfg.read_text()) if cfg.is_file() else {}
         call = self.host.c["callsign"]
-        if account.get("mycall", "").upper() != call:
+        if not isinstance(account, dict) or not isinstance(account.get("mycall"), str) or account["mycall"].upper() != call:
             raise ValueError("Set the same callsign in Pat and the Mercury gateway first.")
         if not self.p2p and not account.get("secure_login_password"):
             raise ValueError("Set your secure login password in Pat before calling an RMS.")
@@ -160,6 +161,32 @@ class MailExchange:
         else:
             self.host.hangup()
 
+    def record_event(self):
+        if not self.contact or not self.tmp:
+            return
+        # Pat's private event file can contain account details, so persist only counts and success.
+        path = Path(self.tmp.name) / "events"
+        result = {}
+        if path.exists() and path.stat().st_size <= 1024 * 1024:
+            for raw in path.read_bytes().splitlines():
+                try:
+                    event = json.loads(raw)
+                except (ValueError, UnicodeError):
+                    continue
+                if isinstance(event, dict) and event.get("what") == "exchange":
+                    result = {"mail_success": event.get("success") is True}
+                    for field in ("sent", "received"):
+                        items = event.get(field)
+                        if items is None or isinstance(items, list):
+                            result["mail_" + field] = len(items or [])
+        with self.host.station.database() as db:
+            row = db.execute("SELECT stats FROM contacts WHERE id=?", (self.contact,)).fetchone()
+            if row:
+                stats = json.loads(row[0])
+                stats.update(result)
+                label = "Mail exchange complete" if result.get("mail_success") else "Mail exchange incomplete"
+                db.execute("UPDATE contacts SET result=?,stats=? WHERE id=?", (label, json.dumps(stats), self.contact))
+
     async def close(self, graceful=False):
         if self.closed:
             return
@@ -182,4 +209,7 @@ class MailExchange:
             if self.lock is not None:
                 os.close(self.lock)
             if self.tmp:
-                self.tmp.cleanup()
+                try:
+                    self.record_event()
+                finally:
+                    self.tmp.cleanup()

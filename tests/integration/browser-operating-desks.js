@@ -17,6 +17,8 @@ const { extname, join } = require("node:path");
         const q=route.request().postDataJSON(), args=q.args, d=JSON.parse(q.stdin||"{}"); calls.push({args,d});
         let result;
         if (p.endsWith("/dxberry-mail")) {
+          if(args[0]==="account") result={call:"N0CALL",has_password:true,revision:"4"};
+          if(args[0]==="set-account") { assert.equal(d.revision,"4");assert.equal(d.password,"testvalue");result={call:"N0CALL",has_password:true,revision:"5"};}
           if(args[0]==="draft") result=draft;
           if(args[0]==="save") {assert.equal(d.revision,draft.revision);draft={...d,revision:"a".repeat(32)};result=draft;}
           if(args[0]==="list") result={call:"N0CALL",radio:"",messages:d.folder==="out"?messages:[],total:d.folder==="out"?messages.length:0};
@@ -50,6 +52,10 @@ const { extname, join } = require("node:path");
     await page.locator("#zoom").click(); assert.equal(await page.locator("#zoom").textContent(),"Fit to screen");
     await page.goto("http://localhost:8900/winlink.html");
     await page.getByText("This folder is empty.").waitFor();
+    await page.locator("#open-account").click();
+    await page.getByText(/Password saved/).waitFor(); assert.equal(await page.locator("#account-password").inputValue(),"");
+    await page.locator("#account-password").fill("testvalue"); await page.getByText("Save account",{exact:true}).click();
+    await page.getByText("Winlink account saved.").waitFor();
     await page.getByText("Compose",{exact:true}).click();
     await page.locator("#delivery").selectOption("peer");
     await page.locator("#to").fill("K2ABC");await page.locator("#topic").fill("Hello");await page.locator("#body").fill("Copy from Kansas");

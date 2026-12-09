@@ -8,7 +8,7 @@
 .maildesk .card { padding: 1rem; }
 .maildesk .card h2 { margin-top: .5rem; }
 .maildesk label { display: grid; gap: .35rem; margin-block: .85rem; }
-.maildesk input, .maildesk textarea { width: 100%; box-sizing: border-box; font: inherit; }
+.maildesk input, .maildesk select, .maildesk textarea { width: 100%; box-sizing: border-box; font: inherit; }
 .maildesk #message { font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; }
 .maildesk .mail-row { display: grid; gap: .2rem; width: 100%; text-align: left; padding: .8rem .4rem; border: 0; border-bottom: 1px solid var(--line); background: transparent; color: inherit; cursor: pointer; }
 .maildesk .mail-row small { color: var(--muted); }

@@ -1,6 +1,7 @@
 """Round trip with the packaged Pat client inside an isolated, radio-free container."""
 import concurrent.futures
 import json
+import fcntl
 import os
 from pathlib import Path
 import subprocess
@@ -74,6 +75,34 @@ def run():
         (root / "out" / (mid + ".b2f")).rename(root / "sent" / (mid + ".b2f"))
         assert dispatch("queue", "", payload)["mid"] == mid
         assert dispatch("list", "", {"folder": "out"})["total"] == 0
+        peer = dict(payload, p2p_only=True, id="ab"*16)
+        direct = dispatch("queue", "", peer)["mid"]
+        assert b"x-p2ponly: true" in (root/"out"/(direct+".b2f")).read_bytes().lower()
+        try:
+            dispatch("queue", "", dict(peer, p2p_only=False))
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("Changed delivery reused an existing submission ID")
+        account = dispatch("account", "", {})
+        saved = dispatch("set-account", "", dict(call="N0CALL", revision=account["revision"], password="example123"))
+        assert saved["has_password"] and "example123" not in json.dumps(saved)
+        assert json.loads(cfg.read_text())["version_reporting_disabled"]
+        assert cfg.stat().st_mode & 0o777 == 0o600
+        fd = os.open(cfg.parent, os.O_DIRECTORY)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX)
+            try:
+                dispatch("set-account", "", dict(call="N0CALL", revision=saved["revision"]))
+            except ValueError as exc:
+                assert "active Pat" in str(exc)
+            else:
+                raise AssertionError("Active account lock was ignored")
+        finally:
+            os.close(fd)
+        cfg.unlink()
+        initial = dispatch("set-account", "N0CALL", dict(call="N0CALL", revision=""))
+        assert initial["call"] == "N0CALL" and "ardop" in json.loads(cfg.read_text())
         print("Offline compose, retry and read matched Pat's native mailbox. No radio or modem was started.")
 
 

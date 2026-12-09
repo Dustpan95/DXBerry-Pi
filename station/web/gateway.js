@@ -242,7 +242,8 @@
     table("diagnostics", ["UTC","Event","Dial (Hz)","Details"], (r.diagnostics || []).map(e=>[e.utc,e.kind.replaceAll("_"," "),
       e.dial,Object.entries(e.detail).filter(([k,v])=>v!=null && typeof v!=="object").map(([k,v])=>k.replaceAll("_"," ")+" "+v).join(" · ")]),"No measurements recorded.");
     table("history", ["Opened", "Direction", "Peer", "Dial (Hz)", "Bandwidth", "Result", "SNR (dB)", "Rate (bps)", "Mode", "Disconnect retries", "Repeat requests","Prior beacon (UTC)","Setup (s)","Duration (s)","Host rate (bps)"],
-      r.history.map(h => [when(h.start), h.stats.direction || "inbound", h.peer, h.frequency, h.bandwidth, h.result, shown(h.stats.snr), shown(h.stats.bps),
+      r.history.map(h => [when(h.start), h.stats.direction || "inbound", h.peer, h.frequency, h.bandwidth, h.stats.mail_success == null ? h.result :
+        h.result + " · " + (h.stats.mail_sent ?? "—") + " sent / " + (h.stats.mail_received ?? "—") + " received", shown(h.stats.snr), shown(h.stats.bps),
         h.stats.modulation || "—", shown(h.stats.disconnect_retries), shown(h.stats.repeat_requests),h.stats.announcement ? new Date(h.stats.announcement.ts*1000).toISOString() : "—",shown(h.stats.setup_s),shown(h.stats.duration_s),shown(h.stats.host_bps)]), "No connections recorded.");
     table("heard", ["Last heard", "Call", "Dial (Hz)", "Grid", "Bandwidth", "SNR (dB)"],
       r.heard.map(h => [when(h.seen), h.call, h.frequency, h.grid || "—", h.bw, shown(h.snr)]), "No CQ calls or gateway announcements heard.");
