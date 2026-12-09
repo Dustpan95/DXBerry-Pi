@@ -27,7 +27,16 @@ const { extname, join } = require("node:path");
           if(args[0]==="queue") {assert.equal(d.attachment.name,"test.bin");assert.equal(d.p2p_only,true);assert.equal(d.id,draft.revision);assert.match(d.id,/^[0-9a-f]{32}$/);messages.push({mid:"ABC",sender:"N0CALL",subject:d.subject,body:d.body,to:[d.to],date:"2026/12/09 04:30",files:["4 test.bin"],attachments:[{name:"test.bin",size:4}]});result={queued:true,mid:"ABC"};}
           if(args[0]==="read")result=messages.find(m=>m.mid===d.mid);
         } else if (args[0] === "get") {
-          result={tx:true,mycall:"N0CALL",macros:{CQ:"CQ DE {MYCALL}"},schedule:{enabled:false,mode:"RTTY",start:"00:00",end:"00:00"}};
+          result={tx:true,mycall:"N0CALL",presets:{"Amateur RTTY":{baud:45.45,shift:170,stop:1.5}},
+                  savedProfile:{baud:45,shift:170,stop:1.5},pendingProfile:null,
+                  options:{baud:[45,45.45,50],shift:[170,425],stop:[1,1.5,2]},
+                  fax:{enabled:false,start:"00:00",end:"00:30",center:8503900},faxStatus:"No chart yet.",macros:{CQ:"CQ DE {MYCALL}"},schedule:{enabled:false,mode:"RTTY",start:"00:00",end:"00:00"}};
+        } else if (args[0] === "log") {
+          assert.equal(d.call,"K1XYZ"); assert.equal(d.khz,"7040.000"); result={status:"Contact saved for the station logbook."};
+        } else if (args[0] === "profile") {
+          assert.equal(d.baud,50); assert.equal(d.shift,170); result={status:"Profile saved for the next fldigi start."};
+        } else if (args[0] === "fax") {
+          assert.equal(d.center,8503900); assert.equal(d.enabled,true); result={status:"Daily weatherfax receive window saved."};
         } else if (args[0] === "bulletins") {
           result={entries:[]};
         } else if (args[0] === "send") {
@@ -55,6 +64,17 @@ const { extname, join } = require("node:path");
     await page.getByText("RYRY TEST").waitFor();
     await page.getByText("No matching bulletins.").waitFor();
     assert.deepEqual([...new Set(calls.map(c=>c.args[0]))].sort(),["bulletins","get","status"]);
+    await page.locator("#rtty-peer").fill("K1XYZ");
+    await page.locator("#contact-khz").fill("7040.000");
+    await page.getByText("Save QSO to station logbook").click();
+    await page.getByText("Contact saved for the station logbook.").waitFor();
+    await page.getByText("Modem profile",{exact:true}).click();
+    await page.locator("#profile-baud").selectOption("50");
+    await page.getByText("Apply at next fldigi start").click();
+    await page.getByText("Profile saved for the next fldigi start.").waitFor();
+    await page.locator("#fax-enabled").check();
+    await page.getByText("Save chart window").click();
+    await page.getByText("Daily weatherfax receive window saved.").waitFor();
     await page.getByRole("button",{name:"CQ",exact:true}).click();
     assert.equal(await page.locator("#rtty-message").inputValue(),"CQ DE N0CALL");
     assert.equal(calls.filter(c=>c.args[0]==="send").length,0);

@@ -1,0 +1,109 @@
+"""Three native LinBPQ instances share only adjacent KISS links; all external networking is absent."""
+import faulthandler
+faulthandler.enable()
+faulthandler.dump_traceback_later(65,repeat=True)
+print("Starting isolated ARM64 operating test.",flush=True)
+import asyncio
+import os
+from pathlib import Path
+import socket
+import sys
+import tempfile
+import time
+import tkinter as tk
+
+sys.path.insert(0,"/src/provision/lib")
+from linbpq_desk import BINARY, Terminal, config, radio_config
+
+CALLS=("K1AAA","K2BBB","K3CCC")
+assert {n for _,n in socket.if_nameindex()}=={"lo"}
+
+
+async def read_until(reader, expected, seconds):
+    data=b""
+    deadline=time.monotonic()+seconds
+    while expected.lower() not in data.lower():
+        chunk=await asyncio.wait_for(reader.read(4096),max(.05,deadline-time.monotonic()))
+        if not chunk:raise EOFError(str(data[-300:]))
+        data=(data+chunk)[-16000:]
+    return data
+
+
+async def login(port):
+    for _ in range(100):
+        try:r,w=await asyncio.open_connection("127.0.0.1",port);break
+        except OSError:await asyncio.sleep(.2)
+    else:raise RuntimeError("Node terminal unavailable")
+    await read_until(r,b"callsign:",8);w.write(b"DESK\r\n")
+    await read_until(r,b"password:",8);w.write(b"fixturepassword\r\n");await w.drain()
+    return r,w
+
+
+async def trial(root):
+    ports={}; received=[0,0,0]; servers=[]; children=[]; logs=[]
+    async def cable(i,r,w):
+        ports[i]=w
+        try:
+            while raw:=await r.read(8192):
+                for j in (i-1,i+1):
+                    if j in ports:
+                        ports[j].write(raw);await ports[j].drain();received[j]+=len(raw)
+        except (ConnectionError,OSError):pass
+        finally:
+            if ports.get(i) is w:del ports[i]
+            w.close()
+    try:
+        for i,call in enumerate(CALLS):
+            servers.append(await asyncio.start_server(lambda r,w,i=i:cable(i,r,w),"127.0.0.1",18531+10*i))
+            area=root/call;area.mkdir()
+            st=dict(call=call,grid="FN31",radio="fixture",label="Bench",ptt="none")
+            opts=dict(node=call+"-1",bbs=call+"-2",alias=call,neighbor="",rate="300",announce=True)
+            data=config(st,opts,"fixturepassword",18531+10*i,18532+10*i)
+            (area/"bpq32.cfg").write_text(data.replace("NODESINTERVAL=10","NODESINTERVAL=1"))
+            logs.append((area/"out").open("w"))
+            children.append(await asyncio.create_subprocess_exec(BINARY,"-c",str(area),"-d",str(area),"-l",str(area),
+                cwd=area,stdin=asyncio.subprocess.DEVNULL,stdout=logs[-1],stderr=logs[-1]))
+        print("Three native nodes started, opening operator terminals.",flush=True)
+        a,aw=await login(18532)
+        c,cw=await login(18552)
+        cw.write(b"BBS\r\n");await cw.drain()
+        board=await read_until(c,b"BBS",25)
+        print("Local bulletin board opened",board[-220:],flush=True)
+        # Query the real node's directory until the remote destination has crossed the relay.
+        for _ in range(35):
+            aw.write(b"NODES\r\n");await aw.drain()
+            try:
+                await read_until(a,b"K3CCC",5);break
+            except TimeoutError:pass
+        else:raise RuntimeError("Node A did not learn the remote node via B")
+        aw.write(b"C K3CCC-1\r\n");await aw.drain()
+        connected=await read_until(a,b"Connected to",55)
+        aw.write(b"INFO\r\n");await aw.drain()
+        assert b"K3CCC" in (connected+await read_until(a,b"K3CCC",20)).upper()
+        assert all(received)
+        print("A reached C through the middle NET/ROM station. KISS bytes delivered:",received,flush=True)
+        aw.close();cw.close()
+    except BaseException:
+        for call in CALLS:
+            f=root/call/"out"
+            if f.exists():print(call,f.read_text(errors="replace")[-2000:],flush=True)
+        raise
+    finally:
+        for proc in children:
+            if proc.returncode is None:proc.terminate()
+        for proc in children:
+            try:await asyncio.wait_for(proc.wait(),4)
+            except TimeoutError:proc.kill();await proc.wait()
+        for server in servers:
+            server.close()
+            server.abort_clients()
+            await asyncio.wait_for(server.wait_closed(),3)
+        for f in logs:f.close()
+
+
+with tempfile.TemporaryDirectory() as td:
+    import json
+    p=Path(td)
+    path=p/"radio.json";path.write_text(json.dumps({"call":"K1AAA","label":"Bench","grid":"FN31"}))
+    win=tk.Tk();desk=Terminal(win,path);win.update();assert not desk.node and not desk.radio;win.destroy()
+    asyncio.run(trial(p))

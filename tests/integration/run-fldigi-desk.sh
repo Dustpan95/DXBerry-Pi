@@ -18,4 +18,5 @@ done
 pactl load-module module-null-sink sink_name=RXBENCH
 pactl load-module module-null-sink sink_name=NO_RADIO
 export PULSE_SOURCE=RXBENCH.monitor PULSE_SINK=NO_RADIO
+python3 tests/integration/test-fldigi-profile.py
 xvfb-run -a python3 tests/integration/test-fldigi-desk.py

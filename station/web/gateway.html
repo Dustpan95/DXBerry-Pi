@@ -7,6 +7,18 @@
 </head>
 <body><main class="automation gateway">
   <header><a href="/#dashboard">Radio desk</a><h1>Mercury HF gateway <span id="radio-name" class="host"></span></h1></header>
+  <section class="card" aria-label="Station files"><details id="file-desk"><summary>Station files</summary>
+    <p>Stage a file for a connected DXBerry station or send one public DATAC3 broadcast pass. A compatible receiver must use DATAC3 for broadcasts (about 562 Hz occupied).</p>
+    <label>File to stage (up to 16 KiB)<input type="file" id="file-upload"></label>
+    <label>Staged file<select id="file-selected"></select></label>
+    <div class="actions"><button type="button" class="btn" id="file-send" disabled>Offer to connected station</button>
+    <label>Broadcast time limit (s)<input type="number" id="file-seconds" value="60" min="10" max="300"></label>
+    <button type="button" class="btn" id="file-broadcast" disabled>Transmit broadcast</button>
+    <button type="button" class="btn" id="file-stop" disabled>Stop broadcast</button></div>
+    <label><input id="file-accept" type="checkbox">Accept addressed files from callers</label>
+    <p id="file-live" role="status"></p><p id="file-status" role="status"></p>
+    <button class="btn" type="button" id="file-refresh">Refresh files</button><div id="file-items"></div>
+  </details></section>
   <section class="card contact-console" aria-labelledby="keyboard-heading">
     <div class="top"><h2 id="keyboard-heading">Station contact</h2><span id="keyboard-dial" class="host"></span></div>
     <p id="keyboard-status" role="status">Connecting to the station…</p>
@@ -124,4 +136,4 @@
     <p class="hint" id="post-help">Messages appear on the public board under your saved station callsign. Callers can use LIST and READ to retrieve them.</p>
     <button class="btn" type="button" id="publish-post" disabled>Post to bulletin board</button>
     <p role="status" id="post-result"></p><div id="posts-list"></div></section>
-</main><script src="/app.js"></script><script src="/gateway.js"></script></body></html>
+</main><script src="/app.js"></script><script src="/gateway.js"></script><script src="/gateway-files.js"></script></body></html>

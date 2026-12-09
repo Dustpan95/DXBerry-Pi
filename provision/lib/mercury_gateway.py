@@ -213,6 +213,12 @@ def main(args):
     elif action == "keyboard":
         from mercury_gateway_chat import request
         result = request(station, sys.stdin.buffer.read(2049))
+    elif action == "files":
+        from mercury_gateway_files import local
+        raw=sys.stdin.buffer.read(25001)
+        if len(raw)>25000:
+            raise ValueError("File request too large.")
+        result=local(station,json.loads(raw))
     elif action == "post":
         raw = sys.stdin.buffer.read(2049)
         if len(raw) > 2048:

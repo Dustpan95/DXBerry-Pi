@@ -3,9 +3,9 @@
 set -eo pipefail
 lib=${DXB_LIB:-/opt/dxberry/lib}
 # shellcheck disable=SC1090
-for module in common config gps radio apps; do source "$lib/$module.sh"; done
+for module in common config gps radio apps logbook; do source "$lib/$module.sh"; done
 [[ $# == 3 && $2 =~ $DXB_RADIO_NAME_RE && $3 == --json ]] || exit 2
-case $1 in status|mode|adjust|pictures|picture|get|macros|schedule|bulletins|send|stop) ;; *) exit 2 ;; esac
+case $1 in status|mode|adjust|pictures|picture|get|log|profile|fax|macros|schedule|bulletins|send|stop) ;; *) exit 2 ;; esac
 
 desk() {
   local radio=$2 rec wiring index
@@ -15,8 +15,17 @@ desk() {
     "$DXB_RUNUSER" -u "$DXB_APPS_USER" -- env HOME="$DXB_APPS_HOME" python3 "$lib/fldigi_images.py" "$1" "$radio"
     return
   fi
+  if [[ $1 == log ]]; then
+    local boot station
+    boot="$(dxb_boot_dir)/dxberry.txt"
+    if [[ -f $boot ]]; then dxb_config_load "$boot"; fi
+    station=$(dxb_apps_station | jq -er .call) || return 6
+    _dxb_lb_lock_queue || return 6
+    DXB_MY_CALL="$station" python3 "$lib/rtty_contact.py" enqueue "$(_dxb_lb_queue)" "$DXB_LOGBOOK_MAX_QUEUE"
+    return
+  fi
   case $1 in
-    get|macros|schedule|bulletins|send|stop)
+    get|profile|fax|macros|schedule|bulletins|send|stop)
       local tx=false call="" boot
       if [[ $1 == send || $1 == stop ]]; then
         if [[ $(jq -r .owner <<< "$rec") != fldigi ]] || ! "$DXB_SYSTEMCTL" is-active --quiet "$(dxb_app_session_unit fldigi "$radio")"; then

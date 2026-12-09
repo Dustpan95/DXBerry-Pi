@@ -1,0 +1,22 @@
+#!/bin/bash
+# X and RFB share only private per-service sockets. nginx authenticates the browser.
+set -euo pipefail
+export DISPLAY=:105 XAUTHORITY="$XDG_RUNTIME_DIR/authority"
+touch "$XAUTHORITY"
+cookie=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
+xauth -f "$XAUTHORITY" add "$DISPLAY" . "$cookie"
+sock=$XDG_RUNTIME_DIR/vnc.sock
+Xtigervnc "$DISPLAY" -auth "$XAUTHORITY" -nolisten tcp -rfbport -1 -rfbunixpath "$sock" -SecurityTypes None -geometry 1280x800 -depth 24 &
+desktop=$!
+for ((i=0; i<100; i++)); do
+  xdpyinfo >/dev/null 2>&1 && break
+  kill -0 "$desktop" || exit 1
+  sleep .1
+done
+xdpyinfo >/dev/null
+python3 -c 'from websockify.websocketproxy import websockify_init; websockify_init()' --unix-target="$sock" 127.0.0.1:8605 &
+bridge=$!
+openbox &
+satdump-ui &
+viewer=$!
+wait -n "$desktop" "$bridge" "$viewer"

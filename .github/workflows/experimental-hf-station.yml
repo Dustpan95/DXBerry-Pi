@@ -1,0 +1,79 @@
+name: Native experimental HF engines
+on:
+  pull_request:
+    paths: ['tests/integration/with-display.sh', '.github/workflows/experimental-hf-station.yml', 'build/hfmodem/**', 'provision/lib/apps/hfmodem.sh', 'provision/lib/hfmodem_desk.py', 'tests/integration/hf-engines/**']
+  push:
+    branches: [main]
+    paths: ['tests/integration/with-display.sh', '.github/workflows/experimental-hf-station.yml', 'build/hfmodem/**', 'provision/lib/apps/hfmodem.sh', 'provision/lib/hfmodem_desk.py', 'tests/integration/hf-engines/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  engines:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: sstjohn/hfmodem
+          ref: f6b6cf4e07eac6f5d33b631b94b048847bac3658
+          path: upstream
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: spatialaudio/python-sounddevice
+          ref: c4cc5eb25e1af55a6206d6f877fa422c63853e36
+          path: sounddevice
+          persist-credentials: false
+      - name: Compile the private Pat host and native Debian package
+        run: |
+          docker run --rm -v "$PWD:/src" -w /src golang:1.26-trixie bash -ec '
+            apt-get update -qq
+            apt-get install -y python3-pip python3-setuptools python3-wheel python3-cffi libax25-dev
+            git config --global --add safe.directory /src/upstream
+            git config --global --add safe.directory /src/sounddevice
+            sh upstream/contrib/pat/build-pat.sh v1.0.1 /tmp/pat
+            build/hfmodem/package.sh upstream sounddevice /tmp/pat dist'
+      - name: Install the package and run the operating desk with no radio
+        run: |
+          docker build -f - -t experimental-hf . <<'DOCKER'
+          FROM debian:trixie-slim
+          COPY dist/*.deb /tmp/
+          RUN apt-get update && apt-get install -y --no-install-recommends /tmp/*.deb xvfb xfonts-base && useradd -m bench
+          USER bench
+          DOCKER
+          docker run --rm --init --network none --cap-drop ALL --security-opt=no-new-privileges \
+            -v "$PWD:/src:ro" -e PYTHONPATH=/usr/lib/dxberry-hfmodem:/src/provision/lib -e OPENBLAS_NUM_THREADS=1 \
+            -e PYTHONDONTWRITEBYTECODE=1 experimental-hf bash /src/tests/integration/with-display.sh /src/tests/integration/hf-engines/native.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hfmodem-arm64
+          path: dist/*.deb
+          if-no-files-found: error
+  publish:
+    if: github.ref == 'refs/heads/main'
+    needs: engines
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: hfmodem-arm64
+          path: dist
+      - name: Publish verified native program packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! gh release view station-program-packages --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create station-program-packages --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest=false --prerelease \
+              --title "Optional station programs for ARM64" --notes "Native packages tested in Debian on ARM64. Install or update these programs from the DXBerry Programs page."
+          fi
+          for pkg in dist/*.deb; do
+            if ! gh release view station-program-packages --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | grep -Fx "$(basename "$pkg")" >/dev/null; then
+              gh release upload station-program-packages "$pkg" --repo "$GITHUB_REPOSITORY"
+            fi
+          done

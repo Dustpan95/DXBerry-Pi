@@ -1,0 +1,53 @@
+name: Native community relay stations
+on:
+  pull_request:
+    paths: ['tests/integration/with-display.sh', '.github/workflows/community-relays.yml', 'provision/lib/community_desk.py', 'provision/lib/ardop_mesh_host.py', 'provision/share/hrrm-requirements.txt', 'provision/lib/apps/js8mail.sh', 'provision/lib/apps/hrrm.sh', 'provision/lib/apps/ardopmesh.sh', 'tests/integration/community/**']
+  push:
+    branches: [main]
+    paths: ['tests/integration/with-display.sh', '.github/workflows/community-relays.yml', 'provision/lib/community_desk.py', 'provision/lib/ardop_mesh_host.py', 'provision/share/hrrm-requirements.txt', 'tests/integration/community/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  community:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: gh42lb/HRRM
+          ref: 644a827480ff41641272e2157a2138b4a7bc20c3
+          path: upstream/hrrm
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: snetting/JS8Mail
+          ref: 91c417c21bf3d69b08125d15e6f4d488174130ba
+          path: upstream/js8mail
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: KD9YQK/ardopmeshchat
+          ref: 62d853be378633481763ce21725c462a894b0da8
+          path: upstream/ardopmesh
+          persist-credentials: false
+      - name: Install experimental clients for their isolated acceptance test
+        run: |
+          gh release download 1.0.4.1.3 -R pflarue/ardop -p ardopcf_arm_Linux_64
+          docker build -f tests/integration/community/Dockerfile -t community-relay .
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Open the GUIs, relay through three nodes and exchange frames over native ARDOP audio
+        run: |
+          docker run --rm --init --network none --cap-drop ALL --security-opt=no-new-privileges \
+            -v "$PWD/tests/integration/with-display.sh:/display.sh:ro" -v "$PWD/provision/lib:/station:ro" -v "$PWD/tests/integration/community:/test:ro" \
+            community-relay bash -ec '
+              export XDG_RUNTIME_DIR=$(mktemp -d) PYTHONPATH=/station:/upstream/js8mail/src:/upstream/ardopmesh PYTHONDONTWRITEBYTECODE=1
+              pulseaudio --start --exit-idle-time=-1
+              pactl load-module module-null-sink sink_name=LINKA
+              pactl load-module module-null-sink sink_name=LINKB
+              python3 -m pytest -q /upstream/js8mail/tests/test_custody_return.py /upstream/js8mail/tests/test_simulation.py
+              bash /display.sh /test/native.py'

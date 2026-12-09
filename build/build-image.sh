@@ -78,7 +78,12 @@ REQUIRED_FILES=(
   station/web/settings.js station/web/updates.js
   provision/bin/dxberry-config provision/lib/settings.sh provision/templates/dxberry-config-boot.service
   provision/bin/dxberry-update provision/lib/update.sh
+  provision/bin/dxberry-planner provision/lib/station_planner.py provision/templates/dxberry-planner.service provision/templates/dxberry-planner.timer
   provision/templates/dxberry-winlink-internet.service provision/bin/dxberry-netmail provision/lib/winlink_network.py
+  provision/bin/dxberry-receiver provision/lib/receiver_station.py provision/bin/dxberry-satellite provision/lib/apps/openwebrx.sh provision/lib/apps/satdump.sh
+  provision/share/openwebrx-archive.asc provision/templates/nginx-{openwebrx,satdump}.conf provision/templates/dxberry-satellite.service
+  provision/lib/apps/hfmodem.sh provision/lib/hfmodem_desk.py
+  provision/lib/apps/linbpq.sh provision/lib/linbpq_desk.py
   provision/lib/webproxy.sh provision/lib/apps/pat.sh provision/templates/nginx-dxberry-auth-gate.conf provision/templates/nginx-dxberry-auth-endpoints.conf
   provision/templates/nginx-pat.conf provision/templates/dxberry-ardop@.service
   provision/templates/dxberry-packet-mail@.service provision/lib/winlink_transport.py provision/bin/dxberry-winlink
@@ -88,7 +93,7 @@ REQUIRED_FILES=(
   provision/bin/dxberry-app provision/lib/screen.sh provision/lib/apps.sh provision/lib/wsjtx.sh provision/lib/wsjtx-close.sh provision/share/apps.tsv provision/share/wsjtx-native-protocol
   provision/bin/dxberry-relay provision/lib/hfrelay.py provision/lib/apps/hfrelay.sh provision/templates/dxberry-hfrelay@.service
   provision/bin/dxberry-freedv provision/bin/dxberry-freedv-session provision/lib/apps/freedv.sh
-  provision/templates/dxberry-fldigi-monitor@.service provision/lib/fldigi_operator.py
+  provision/templates/dxberry-fldigi-monitor@.service provision/lib/fldigi_operator.py provision/lib/fldigi_profiles.py provision/lib/rtty_contact.py
   provision/lib/apps/fldigi.sh provision/lib/apps/flrig.sh provision/lib/apps/js8call.sh provision/lib/apps/qsstv.sh provision/lib/apps/wsjtx.sh provision/lib/apps/wsjtz.sh
   provision/lib/apps/varac.sh provision/lib/native-archive.py provision/lib/apps/xara.sh provision/bin/dxberry-varac
   provision/lib/apps/mercurygw.sh provision/bin/dxberry-gateway provision/lib/mercury_gateway.py provision/lib/mercury_gateway_host.py provision/lib/mercury_gateway_bridge.py provision/lib/mercury_gateway_discovery.py provision/lib/mercury_gateway_detector.py provision/lib/mercury_gateway_spectrum.py provision/templates/dxberry-mercury-gateway@.service
@@ -96,6 +101,8 @@ REQUIRED_FILES=(
   provision/templates/dxberry-screen@.service provision/templates/dxberry-apps.tmpfiles
   provision/bin/dxberry-audio provision/templates/dxberry-audio@.service
   station/web/dashboard.js station/web/programs.js station/web/screen.html station/web/screen.js
+  provision/lib/community_desk.py provision/lib/ardop_mesh_host.py provision/share/hrrm-requirements.txt
+  provision/lib/apps/js8mail.sh provision/lib/apps/hrrm.sh provision/lib/apps/ardopmesh.sh
   station/web/vendor/novnc/core/rfb.js
   station/web/terminal.html station/web/terminal.js station/web/vendor/xterm/xterm.js station/web/vendor/xterm/xterm.css
   station/web/vendor/xterm/addon-fit.js station/web/vendor/xterm/LICENSE station/web/vendor/xterm/LICENSE.addon-fit station/web/vendor/xterm/VERSION

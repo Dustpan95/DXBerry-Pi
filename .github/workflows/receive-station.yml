@@ -1,0 +1,22 @@
+name: Independent receive consoles
+on:
+  pull_request:
+    paths: ['.github/workflows/receive-station.yml', 'provision/lib/apps/openwebrx.sh', 'provision/lib/apps/satdump.sh', 'provision/bin/dxberry-receiver', 'provision/lib/receiver_station.py', 'provision/bin/dxberry-satellite', 'provision/templates/nginx-openwebrx.conf', 'provision/templates/nginx-satdump.conf', 'provision/templates/dxberry-satellite.service', 'provision/share/openwebrx-archive.asc', 'tests/integration/receive-station/**']
+  push:
+    branches: [main]
+    paths: ['.github/workflows/receive-station.yml', 'provision/lib/apps/openwebrx.sh', 'provision/lib/apps/satdump.sh', 'provision/bin/dxberry-receiver', 'provision/lib/receiver_station.py', 'provision/bin/dxberry-satellite', 'tests/integration/receive-station/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  receive:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install the station receiver packages in Debian ARM64
+        run: docker build -f tests/integration/receive-station/Dockerfile -t dxberry-receivers .
+      - name: Open live graphical consoles with isolated local inputs
+        run: docker run --rm --network none --tmpfs /tmp:mode=1777 dxberry-receivers

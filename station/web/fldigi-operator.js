@@ -39,6 +39,36 @@
     try{await api("macros",Object.fromEntries(Array.from(templates,([k,v])=>[k,v.value.toUpperCase()])));
       say("send-result","Station macros saved.");}catch(e){say("send-result",e.message);}
   };
+  const profileFields = ["baud","shift","stop"];
+  let profiles = {};
+  function selectProfile() {
+    const values = profiles[el("profile-name").value];
+    if (values) for (const key of profileFields) el("profile-"+key).value=values[key];
+  }
+  function fillProfiles() {
+    el("profile-names").replaceChildren(...Object.keys(profiles).map(name => new Option(name,name)));
+  }
+  el("profile-name").onchange = selectProfile;
+  el("profile-form").onsubmit=async e=>{
+    e.preventDefault();
+    const name=el("profile-name").value.trim();
+    const values=Object.fromEntries(profileFields.map(key=>[key, Number(el("profile-"+key).value)]));
+    try { const res=await api("profile",{name,...values}); profiles[name]=values; fillProfiles(); say("profile-state",res.status); }
+    catch(err){say("profile-state",err.message);}
+  };
+  el("contact-utc").value=new Date().toISOString().slice(0,16);
+  el("contact-log").onsubmit=async e=>{
+    e.preventDefault();
+    const data={call:el("rtty-peer").value.trim().toUpperCase(),sent:el("rtty-report").value,received:el("rst-in").value,
+                utc:el("contact-utc").value,khz:el("contact-khz").value};
+    try {say("log-state",(await api("log",data)).status);} catch(err){say("log-state",err.message);}
+  };
+  el("fax-form").onsubmit=async e=>{
+    e.preventDefault();
+    const data={center:Math.round(el("fax-center").valueAsNumber*1000),start:el("fax-start").value,end:el("fax-end").value,
+                enabled:el("fax-enabled").checked};
+    try {say("fax-state",(await api("fax",data)).status);} catch(err){say("fax-state",err.message);}
+  };
   async function archive(){
     try {
       const r=await api("bulletins",{search:el("bulletin-query").value});
@@ -59,6 +89,14 @@
   (async()=>{
     try {
       const cfg=await api("get");
+      profiles=cfg.presets; fillProfiles();
+      for (const key of profileFields) el("profile-"+key).replaceChildren(...cfg.options[key].map(v=>new Option(v,v)));
+      el("profile-name").value=cfg.pendingProfile?.name || Object.keys(profiles)[0]; selectProfile();
+      const saved=cfg.savedProfile;
+      say("profile-state", (saved.baud ? "Saved fldigi settings: "+saved.baud+" baud, "+saved.shift+" Hz, "+saved.stop+" stop bits." : "fldigi has not saved a modem profile yet.")+
+          (cfg.pendingProfile ? " Pending at next start: "+cfg.pendingProfile.name : ""));
+      el("fax-center").value=cfg.fax.center/1000; el("fax-start").value=cfg.fax.start;
+      el("fax-end").value=cfg.fax.end; el("fax-enabled").checked=cfg.fax.enabled; say("fax-state",cfg.faxStatus);
       mycall=cfg.mycall;canSend=cfg.tx;el("rtty-send").disabled=!canSend;
       for (const [k,v] of Object.entries(cfg.macros)) macroUI(k,v);
       el("bulletin-mode").value=cfg.schedule.mode;el("bulletin-start").value=cfg.schedule.start;

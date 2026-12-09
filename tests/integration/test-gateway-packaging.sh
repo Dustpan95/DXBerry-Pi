@@ -19,11 +19,11 @@ loop=$(losetup --find --show --read-only --partscan "$work/image")
 udevadm settle
 mount -t ext4 -o ro,noload "${loop}p2" "$work/root"
 tar -xzf "$out/dxberry-pi-$version.tar.gz" -C "$work"
-for file in VERSION bin/dxberryd bin/dxberry-gateway lib/mercury_gateway{,_host,_bridge,_discovery,_detector,_spectrum,_chat,_mail}.py \
+for file in VERSION bin/dxberryd bin/dxberry-gateway lib/mercury_gateway{,_host,_bridge,_discovery,_detector,_spectrum,_chat,_mail,_files}.py \
     bin/dxberry-freedv bin/dxberry-freedv-session lib/apps/freedv.sh bin/dxberry-mail bin/dxberry-fldigi lib/{winlink_mail,winlink_files,fldigi_desk,fldigi_images}.py lib/apps/{mercury,mercurygw,fldigi,pat}.sh templates/dxberry-mercury-gateway@.service share/apps.tsv; do
   cmp "$work/root/opt/dxberry/$file" "$work/dxberry/$file"
 done
-for file in bin/dxberry-relay lib/hfrelay.py lib/apps/hfrelay.sh templates/dxberry-hfrelay@.service; do
+for file in share/mercury-broadcast.so share/mercury-broadcast-source.tar.gz bin/dxberry-relay lib/hfrelay.py lib/apps/hfrelay.sh templates/dxberry-hfrelay@.service; do
   cmp "$work/root/opt/dxberry/$file" "$work/dxberry/$file"
 done
 [[ $(cat "$work/dxberry/VERSION") == "$version" && -x $work/root/opt/dxberry/bin/dxberry-gateway ]]

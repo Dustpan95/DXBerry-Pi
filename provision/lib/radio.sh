@@ -401,7 +401,7 @@ _dxb_radio_card_restore() {
   return 0
 }
 
-_dxb_radio_set_owner() { dxb_radio_save "$(jq -c --arg n "$1" --arg a "$2" '.radios[$n].owner = $a' <<< "$DXB_RADIOS")"; }
+_dxb_radio_set_owner() { dxb_radio_save "$(jq -c --arg n "$1" --arg a "$2" '.radios[$n] |= (.owner = $a | .assignment_epoch = ((.assignment_epoch // 0) + 1))' <<< "$DXB_RADIOS")"; }
 
 # ---- presence and runtime state ------------------------------------------------------------
 # A path identifies a USB function's location, not a replacement plugged into it.

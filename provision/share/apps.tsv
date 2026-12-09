@@ -9,6 +9,9 @@ wsjtx	WSJT-X	radio	github:WSJTX/wsjtx:deb=^wsjtx-[0-9.]+-linux-aarch64\.deb$	wmc
 wsjtz	WSJT-Z	radio	github:Dustpan95/DXBerry-Pi:deb=^wsjtz_[0-9.+a-z]+_arm64\.deb$	wmctrl	FT8 and FT4 with WSJT-Z filtering and automated QSO controls
 js8call	JS8Call	radio	github:JS8Call-improved/JS8Call-improved:deb=^js8call_[0-9.]+_arm64\.deb$,appimage=^JS8Call-v?[0-9.]+-aarch64\.AppImage$	libxcb-cursor0 pulseaudio	Keyboard-to-keyboard messages and relays over weak-signal FSK
 fldigi	fldigi	radio	apt:fldigi	pulseaudio	RTTY, PSK, Olivia, MFSK, CW and many more
+js8mail	JS8Mail	radio	tag:snetting/JS8Mail	chromium python3-tk pulseaudio libxcb-cursor0	JS8Call mailbox, weak-signal relay and route graph
+hrrm	Ham Radio Relay Messenger	radio	tag:gh42lb/HRRM	fldigi python3-venv python3-tk python3-pil.imagetk python3-gps python3-requests pulseaudio xclip	Operator forms, messages and relay queues over fldigi
+ardopmesh	ARDOP Mesh Chat	radio	tag:KD9YQK/ardopmeshchat	python3-tk python3-wxgtk4.0 python3-yaml	Cleartext hop-by-hop chat and reachability using ARDOP FEC
 qsstv	QSSTV	radio	apt:qsstv	pulseaudio	Slow-scan TV pictures, analog and digital
 pat	Pat (Winlink)	radio	github:la5nta/pat:deb=^pat_[0-9.]+_linux_arm64\.deb$	direwolf	Winlink mailbox with selectable ARDOP, connected packet and external modem profiles
 flrig	flrig	rigcontrol	apt:flrig	-	Rig control with your radio's full front panel
@@ -21,3 +24,7 @@ mercurygw	Mercury HF Gateway	radio	apt:mercury	pulseaudio pulseaudio-utils socat
 freedv	FreeDV	radio	apt:freedv	pulseaudio pulseaudio-utils	Digital voice over HF with a separate operator headset and the native FreeDV console
 hfrelay	HF Relay Messenger	service	github:Dustpan95/DXBerry-Pi:deb=^hfrelay_[0-9.+a-z]+_arm64\.deb$	-	Signed cleartext messages and relay receipts using the assigned HF packet modem
 freedata	FreeDATA	radio	github:Dustpan95/DXBerry-Pi:deb=^freedata_[0-9.+a-z]+_arm64\.deb$	chromium pulseaudio pulseaudio-utils	Directed and group HF messaging with the native FreeDATA graphical client
+openwebrx	HF spectrum receiver	service	apt:openwebrx	dumphfdl dream owrx-connector	Receive HF aircraft data and digital shortwave broadcasts with OpenWebRX+ on a separate SDR
+satdump	SatDump satellite decoder	service	apt:satdump	tigervnc-standalone-server python3-websockify novnc openbox xauth x11-utils libgl1-mesa-dri fonts-dejavu-core	Satellite imagery and telemetry from a dedicated SDR or recorded I/Q in a native graphical desktop
+hfmodem	Experimental HF modem desk	radio	github:Dustpan95/DXBerry-Pi:deb=^hfmodem_[0-9.+a-z]+_arm64\.deb$	pulseaudio pulseaudio-utils	Software PACTOR, Robust Packet, VARA-compatible and ARDOP experiments on the assigned radio
+linbpq	LinBPQ packet node	radio	github:Dustpan95/DXBerry-Pi:deb=^linbpq_[0-9.+a-z]+_arm64\.deb$	direwolf python3-tk libhamlib-utils	HF and VHF packet terminal, personal mail, bulletin board and NET/ROM routing

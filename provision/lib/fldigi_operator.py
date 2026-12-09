@@ -11,6 +11,7 @@ import time
 from xmlrpc.client import Fault, ServerProxy
 
 from fldigi_desk import LocalTransport
+import fldigi_profiles as profiles
 
 DEFAULTS = {
     "CQ": "CQ CQ DE {MYCALL} {MYCALL} K",
@@ -72,11 +73,38 @@ def macros(values):
     return values
 
 
-def dispatch(db, action, data, rpc=None, tx=False):
+def dispatch(db, action, data, rpc=None, tx=False, profile_path=None):
     default_schedule = dict(enabled=False, mode="RTTY", start="00:00", end="00:00")
     if action == "get":
         return dict(macros=get(db,"macros",DEFAULTS), schedule=get(db,"schedule",default_schedule),
-                    mycall=os.getenv("DXB_MY_CALL", ""), tx=tx)
+                    mycall=os.getenv("DXB_MY_CALL", ""), tx=tx,
+                    presets=get(db,"presets",{"Amateur RTTY":dict(baud=45.45,shift=170,stop=1.5)}),
+                    savedProfile=profiles.read_profile(profile_path) if profile_path else {},
+                    pendingProfile=get(db,"pendingProfile",None),
+                    options={key: choices for key,(_,choices) in profiles.FIELDS.items()},
+                    fax=get(db,"fax",dict(enabled=False,start="00:00",end="00:30",center=8503900)),
+                    faxStatus=get(db,"faxStatus","No scheduled chart capture yet."))
+    if action == "profile":
+        values = profiles.preset_values(data)
+        db.execute("BEGIN IMMEDIATE")
+        presets = get(db,"presets",{"Amateur RTTY":dict(baud=45.45,shift=170,stop=1.5)})
+        if len(presets) >= 32 and data["name"] not in presets:
+            raise ValueError("This radio already has 32 named profiles.")
+        presets[data["name"]] = values
+        with db:
+            for key,value in (("presets",presets),("pendingProfile",data)):
+                db.execute("INSERT OR REPLACE INTO settings VALUES (?,?)",(key,json.dumps(value)))
+        return {"status":"Profile saved for the next fldigi start."}
+    if action == "fax":
+        setting(db,"fax",profiles.fax_settings(data))
+        return {"status":"Daily weatherfax receive window saved."}
+    if action == "startup-profile":
+        db.execute("BEGIN IMMEDIATE")
+        chosen = get(db,"pendingProfile",None)
+        if chosen:
+            profiles.apply_profile(profile_path, profiles.preset_values(chosen))
+            setting(db,"pendingProfile",None)
+        return {"applied": bool(chosen)}
     if action == "macros":
         setting(db,"macros",macros(data))
         return {"saved":True}
@@ -121,6 +149,16 @@ def monitor(rpc, db):
     previous = None
     while True:
         try:
+            address = os.getenv("RIGCTLD","")
+            if get(db,"faxTrip",None) or (get(db,"fax",{}) or {}).get("enabled"):
+                try:
+                    match = re.fullmatch(r"127[.]0[.]0[.]1:([0-9]{1,5})",address)
+                    if not match:
+                        raise ValueError("Waiting for a configured CAT connection.")
+                    profiles.fax_tick(db,rpc,datetime.now(timezone.utc),("127.0.0.1",int(match[1])))
+                except (Fault,OSError,ValueError) as exc:
+                    if get(db,"faxStatus","") != str(exc):
+                        setting(db,"faxStatus",str(exc))
             cfg = get(db,"schedule",None)
             now = datetime.now(timezone.utc)
             if cfg and due(cfg,now) and rpc.main.get_trx_state()=="RX" and rpc.modem.get_name()==cfg["mode"]:
@@ -158,7 +196,7 @@ def main():
             raw = sys.stdin.buffer.read(4097)
             if len(raw)>4096:
                 raise ValueError("Request too large.")
-            print(json.dumps(dispatch(db,action,json.loads(raw or b"{}"),rpc,os.getenv("DXB_TX")=="true")))
+            print(json.dumps(dispatch(db,action,json.loads(raw or b"{}"),rpc,os.getenv("DXB_TX")=="true",Path.home()/(".fldigi-"+radio)/"fldigi_def.xml")))
 
 
 if __name__ == "__main__":

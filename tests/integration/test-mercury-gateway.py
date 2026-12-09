@@ -602,5 +602,26 @@ class GatewayTests(unittest.TestCase):
             asyncio.run(check(True, b"OK\rWRONG\r"))
 
 
+class FileOfferPolicy(unittest.TestCase):
+    def test_unapproved_offers_emit_nothing(self):
+        from types import SimpleNamespace
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from unittest.mock import Mock
+        from mercury_gateway_files import Direct
+        with TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            host = SimpleNamespace(station=SimpleNamespace(home=home), data=Mock(), stats={"tx_bytes":0}, peer="K1ABC")
+            direct = Direct(host)
+            offer = "DXBF1 OFFER " + "a"*64 + " 1 sample.txt"
+            self.assertTrue(direct.line(offer))
+            host.data.write.assert_not_called()
+            (home/"accept-files").touch()
+            for _ in range(6):
+                direct.rx = None
+                direct.line(offer)
+            self.assertEqual(host.data.write.call_count, 4)
+
+
 if __name__ == "__main__":
     unittest.main()
