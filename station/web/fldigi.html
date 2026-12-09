@@ -9,5 +9,13 @@
 <p id="detail"></p><p id="feedback" role="status"></p>
 <a id="archive" class="btn" hidden>Received images</a>
 <a id="desktop" class="btn primary" hidden>Open fldigi waterfall &amp; keyboard</a>
+</section>
+<section id="rtty-panel" class="card" hidden><h2>RTTY receiver</h2>
+<p id="rtty-measure"></p><meter id="rtty-quality" min="0" max="100" aria-label="Decoder signal quality"></meter>
+<div id="rtty-switches" class="actions"></div>
+<form id="rtty-tune"><label>Audio center (Hz)<input id="rtty-carrier" type="number" min="100" max="3500" required></label>
+<button class="btn">Tune audio</button></form>
+<form id="rtty-sql"><label>Squelch threshold (0–100)<input id="rtty-level" type="number" min="0" max="100" required></label>
+<button class="btn">Apply threshold</button></form><p id="rtty-result" role="status"></p>
 </section><section class="card"><h2 id="output-heading">Received text</h2><pre id="decoded"></pre></section>
 </main><script src="/app.js"></script><script src="/fldigi.js"></script></body></html>

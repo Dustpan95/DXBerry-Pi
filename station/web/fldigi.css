@@ -4,3 +4,9 @@
 .digital-desk form { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; }
 .digital-desk #decoded { white-space: pre-wrap; overflow-wrap: anywhere; min-height: 8em; max-height: 28em; overflow-y: auto; }
 .digital-desk #feedback:empty { display: none; }
+
+#rtty-panel meter { width: 100%; height: 1rem; }
+#rtty-panel form, #rtty-switches { margin-block: .8rem; }
+#rtty-switches [aria-pressed="true"] { border-color: currentColor; font-weight: 700; text-decoration: underline; }
+#rtty-panel label { display: grid; gap: .3rem; }
+#rtty-result:empty { display: none; }

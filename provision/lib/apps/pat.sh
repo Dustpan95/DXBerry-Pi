@@ -92,7 +92,7 @@ app_pat_wire() {
 
 # app_pat_command RADIO INDEX: the command line, one argument per line (runs as dxbapps). Pat
 # alone, listening on loopback whatever the settings file says; ARDOP is a companion unit.
-app_pat_command() { printf '%s\n' pat http --addr 127.0.0.1:8180; }
+app_pat_command() { printf '%s\n' flock --nonblock --no-fork "$DXB_APPS_HOME/.config/pat" pat http --addr 127.0.0.1:8180; }
 
 # app_pat_companions RADIO: ARDOP runs in its own unit (dxberry-ardop@.service). ardopcf has no
 # bind option (it listens on every address, 1.0.4.1.3), so the unit confines it to loopback with

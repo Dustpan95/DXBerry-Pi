@@ -5,7 +5,7 @@ lib=${DXB_LIB:-/opt/dxberry/lib}
 # shellcheck disable=SC1090
 for module in common config radio apps; do source "$lib/$module.sh"; done
 [[ $# == 3 && $2 =~ $DXB_RADIO_NAME_RE && $3 == --json ]] || exit 2
-case $1 in status|mode|pictures|picture) ;; *) exit 2 ;; esac
+case $1 in status|mode|adjust|pictures|picture) ;; *) exit 2 ;; esac
 
 desk() {
   local radio=$2 rec wiring index
@@ -24,7 +24,7 @@ desk() {
   index=$(jq -er '.index | select(type == "number" and . >= 0 and . <= 999 and . == floor)' <<< "$wiring") || return 6
   timeout 15 "$DXB_RUNUSER" -u "$DXB_APPS_USER" -- python3 "$lib/fldigi_desk.py" "$1" "$((7362 + index))"
 }
-if [[ $1 == mode ]]; then
+if [[ $1 == mode || $1 == adjust ]]; then
   _dxb_radio_with_apply_lock desk "$1" "$2"
 else
   desk "$1" "$2"

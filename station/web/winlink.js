@@ -2,7 +2,29 @@
 (() => {
   const el = id => document.getElementById(id);
   const api = (action, data) => dxb.runJSON(["dxberry-mail", action, "--json"], JSON.stringify(data));
+  let accountRevision = "";
+  el("open-account").onclick = async () => {
+    try {
+      const data = await api("account", {});
+      el("account-call").value = data.call; el("account-password").value = ""; accountRevision=data.revision;
+      el("password-state").textContent = data.has_password ? "Password saved. Leave blank to keep it." : "No secure login password saved.";
+      el("account-form").hidden=false; el("account-call").focus();
+    } catch(e) { note(e.message); }
+  };
+  el("close-account").onclick = () => { el("account-password").value=""; el("account-form").hidden=true; };
+  el("account-form").onsubmit = async event => {
+    event.preventDefault();
+    const form=el("account-form"), button=form.querySelector("button");
+    if (button.disabled) return;
+    button.disabled=true;
+    try {
+      await api("set-account", {revision:accountRevision, call:el("account-call").value.trim().toUpperCase(), password:el("account-password").value});
+      el("account-password").value=""; form.hidden=true; await load("Winlink account saved.");
+    } catch(e) { note(e.message); }
+    finally { button.disabled=false; }
+  };
   const folders = {in:"Inbox", out:"Outbox", sent:"Sent", archive:"Archive"};
+  let attachment = null;
   let folder = "in", page = 0, generation = 0, posting = false, revision = "", fingerprint = "";
   const panel = view => {
     for (const id of ["listing", "reader", "form"]) el(id).hidden = id !== view;
@@ -22,7 +44,30 @@
       el("subject").textContent = msg.subject || "(No subject)";
       el("sender").textContent = [msg.sender, "to " + msg.to.join(", "), msg.date + " UTC"].join(" · ");
       el("message").textContent = msg.body + (msg.truncated ? "\n[Preview ends here]" : "");
-      el("attachments").textContent = msg.files.length ? "Attachments · " + msg.files.join(", ") + " · Open in Pat to download." : "";
+      const links = el("attachments"); links.replaceChildren();
+      (msg.attachments || []).forEach((file,index)=>{
+        const button = document.createElement("button");
+        button.type="button"; button.className="btn"; button.textContent="Download " + file.name + " · " + file.size.toLocaleString() + " bytes";
+        button.onclick=async()=>{
+          button.disabled=true;
+          try {
+            if (file.size > 32*1024*1024) throw new Error("Open this attachment in native Pat; it exceeds the web download limit of 32 MiB.");
+            const chunks=[];
+            for (let offset=0; offset<file.size;) {
+              const part=await api("attachment",{folder,mid,index,offset});
+              if (part.offset !== offset || part.size !== file.size || part.name !== file.name) throw new Error("Message changed. Reopen it and retry.");
+              const bytes=Uint8Array.from(atob(part.data),c=>c.charCodeAt(0));
+              if (!bytes.length || offset+bytes.length>file.size) throw new Error("Incomplete attachment.");
+              chunks.push(bytes); offset+=bytes.length;
+            }
+            const url=URL.createObjectURL(new Blob(chunks,{type:"application/octet-stream"}));
+            const link=document.createElement("a"); link.href=url;link.download=file.name; link.click();
+            setTimeout(()=>URL.revokeObjectURL(url),60000);
+          } catch(e) { note(e.message); }
+          finally { button.disabled=false; }
+        };
+        links.append(button);
+      });
       panel("reader"); note("");
     } catch (e) { if (check === generation) note(e.message); }
   }
@@ -38,6 +83,12 @@
       el("transport").textContent = result.radio ? "Open Pat to send & receive" : "Assign a radio";
       el("transport").href = result.radio ? "https://" + location.hostname + ":8081/" : "/#dashboard";
       el("connection").textContent = result.radio ? "Pat is running on " + result.radio + "." : "Offline mailbox · available while another program uses the radio.";
+      el("mercury-radios").replaceChildren(...(result.gateways || []).map(radio => {
+        const link = document.createElement("a");
+        link.className = "btn"; link.textContent = "Exchange via Mercury · " + radio;
+        link.href = "/gateway.html?radio=" + encodeURIComponent(radio);
+        return link;
+      }));
       el("rows").replaceChildren();
       for (const msg of result.messages) {
         const b = document.createElement("button"), title = document.createElement("strong"), sub = document.createElement("small");
@@ -56,10 +107,10 @@
   el("newer").onclick = () => { if (page) page--; load(); };
   el("refresh").onclick = () => load();
   el("back").onclick = () => load();
-  const fields = () => ({to:el("to").value.trim(), subject:el("topic").value, body:el("body").value});
+  const fields = () => ({to:el("to").value.trim(), subject:el("topic").value, body:el("body").value,p2p_only:el("delivery").value === "peer",attachment});
   function writing(value) {
     posting = value;
-    for (const id of ["queue","save","to","topic","body","close","compose","refresh","back","older","newer"]) el(id).disabled = value;
+    for (const id of ["queue","save","to","topic","body","delivery","attach-file","remove-file","close","compose","refresh","back","older","newer"]) el(id).disabled = value;
     for (const b of el("folders").children) b.disabled = value;
   }
   el("compose").onclick = async () => {
@@ -67,11 +118,44 @@
     try {
       const draft = await api("draft", {});
       if (generation !== check) return;
-      revision = draft.revision;
+      revision = draft.revision; el("delivery").value = draft.p2p_only ? "peer" : "rms";
       el("to").value = draft.to; el("topic").value = draft.subject; el("body").value = draft.body;
+      attachment=draft.attachment || null; el("attach-file").value=""; showFile();
       fingerprint = JSON.stringify(fields());
       panel("form"); note(""); el("to").focus();
     } catch (e) { note(e.message); }
+  };
+  function showFile() {
+    el("draft-file").textContent=attachment ? attachment.name+" · "+attachment.size.toLocaleString()+" bytes" : "";
+    el("remove-file").hidden = !attachment;
+  }
+  el("remove-file").onclick=async()=>{
+    if (posting) return;
+    writing(true);
+    const previous=attachment;
+    try { attachment=null; await save(fields()); el("attach-file").value=""; showFile(); }
+    catch(e) {attachment=previous;showFile();note(e.message);}
+    finally { writing(false); }
+  };
+  el("attach-file").onchange=async()=>{
+    const file=el("attach-file").files[0];
+    if (!file || posting) return;
+    const previous=attachment;
+    writing(true);
+    try {
+      if (!file.size || file.size>512*1024) throw new Error("Select a file of 1 byte to 512 KiB.");
+      const bytes=new Uint8Array(await file.arrayBuffer());
+      const digest=new Uint8Array(await crypto.subtle.digest("SHA-256",bytes));
+      const item={name:file.name,size:bytes.length,sha256:Array.from(digest,x=>x.toString(16).padStart(2,"0")).join("")};
+      for (let offset=0; offset<bytes.length;) {
+        const data=btoa(String.fromCharCode(...bytes.subarray(offset,offset+16384)));
+        const part=await api("upload",{file:item,offset,data});
+        if (part.offset<=offset || part.offset>bytes.length) throw new Error("Incomplete upload. Select the file again.");
+        offset=part.offset;el("draft-file").textContent="Uploading "+Math.round(offset*100/bytes.length)+"%";
+      }
+      attachment=item; await save(fields());showFile();note("Attachment saved with the draft.");
+    } catch(e) {attachment=previous;showFile();note(e.message);}
+    finally { el("attach-file").value="";writing(false); }
   };
   async function save(values) {
     const signature = JSON.stringify(values);

@@ -2,13 +2,20 @@
 <title>Winlink Mail · DXBerry</title><link rel="stylesheet" href="/dxberry.css"><link rel="stylesheet" href="/winlink.css"></head><body>
 <main class="maildesk"><header><a href="/#programs">Programs</a><h1>Winlink Mail <small id="call"></small></h1>
 <div class="mail-actions"><button class="btn primary" id="compose">Compose</button><button class="btn" id="refresh">Refresh</button>
-<a class="btn" id="transport" href="/#dashboard">Assign a radio</a></div><p id="connection"></p></header>
+<button class="btn" id="open-account">Account</button><a class="btn" id="transport" href="/#dashboard">Assign a radio</a></div><div class="actions" id="mercury-radios"></div><p id="connection"></p></header>
+<form id="account-form" class="card" hidden><h2>Winlink account</h2>
+<label>Account callsign<input id="account-call" required maxlength="12" autocomplete="off" autocapitalize="characters"></label>
+<label>Secure login password<input id="account-password" type="password" maxlength="128" autocomplete="new-password"></label>
+<p id="password-state"></p><div class="mail-actions"><button class="btn primary">Save account</button><button class="btn" type="button" id="close-account">Close</button></div></form>
 <nav id="folders" aria-label="Mail folders"></nav><p id="notice" role="status"></p>
 <section id="listing" class="card"><h2 id="box">Inbox</h2><div id="rows"></div>
 <div class="mail-actions"><button class="btn" id="older" hidden>Older</button><button class="btn" id="newer" hidden>Newer</button></div></section>
 <section id="reader" class="card" hidden><button class="btn" id="back">Back to folder</button><h2 id="subject"></h2><p id="sender"></p><pre id="message"></pre><p id="attachments"></p></section>
 <form id="form" class="card" hidden><h2>New message</h2>
 <label>To <input id="to" required autocomplete="off" placeholder="Callsign or email address"></label>
+<label>Delivery <select id="delivery"><option value="rms">Winlink network</option><option value="peer">Direct to peer station</option></select></label>
+<label>Attach a file (up to 512 KiB)<input id="attach-file" type="file"></label>
+<div class="mail-actions"><span id="draft-file" role="status"></span><button class="btn" id="remove-file" type="button" hidden>Remove attachment</button></div>
 <label>Subject <input id="topic" required maxlength="128"></label><label>Message <textarea id="body" rows="9" required maxlength="24576"></textarea></label>
 <div class="mail-actions"><button id="queue" class="btn primary">Queue in outbox</button><button class="btn" id="save" type="button">Save draft</button><button id="close" type="button" class="btn">Save &amp; close</button></div>
 <p>Queuing saves the message to Pat. Start an exchange when you are ready to send it.</p></form>
