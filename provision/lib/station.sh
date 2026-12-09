@@ -264,7 +264,7 @@ provision_station() {
 
   # Pat and Wavelog (8081, 8082) move onto the station certificate first: Cockpit's purge can
   # remove the certificate they were rendered against, and nginx -t would then reject every site
-  for name in pat wavelog; do
+  for name in pat wavelog openwebrx satdump; do
     [[ -e $DXB_NGINX_DIR/sites-enabled/dxberry-$name.conf ]] || continue
     extra=()
     [[ $name == wavelog ]] && extra=("ROOT=$DXB_APPS_OPT/wavelog")

@@ -77,6 +77,8 @@ REQUIRED_FILES=(
   station/web/settings.js station/web/updates.js
   provision/bin/dxberry-config provision/lib/settings.sh provision/templates/dxberry-config-boot.service
   provision/bin/dxberry-update provision/lib/update.sh
+  provision/bin/dxberry-receiver provision/bin/dxberry-satellite provision/lib/apps/openwebrx.sh provision/lib/apps/satdump.sh
+  provision/share/openwebrx-archive.asc provision/templates/nginx-{openwebrx,satdump}.conf provision/templates/dxberry-satellite.service
   provision/lib/webproxy.sh provision/lib/apps/pat.sh provision/templates/nginx-dxberry-auth-gate.conf provision/templates/nginx-dxberry-auth-endpoints.conf
   provision/templates/nginx-pat.conf provision/templates/dxberry-ardop@.service
   provision/bin/dxberry-logbook provision/lib/logbook.sh provision/lib/apps/wavelog.sh provision/templates/nginx-wavelog.conf

@@ -705,7 +705,7 @@ provision_apps() {
   # non-fatal complaints of the user step are warnings
   while IFS= read -r line; do [[ -z $line ]] || dxb_warn "apps: $line"; done <<< "$msg"
   mkdir -p "$DXB_SYSTEMD_DIR" "$DXB_TMPFILES_DIR" 2> /dev/null
-  for t in dxberry-screen@.service dxberry-ardop@.service dxberry-mercury-gateway@.service dxberry-hfrelay@.service; do
+  for t in dxberry-screen@.service dxberry-ardop@.service dxberry-mercury-gateway@.service dxberry-hfrelay@.service dxberry-satellite.service; do
     content=$(< "$DXB_TEMPLATES/$t") || { dxb_step_failed apps "the $t template is missing"; return 1; }
     dest=$DXB_SYSTEMD_DIR/$t
     if dxb_write_if_changed "$dest" "$content" 644; then
@@ -749,7 +749,7 @@ provision_apps() {
   # without the station certificate (an update from before the station app) there is nothing to
   # render against yet: provision_station renders these sites once the app has made it
   if [[ -n $(_dxb_apps_dpkg_version nginx) ]] && dxb_webproxy_cert > /dev/null 2>&1; then
-    for name in pat wavelog; do
+    for name in pat wavelog openwebrx satdump; do
       site=$DXB_NGINX_DIR/sites-enabled/dxberry-$name.conf
       [[ -e $site ]] || continue
       dxb_apps_installed "$name" || continue
