@@ -152,14 +152,14 @@ test_station_dashboard_opens_programs_on_the_screen_page() {
 test_station_index_loads_the_page_scripts_in_order() {
   local got
   got=$(grep -oE '<script src="[^"]+"' "$SP_WEB/index.html" | grep -oE '/[a-z0-9.-]+' | tr '\n' ' ')
-  assert_eq "$got" "/app.js /dxberry.js /settings.js /updates.js /dashboard.js /programs.js /audio.js /wsjtx.js /ft891-controls.js /radio-controls.js /vfo.js /radiosettings.js "
+  assert_eq "$got" "/app.js /dxberry.js /settings.js /updates.js /dashboard.js /programs.js /modems.js /audio.js /wsjtx.js /ft891-controls.js /radio-controls.js /vfo.js /radiosettings.js "
 }
 
 test_station_pages_parse_together() {
   command -v node > /dev/null 2>&1 || return 0
   local f
   for f in $SP_PAGES; do [[ -f $SP_WEB/$f.js ]] || _fail "station/web/$f.js is missing"; done
-  cat "$SP_WEB/dxberry.js" "$SP_WEB/settings.js" "$SP_WEB/updates.js" "$SP_WEB/dashboard.js" "$SP_WEB/programs.js" > "$TEST_TMP/sp-all.js"
+  cat "$SP_WEB/dxberry.js" "$SP_WEB/settings.js" "$SP_WEB/updates.js" "$SP_WEB/dashboard.js" "$SP_WEB/programs.js" "$SP_WEB/modems.js" > "$TEST_TMP/sp-all.js"
   node --check "$TEST_TMP/sp-all.js" 2> "$TEST_TMP/sp-node.err" || _fail "the page scripts do not parse as one: $(cat "$TEST_TMP/sp-node.err")"
 }
 

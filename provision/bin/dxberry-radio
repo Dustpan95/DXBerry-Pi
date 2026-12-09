@@ -6,6 +6,7 @@
 #   set NAME [pins] [opts]     change a radio ( --audio none clears a pin )
 #   remove NAME                forget a radio
 #   apply                      regenerate udev rules, rigctld instances and runtime state
+#   claim-free NAME APP        start an application only if the radio is unassigned
 #   claim NAME APP             give the radio to an application (stops the previous owner's use)
 #   release NAME               take the radio away from its owner
 #   status [NAME]              record + live state; frequency and mode from rigctld
@@ -31,7 +32,7 @@ warnings_json() {
   if [[ -n $DXB_RADIO_WARN_FILE && -s $DXB_RADIO_WARN_FILE ]]; then jq -Rsc 'split("\n") | map(select(length > 0))' "$DXB_RADIO_WARN_FILE"; else echo '[]'; fi
 }
 
-usage() { sed -n '2,16p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '1d; /^#/!q; s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"; }
 JSON=0
 # the commands that print nothing on success still owe --json an answer (spec section 6.2), and it
 # carries this run's warnings like every other answer (a channel Graywolf would not delete on release)

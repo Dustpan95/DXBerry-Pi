@@ -5,6 +5,7 @@
 #   install NAME               install a program, as an update job (follow it with: dxberry-update job)
 #   remove NAME                remove a program, as an update job; its settings stay
 #   start RADIO                start the program that owns RADIO
+#   start-expected RADIO APP   start only if the specified application still owns the radio
 #   stop RADIO                 stop it; the radio stays its own
 #   screen SESSION             a session's state and screen socket (needs no root)
 #   prepare|present|stopped SESSION   the session unit's root steps: before it, its condition, after it
@@ -27,7 +28,7 @@ done
 # the libraries call systemctl by name; DXB_SYSTEMCTL stands in for it everywhere in this command
 if [[ $DXB_SYSTEMCTL != systemctl ]]; then systemctl() { "$DXB_SYSTEMCTL" "$@"; }; fi
 
-usage() { sed -n '2,15p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '1d; /^#/!q; s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"; }
 JSON=0
 json_ok() { (( JSON )) && jq -cn '{ok: true}'; return 0; }
 
