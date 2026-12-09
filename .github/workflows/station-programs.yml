@@ -22,10 +22,16 @@ jobs:
           ref: 2b3f037db7aefa5c693acbbf51548fd43cd0e1c3
           path: upstream
           persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: spatialaudio/python-sounddevice
+          ref: c4cc5eb25e1af55a6206d6f877fa422c63853e36
+          path: sounddevice
+          persist-credentials: false
       - name: Build native FreeDATA with the upstream graphical client
         run: |
           docker run --rm -v "$PWD:/src" -w /src node:22-trixie \
-            bash -ec 'git config --global --add safe.directory /src/upstream; build/freedata/package.sh upstream dist'
+            bash -ec 'apt-get update -qq; apt-get install -y python3-cffi; git config --global --add safe.directory /src/upstream; git config --global --add safe.directory /src/sounddevice; build/freedata/package.sh upstream dist sounddevice'
       - name: Install the Debian ARM64 package in a clean station
         run: |
           docker build -t freedata-bench - <<'EOF'
