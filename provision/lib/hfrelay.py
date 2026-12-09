@@ -97,7 +97,7 @@ class Desk:
         return cfg, self.base / cfg["call"]
 
     def api(self, path, data=None):
-        cfg, directory = self.profile()
+        _, directory = self.profile()
         port = int((self.runtime / "port").read_text())
         token = (directory / "station.token").read_text().strip()
         url = f"http://127.0.0.1:{port}/api/{path}"
@@ -123,20 +123,24 @@ class Desk:
                 if st["call"] != cfg["call"] or st["internet_peers"] or st["internet_listen"] or st["modem"]:
                     raise ValueError("Unexpected relay identity or network transport.")
                 out.update(running=True, connected=bool(st["radio"]), transmit=cfg["transmit"], relay=cfg["relay"],
-                           identity=st["trust_line"], heard=st["heard"], messages=self.api("messages?limit=50"),
+                           identity=st["trust_line"], heard=st["heard"][:64], messages=self.api("messages?limit=16"),
                            trust=self.api("trust"))
             return out
         cfg, _ = self.profile()
         if action == "trust":
-            line = data.get("identity", "").strip().split()
+            if not isinstance(data.get("identity"), str):
+                raise ValueError("Enter the other station’s public identity.")
+            line = data["identity"].strip().split()
             if len(line) != 2 or not CALL.fullmatch(line[0]) or not re.fullmatch("[0-9a-fA-F]{64}", line[1]):
                 raise ValueError("Paste a callsign and its 64-digit public key.")
             if line[0] == cfg["call"]:
                 raise ValueError("Use the other station's identity.")
             return self.api("trust", {"line":" ".join(line)})
         if action == "send":
-            dest = data.get("to", "").strip().upper()
-            text = data.get("text", "").strip()
+            if not all(isinstance(data.get(k), str) for k in ("to","text")):
+                raise ValueError("Enter the station and message.")
+            dest = data["to"].strip().upper()
+            text = data["text"].strip()
             if not cfg["transmit"] or not CALL.fullmatch(dest) or dest == cfg["call"] or not 1 <= len(text.encode()) <= 2048:
                 raise ValueError("Enable two-way messaging and enter another station and 1–2048 bytes of text.")
             return self.api("send", {"to":dest,"text":text})
@@ -193,7 +197,7 @@ class Desk:
         relay = str(bool(cfg["relay"] and cfg["transmit"])).lower()
         args = [HM, "--config", str(directory / "station.toml"), "node", "--no-internet",
                 "--kiss", f"127.0.0.1:{kiss}", "--http", f"127.0.0.1:{http}", "--bitrate", "300",
-                "--beacon-minutes", "0", "--relay", relay, "--mailbox", relay]
+                "--modem", "false", "--beacon-minutes", "0", "--relay", relay, "--mailbox", relay]
         # hm prints its private web token at startup. Only the authenticated station GUI needs it.
         child = await asyncio.create_subprocess_exec(*args, cwd=directory, stdout=subprocess.DEVNULL,
                                                      stderr=subprocess.DEVNULL)
@@ -209,7 +213,12 @@ class Desk:
             if child.returncode is None:
                 with contextlib.suppress(ProcessLookupError):
                     child.terminate()
-            await child_wait
+            try:
+                await asyncio.wait_for(asyncio.shield(child_wait), timeout=3)
+            except TimeoutError:
+                with contextlib.suppress(ProcessLookupError):
+                    child.kill()
+                await child_wait
 
 
 def main():

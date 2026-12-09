@@ -1,6 +1,20 @@
 # DXBerry station applications and HF networking
 
-**Proposal for review · 9 December 2026 · baseline v0.6.4**
+**Station application roadmap · 9 December 2026 · baseline v0.6.4**
+
+## Available operating paths
+
+| Operator task | Where to go | Evidence |
+| --- | --- | --- |
+| Call another Mercury station or join an incoming contact | Mercury Gateway → Station contact | Two native ARM64 modems exchanged keyboard text and the original gateway resumed listening on the same process. Released in v0.6.5. |
+| Compose Winlink mail with the radio occupied | Programs → Pat → Winlink Mail | Pat queues mail and retains the mailbox and drafts across station updates. Released in v0.6.6. |
+| Send Winlink mail and a file through an assigned Mercury modem | Queue the message in Winlink Mail, then use Station contact on the gateway | A binary attachment arrived in a second native Pat mailbox over a closed Mercury audio link. Released in v0.6.8. An operator must select a compatible peer or RMS. |
+| Operate RTTY and receive weatherfax or MFSK pictures | Radio desk → fldigi → Digital operating desk | ARM64 fldigi decoded RTTY reference audio and a weather chart. Received images persist after closing fldigi. Live RTTY quality and squelch readback are in v0.6.8. |
+| Operate digital voice | Programs → FreeDV | The native GUI launched on ARM64 and Codec2 recovered 48,000 synchronized speech samples. Released in v0.6.7. |
+| Inspect modem assignments | Menu → Modems | The station checks ownership under its radio lock when a free-radio start is requested. The phone browser test covers occupied radios, confirmation and cancellation. |
+| Exchange messages across HF packet relays | Programs → HF Relay Messenger → Relay desk | Three native hm-net stations exchanged KISS frames with the middle station providing the only route. A signed destination receipt survived a relay restart. The operating path uses the existing HF packet modem. |
+
+The following sections describe the wider roadmap. External PACTOR controllers, software PACTOR, Robust Packet, FreeDATA, Mercury multicast file delivery in the gateway, and additional broadcast/SDR applications each require their own transport or decoder acceptance test before appearing as supported integrations.
 
 An operator should be able to read mail, look at a received weather chart, or prepare a message while the radio continues serving a caller. Opening a page is a local action. The interface should name the radio, frequency and effect on the current service at the point where the operator chooses to listen, call, tune or transmit.
 

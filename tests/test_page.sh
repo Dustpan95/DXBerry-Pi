@@ -506,7 +506,7 @@ test_page_dashboard_and_programs_keep_to_their_own_names() {
   assert_file_not_contains "$PG_WEB/dashboard.js" "innerHTML"
   assert_file_not_contains "$PG_WEB/programs.js" "innerHTML"
   command -v node > /dev/null 2>&1 || return 0
-  cat "$PG_WEB/dxberry.js" "$PG_WEB/settings.js" "$PG_WEB/updates.js" "$PG_WEB/dashboard.js" "$PG_WEB/programs.js" > "$TEST_TMP/all.js"
+  cat "$PG_WEB/dxberry.js" "$PG_WEB/settings.js" "$PG_WEB/updates.js" "$PG_WEB/dashboard.js" "$PG_WEB/programs.js" "$PG_WEB/modems.js" > "$TEST_TMP/all.js"
   node --check "$TEST_TMP/all.js" 2> "$TEST_TMP/node.err" || _fail "the five scripts do not parse as one: $(cat "$TEST_TMP/node.err")"
 }
 

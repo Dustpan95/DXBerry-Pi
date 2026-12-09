@@ -255,6 +255,7 @@ const programsPath = sibling("programs.js");
   vm.runInContext(fs.readFileSync(updatesPath, "utf8"), ctx, { filename: "updates.js" });
   vm.runInContext(fs.readFileSync(dashboardPath, "utf8"), ctx, { filename: "dashboard.js" });
   vm.runInContext(fs.readFileSync(programsPath, "utf8"), ctx, { filename: "programs.js" });
+  vm.runInContext(fs.readFileSync(sibling("modems.js"), "utf8"), ctx, { filename: "modems.js" });
   await flush(); await flush(); await flush();
   const text = () => cards.textContent;
   const notices = doc.getElementById("notices");

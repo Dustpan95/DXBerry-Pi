@@ -26,6 +26,8 @@ jobs:
           ref: 840838e347ef4da6dd13d6dcfe77d3894a3c112b
           path: hm-source
           persist-credentials: false
+      - name: Exercise the receive-only gate and packet budget
+        run: PYTHONPATH=provision/lib python3 tests/integration/hf-relay/test-desk.py
       - name: Build a native ARM64 station package from locked source
         run: |
           sudo apt-get update
@@ -45,6 +47,8 @@ jobs:
           docker run --rm --network none --cap-drop ALL --security-opt=no-new-privileges \
             -e PYTHONPATH=/lib/dxberry -v "$PWD/provision/lib:/lib/dxberry:ro" \
             -v "$PWD/tests/integration/hf-relay:/bench:ro" hfrelay-bench python3 /bench/managed.py
+      - name: Verify the managed unit against an active packet owner
+        run: sudo env GITHUB_ACTIONS=true bash tests/integration/hf-relay/systemd.sh
       - uses: actions/upload-artifact@v4
         with:
           name: hfrelay-arm64

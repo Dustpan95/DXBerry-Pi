@@ -59,6 +59,7 @@ async def run(root, clean):
             return any(h["station"]==peer.call for h in desk.operate("status",{})["heard"])
         await observe(heard,120)
         assert channel.count[1,0]==0
+        print("Receive monitor heard an independent beacon with zero outbound KISS frames.",flush=True)
     finally:
         await stop(task)
 
