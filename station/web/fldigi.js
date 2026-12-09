@@ -27,6 +27,7 @@
   function controls(r) {
     const operating = r && r.mode === "RTTY" && r.rtty;
     el("rtty-panel").hidden = !operating;
+    el("rtty-keyboard").hidden = !operating;
     if (!operating) { edits.clear(); return; }
     const {quality, bandwidth, sideband, status, values} = r.rtty;
     el("rtty-quality").value = quality;
