@@ -1,4 +1,5 @@
 """Read Pat's B2 mailbox and atomically queue messages composed by native Pat."""
+import base64
 import contextlib
 import email.policy
 import fcntl
@@ -13,6 +14,8 @@ import sys
 import tempfile
 from email.parser import BytesHeaderParser
 from pathlib import Path
+
+import winlink_files as files
 
 FOLDERS = ("in", "out", "sent", "archive")
 MID = re.compile(r"[0-9A-Za-z_-]{1,48}")
@@ -87,7 +90,7 @@ def account(action, fallback, data):
         os.close(directory)
 
 
-def message(path, body=False):
+def message(path, body=False, attachment=None):
     with path.open("rb") as stream:
         lines = bytearray()
         while len(lines) < 32768:
@@ -103,11 +106,26 @@ def message(path, body=False):
         size = int(header.get("Body", "0"))
         if size < 0 or stream.tell() + size > path.stat().st_size:
             raise ValueError("Incomplete message body.")
+        body_start = stream.tell()
+        if body or attachment is not None:
+            parts = files.sections(stream, size, [str(it) for it in header.get_all("File", [])])
+            stream.seek(body_start)
+        if attachment is not None:
+            index, off = attachment.get("index"), attachment.get("offset")
+            if type(index) is not int or not 0 <= index < len(parts) or type(off) is not int:
+                raise ValueError("Invalid attachment.")
+            name, length, start = parts[index]
+            if not 0 <= off <= length:
+                raise ValueError("Invalid attachment position.")
+            stream.seek(start+off)
+            block = stream.read(min(files.CHUNK, length-off))
+            return dict(name=name,size=length,offset=off,data=base64.b64encode(block).decode())
         row = dict(mid=path.stem, date=str(header.get("Date", "")),
                    subject=str(header.get("Subject", "")), sender=str(header.get("From", "")),
                    to=[str(it) for it in header.get_all("To", [])],
                    files=[str(it) for it in header.get_all("File", [])], size=size)
         if body:
+            row["attachments"] = [dict(name=n,size=l) for n,l,_ in parts]
             data = stream.read(min(size, LIMIT))
             try:
                 row["body"] = data.decode(header.get_content_charset() or "iso-8859-1", "replace")
@@ -174,7 +192,10 @@ def save_draft(root, data):
     with locked_draft(root) as path:
         if current_draft(path)["revision"] != data.get("revision"):
             raise ValueError("Another window saved a newer draft. Reopen Compose to load it.")
-        result = dict(fields, p2p_only=peer_delivery(data), revision=secrets.token_hex(16))
+        attachment = files.descriptor(data.get("attachment"))
+        if attachment and not files.saved_path(root, attachment).exists():
+            raise ValueError("Finish uploading the attachment before saving.")
+        result = dict(fields, attachment=attachment, p2p_only=peer_delivery(data), revision=secrets.token_hex(16))
         with tempfile.NamedTemporaryFile(dir=path.parent, mode="w", delete=False) as fp:
             json.dump(result, fp)
             fp.flush()
@@ -187,7 +208,7 @@ def save_draft(root, data):
 def clear_submitted_draft(root, data):
     with locked_draft(root) as path:
         previous = current_draft(path)
-        if previous["revision"] and previous["revision"] == data["id"] and peer_delivery(previous) == peer_delivery(data) and all(previous[k] == data[k] for k in ("to", "subject", "body")):
+        if previous["revision"] and previous["revision"] == data["id"] and previous.get("attachment") == data.get("attachment") and peer_delivery(previous) == peer_delivery(data) and all(previous[k] == data[k] for k in ("to", "subject", "body")):
             path.unlink()
             syncdir(path.parent)
 
@@ -207,6 +228,9 @@ def queue(root, call, data):
     content = [to, subject, body]
     if p2p:
         content.append("p2p-only")
+    attachment = files.descriptor(data.get("attachment"))
+    if attachment:
+        content.append(attachment)
     digest = hashlib.sha256(json.dumps(content, ensure_ascii=True).encode()).hexdigest()
     ledger = root / ".dxberry-queue"
     ledger.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -222,9 +246,19 @@ def queue(root, call, data):
                 # process's truncated-on-start log, rig configuration and mailbox intact.
                 cfg = work / "config.json"
                 cfg.write_text(json.dumps({"mycall": call}))
+                attach_args = []
+                if attachment:
+                    original = files.saved_path(root, attachment)
+                    if not original.is_file() or original.stat().st_size != attachment["size"]:
+                        raise ValueError("Select the attachment again before queuing.")
+                    attachments = work / "attachments"
+                    attachments.mkdir()
+                    linked = attachments / attachment["name"]
+                    os.link(original, linked)
+                    attach_args = ["--attachment", str(linked)]
                 args = ["pat", "--config", str(cfg), "--mbox", str(work / "mailbox"),
                         "--log", str(work / "compose.log"), "--event-log", str(work / "events"),
-                        "compose", *(["--p2p-only"] if p2p else []), "--subject", subject, "--", to]
+                        "compose", *attach_args, *(["--p2p-only"] if p2p else []), "--subject", subject, "--", to]
                 done = subprocess.run(args, input=body.encode(), capture_output=True, timeout=15)
                 items = list((work / "mailbox" / call / "out").glob("*.b2f"))
                 if done.returncode or len(items) != 1 or not MID.fullmatch(items[0].stem):
@@ -261,6 +295,8 @@ def dispatch(action, fallback, data):
         return account(action, fallback, data)
     call = profile(fallback)
     root = Path.home() / ".local/share/pat/mailbox" / call
+    if action == "upload":
+        return files.upload(root, data)
     if action == "draft":
         return current_draft(root / ".dxberry-drafts" / "draft.json")
     if action == "save":
@@ -273,9 +309,9 @@ def dispatch(action, fallback, data):
     if action == "list":
         return dict(call=call, gateways=os.getenv("DXB_MAIL_GATEWAYS", "").split(), radio=os.environ.get("DXB_PAT_ACTIVE", ""), **listing(root / folder, data.get("page", 0)))
     mid = data.get("mid")
-    if action != "read" or not isinstance(mid, str) or not MID.fullmatch(mid):
+    if action not in ("read", "attachment") or not isinstance(mid, str) or not MID.fullmatch(mid):
         raise ValueError("Invalid message reference.")
-    return message(root / folder / (mid + ".b2f"), body=True)
+    return message(root / folder / (mid + ".b2f"), body=True, attachment=data if action == "attachment" else None)
 
 
 if __name__ == "__main__":

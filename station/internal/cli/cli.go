@@ -94,8 +94,9 @@ var (
 var allow = map[string][][]string{
 	"dxberry-status":     {{"--json"}},
 	"dxberry-preset":     {{"--json"}},
-	"dxberry-mail":       {{"list", "--json"}, {"read", "--json"}, {"queue", "--json"}, {"draft", "--json"}, {"save", "--json"}, {"account", "--json"}, {"set-account", "--json"}},
-	"dxberry-fldigi":     {{"status", "NAME", "--json"}, {"mode", "NAME", "--json"}, {"pictures", "NAME", "--json"}, {"picture", "NAME", "--json"}},
+	"dxberry-mail":       {{"list", "--json"}, {"read", "--json"}, {"queue", "--json"}, {"draft", "--json"}, {"save", "--json"}, {"account", "--json"}, {"set-account", "--json"}, {"upload", "--json"}, {"attachment", "--json"}},
+	"dxberry-fldigi":     {{"status", "NAME", "--json"}, {"mode", "NAME", "--json"}, {"adjust", "NAME", "--json"}, {"pictures", "NAME", "--json"}, {"picture", "NAME", "--json"}},
+	"dxberry-freedv":     {{"get", "NAME", "--json"}, {"set", "NAME", "--json"}},
 	"dxberry-gateway":    {{"get", "NAME", "--json"}, {"set", "NAME", "--json"}, {"export", "NAME", "--json"}, {"set-detector", "NAME", "--json"}, {"audio-check", "NAME", "--json"}, {"post", "NAME", "--json"}, {"announce", "NAME", "--json"}, {"probe", "NAME", "--json"}, {"keyboard", "NAME", "--json"}},
 	"dxberry-automation": {{"get", "NAME", "--json"}, {"set", "NAME", "--json"}},
 	"dxberry-radio": {

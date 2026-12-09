@@ -169,7 +169,7 @@ check`, `sudo dxberry-update dxberry`, `sudo dxberry-update job`.
 ## Programs
 
 Open **Programs** to install or remove an application. The catalog includes weak-signal
-software, keyboard and image modes, HF modems, VHF APRS, [Winlink Mail](docs/winlink-mail.md), rig control and logging.
+software, keyboard and image modes, [FreeDV digital voice](docs/freedv.md), HF modems, VHF APRS, [Winlink Mail](docs/winlink-mail.md), rig control and logging.
 The [operator guide](docs/operator-guide.md) lists every program, where it opens and how to check it.
 
 **Updates → Check now** checks individual program feeds as well as DXBerry releases.
@@ -190,7 +190,7 @@ picks up where you left off.
 The logbook is one setting for all programs: this Pi's own Wavelog, or any Wavelog or Cloudlog you
 already use. Contacts that WSJT-X, WSJT-Z and JS8Call log are sent to it, and held and sent later if it cannot
 be reached; fldigi follows the same choice unless you changed it inside fldigi. The newest contacts show
-on the DXBerry page. For RTTY, weatherfax and MFSK, open the [digital operating desk](docs/fldigi-operating-desk.md) on the assigned radio. On the command line: `sudo dxberry-app list`, `sudo dxberry-app install fldigi`,
+on the DXBerry page. For RTTY, weatherfax and MFSK, open the [digital operating desk](docs/fldigi-operating-desk.md) on the assigned radio. On the command line: `sudo dxberry-app list`, `sudo dxberry-app install fldigi`, In RTTY mode, the receiver panel shows measured signal quality and the current squelch threshold side by side. Adjust audio tuning, AFC, reverse polarity, and squelch from the browser. The radio dial stays on its current frequency.
 and `sudo dxberry-logbook get`.
 
 Current release notes and image checksums are on [GitHub Releases](https://github.com/Dustpan95/DXBerry-Pi/releases). [Earlier release candidate notes](docs/release-candidates.md) are archived.

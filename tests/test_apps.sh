@@ -18,7 +18,7 @@ ap_module() {
 
 test_apps_tsv_has_every_program_once() {
   fx_apps_env
-  assert_eq "$(dxb_apps_rows | jq -r 'map(.name) | join(" ")')" "graywolf wsjtx wsjtz js8call fldigi qsstv pat flrig wavelog mercury hfpacket varac xara mercurygw"
+  assert_eq "$(dxb_apps_rows | jq -r 'map(.name) | join(" ")')" "graywolf wsjtx wsjtz js8call fldigi qsstv pat flrig wavelog mercury hfpacket varac xara mercurygw freedv"
   assert_eq "$(dxb_apps_row js8call | jq -c .packages)" '["libxcb-cursor0","pulseaudio"]'
   dxb_apps_row nope > /dev/null 2>&1; assert_eq "$?" "3"
 }

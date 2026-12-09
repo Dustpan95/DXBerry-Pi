@@ -23,7 +23,10 @@ async def exchange(st, home, spawn, wait_for, modem):
     archive = local / "archive"
     archive.mkdir(parents=True)
     (archive/"EXISTING.b2f").write_bytes(b"Mid: EXISTING\r\nFrom: K2ABC\r\nTo: W1XYZ\r\nSubject: Earlier\r\nBody: 4\r\n\r\ntest\r\n")
-    compose = await asyncio.create_subprocess_exec("pat","compose","--p2p-only","--subject","Acoustic transfer","--","K2ABC",
+    attachment = home / "bench.bin"
+    content = bytes([0,10,13,127,128,255]) * 18
+    attachment.write_bytes(content)
+    compose = await asyncio.create_subprocess_exec("pat","compose","--attachment",str(attachment),"--p2p-only","--subject","Acoustic transfer","--","K2ABC",
                     stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.DEVNULL)
     await compose.communicate(b"The quick brown fox crosses the two-modem circuit.")
     assert compose.returncode == 0
@@ -52,7 +55,8 @@ async def exchange(st, home, spawn, wait_for, modem):
                             session=snap["keyboard"]["session"])).encode())
     await wait_for(lambda: (remote/"in"/msg.name).is_file(), time.monotonic()+190, "remote Pat inbox")
     await wait_for(lambda: (local/"sent"/msg.name).is_file(), time.monotonic()+90, "local Pat sent folder")
-    assert b"The quick brown fox" in (remote/"in"/msg.name).read_bytes()
+    received = (remote/"in"/msg.name).read_bytes()
+    assert b"The quick brown fox" in received and content in received and b"bench.bin" in received
     await wait_for(lambda: live()["state"]=="Listening", time.monotonic()+90, "Mercury gateway listener")
     assert before and modem() == before and not msg.exists()
     await wait_for(lambda: st.report()["history"][0]["stats"].get("mail_success") is True, time.monotonic()+25, "Pat exchange receipt")

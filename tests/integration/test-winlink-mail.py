@@ -1,5 +1,7 @@
 """Round trip with the packaged Pat client inside an isolated, radio-free container."""
+import base64
 import concurrent.futures
+import hashlib
 import json
 import fcntl
 import os
@@ -75,8 +77,21 @@ def run():
         (root / "out" / (mid + ".b2f")).rename(root / "sent" / (mid + ".b2f"))
         assert dispatch("queue", "", payload)["mid"] == mid
         assert dispatch("list", "", {"folder": "out"})["total"] == 0
-        peer = dict(payload, p2p_only=True, id="ab"*16)
+        binary = bytes(range(256))*90
+        file = dict(name="Field map.bin",size=len(binary),sha256=hashlib.sha256(binary).hexdigest())
+        for offset in (0,0,16384):
+            part = dict(file=file,offset=offset,data=base64.b64encode(binary[offset:offset+16384]).decode())
+            status = dispatch("upload","",part)
+        assert status["ready"] and status["offset"] == len(binary)
+        peer = dict(payload, p2p_only=True, id="ab"*16, attachment=file)
         direct = dispatch("queue", "", peer)["mid"]
+        info = dispatch("read","",{"folder":"out","mid":direct})
+        assert info["attachments"] == [{"name":file["name"],"size":len(binary)}]
+        recovered = b""
+        while len(recovered) < len(binary):
+            piece = dispatch("attachment","",dict(folder="out",mid=direct,index=0,offset=len(recovered)))
+            recovered += base64.b64decode(piece["data"])
+        assert recovered == binary
         assert b"x-p2ponly: true" in (root/"out"/(direct+".b2f")).read_bytes().lower()
         try:
             dispatch("queue", "", dict(peer, p2p_only=False))

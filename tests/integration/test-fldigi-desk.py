@@ -10,7 +10,7 @@ from xmlrpc.client import ServerProxy
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "provision/lib"))
-from fldigi_desk import LocalTransport, change, snapshot
+from fldigi_desk import LocalTransport, adjust, change, snapshot
 from fldigi_images import operate
 from PIL import Image
 
@@ -109,7 +109,18 @@ def run():
                         pass
                     else:
                         raise RuntimeError("Invalid or stale mode change accepted")
-                rpc.modem.set_carrier(1500)
+                values = snapshot(rpc)["rtty"]["values"]
+                for key, value in (("afc",False),("squelch",True),("level",37),("reverse",True),("carrier",1575),
+                                   ("reverse",False),("squelch",False),("carrier",1500)):
+                    state = adjust(rpc, dict(key=key,value=value,previous=values[key]))
+                    values = state["rtty"]["values"]
+                    assert values[key] == value and state["state"] == "RX"
+                try:
+                    adjust(rpc, dict(key="carrier",value=1600,previous=1575))
+                except ValueError:
+                    pass
+                else:
+                    raise AssertionError("A stale control overwrote the current audio tuning")
                 rpc.main.set_squelch(False)
                 rpc.main.set_reverse(False)
                 subprocess.run(["pacat", "--playback", "--raw", "--rate=8000", "--channels=1", "--format=s16le",

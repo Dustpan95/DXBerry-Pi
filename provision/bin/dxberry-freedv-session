@@ -1,0 +1,49 @@
+#!/bin/bash
+# The private PulseAudio server already owns the assigned transceiver. Add
+# only the operator side and drop those modules when the GUI exits.
+set -eo pipefail
+lib=${DXB_LIB:-/opt/dxberry/lib}
+# shellcheck disable=SC1090
+for part in common inifile apps/freedv; do source "$lib/$part.sh"; done
+: "${PULSE_SERVER:?Missing per-radio sound server}" "${CARD:?Missing radio audio device}" "${RADIO:?Missing radio}"
+export DXB_APPS_HOME=$HOME
+f=$(app_freedv_settings_file "$RADIO")
+mkdir -p "${f%/*}"
+[[ $CARD =~ ^[a-zA-Z0-9_]+$ ]] || exit 2
+speaker=FDV_SPEAKER
+mic=FDV_MIC
+declare -a modules=()
+cleanup() { local id; for id in "${modules[@]}"; do pactl unload-module "$id" 2>/dev/null || true; done; }
+trap cleanup EXIT
+# Recover leftover FreeDV modules after an unclean stop on this private server.
+while IFS=$'\t' read -r id _name args _; do
+  if [[ $id =~ ^[0-9]+$ && ( " $args " == *" sink_name=$speaker "* || " $args " == *" source_name=$mic "* ) ]]; then
+    pactl unload-module "$id"
+  fi
+done < <(pactl list short modules)
+load_module() {
+  local id
+  id=$(pactl load-module "$@") || return 6
+  [[ $id =~ ^[0-9]+$ ]] || return 6
+  modules+=("$id")
+}
+set_key() { _dxb_freedv_set "$f" "$@"; }
+set_key Audio soundCard1InDeviceName "$CARD.in"
+if [[ -n ${FREEDV_HEADSET_CARD:-} ]]; then
+  [[ $FREEDV_HEADSET_CARD =~ ^[a-zA-Z0-9_]+$ && $FREEDV_HEADSET_CARD != "$CARD" ]] || exit 2
+  device="plughw:CARD=$FREEDV_HEADSET_CARD,DEV=0"
+  load_module module-alsa-sink "device=$device" "sink_name=$speaker"
+  load_module module-alsa-source "device=$device" "source_name=$mic"
+  set_key Audio soundCard1OutDeviceName "$CARD"
+  set_key Audio soundCard2InDeviceName "$mic"
+  set_key Audio soundCard2OutDeviceName "$speaker"
+  set_key Hamlib UseForPTT "${FREEDV_CAT_PTT:-0}"
+else
+  load_module module-null-sink "sink_name=$speaker"
+  set_key Audio soundCard1OutDeviceName "$speaker"
+  set_key Audio soundCard2InDeviceName none
+  set_key Audio soundCard2OutDeviceName none
+  set_key Hamlib UseForPTT 0
+fi
+export PULSE_SINK=$speaker PULSE_SOURCE="$CARD.in"
+freedv --config "$f"
