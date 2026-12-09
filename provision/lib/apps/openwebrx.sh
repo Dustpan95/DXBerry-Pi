@@ -6,9 +6,34 @@ app_openwebrx_version() { dxb_apps_version openwebrx; }
 app_openwebrx_open() { echo '{"kind":"url","port":8084,"path":"/"}'; }
 app_openwebrx_setup_note() { echo 'Use Receiver settings to select an SDR and create the local OpenWebRX administrator.'; }
 
+# Dream uses Debian's FDK AAC decoder. On main-only images consult the signed
+# non-free index in a temporary APT state, without adding a system-wide source.
+_openwebrx_aac() (
+  set -e
+  local package=libfdk-aac2t64 work candidate installed
+  candidate=$(LC_ALL=C apt-cache policy "$package" | awk '/Candidate:/ { print $2 }')
+  [[ -z $candidate || $candidate == '(none)' ]] || exit 0
+  work=$(mktemp -d)
+  trap 'rm -rf "$work"' EXIT
+  chmod 755 "$work"
+  mkdir -p "$work/lists/partial" "$work/download"
+  chown _apt "$work/lists/partial" "$work/download"
+  printf '%s\n' 'deb [arch=arm64 signed-by=/usr/share/keyrings/debian-archive-keyring.gpg] https://deb.debian.org/debian trixie non-free' > "$work/source.list"
+  local -a scope=(-o "Dir::Etc::sourcelist=$work/source.list" -o Dir::Etc::sourceparts=- -o "Dir::State::lists=$work/lists")
+  apt-get "${scope[@]}" update
+  candidate=$(LC_ALL=C apt-cache "${scope[@]}" policy "$package" | awk '/Candidate:/ { print $2 }')
+  [[ -n $candidate && $candidate != '(none)' ]]
+  installed=$(dpkg-query -W -f='${Version}' "$package" 2>/dev/null) || installed=''
+  if [[ -n $installed ]] && dpkg --compare-versions "$installed" ge "$candidate"; then exit 0; fi
+  cd "$work/download"
+  apt-get "${scope[@]}" download "$package=$candidate"
+  DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ./*.deb
+)
+
 app_openwebrx_prepare_source() {
   local apt=${DXB_ETC_APT:-/etc/apt} key=$DXB_SHARE/openwebrx-archive.asc source pin dir
   [[ -s $key ]] || return 6
+  _openwebrx_aac || return 6
   source="deb [arch=arm64 signed-by=$key] https://luarvique.github.io/ppa/trixie ./"
   pin=$'Package: openwebrx owrx-connector rtl-connector rtl-tcp-connector soapy-connector libowrx-connector python3-csdr libcsdr0 dream dumphfdl libacars2\nPin: origin luarvique.github.io\nPin-Priority: 700\n\nPackage: *\nPin: origin luarvique.github.io\nPin-Priority: -1'
   dir=${DXB_OPENWEBRX_ETC:-/etc/openwebrx}/openwebrx.conf.d
