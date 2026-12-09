@@ -72,6 +72,7 @@ async def audio(root):
             tasks.append(asyncio.create_task(run(cfg,True,base+2,base+1,base)))
         a,aw=await peer_port(19852);b,bw=await peer_port(19862)
         writers.extend([aw,bw])
+        await asyncio.sleep(2)  # allow both real receive filters to fill before the first burst
         raw=bytes([1,0,0,4])+b"K1AAA\0\0\0"+bytes([0,0,0,1])+b"K2BBB\0\0\0"+b"\0\0\0\1"+b"RF mailbox test"
         assert clear_frame(raw)
         aw.write(len(raw).to_bytes(2,"big")+raw);await aw.drain()
@@ -86,7 +87,7 @@ async def audio(root):
             try:p.wait(4)
             except sp.TimeoutExpired:p.kill();p.wait()
         for f in logs:
-            f.close();print(Path(f.name).read_text(errors="replace")[-1200:])
+            f.close();print(Path(f.name).read_text(errors="replace")[-4800:])
         for outcome in outcomes:
             if isinstance(outcome,Exception): raise outcome
 

@@ -41,6 +41,15 @@ def trial(mode, root):
                     proc.wait()
             stack.callback(close)
             return proc
+        if mode == "xara":
+            # Drive both isolated monitor clocks before XARA starts its capture watchdog.
+            silence = stack.enter_context(open("/dev/zero","rb"))
+            for i in range(2):
+                player=sp.Popen(["pacat","--playback","--device=station"+str(i),"--rate=48000",
+                                 "--channels=1","--format=s16le","--latency-msec=10"],stdin=silence)
+                stack.callback(player.wait,3)
+                stack.callback(player.terminate)
+            time.sleep(.5)
         for i, call in enumerate(calls):
             home = root / str(i)
             home.mkdir()

@@ -60,6 +60,9 @@ async def run(profile, enabled, listener, modem, control):
     ready = asyncio.Event()
     radio_idle = asyncio.Event()
     buffered = asyncio.Event()
+    channel_available = asyncio.Event()
+    channel_available.set()
+    clear_since = loop.time()
     error = loop.create_future()
     def command(line):
         commands.write(line.encode("ascii") + b"\r")
@@ -69,12 +72,17 @@ async def run(profile, enabled, listener, modem, control):
             await asyncio.to_thread(rig,"T","0",address=destination)
             keyed = False
     async def watch():
-        nonlocal keyed, ptt_deadline
+        nonlocal keyed, ptt_deadline, clear_since
         while True:
             raw = await reader.readuntil(b"\r")
             line = raw.strip().decode("ascii","replace")
             if line.startswith("FAULT"):
                 raise RuntimeError(line)
+            if line == "BUSY TRUE":
+                channel_available.clear()
+            elif line == "BUSY FALSE":
+                clear_since = loop.time()
+                channel_available.set()
             if re.fullmatch(r"BUFFER [1-9][0-9]*",line):
                 buffered.set()
             if line.upper() == ("FECID NOW TRUE" if enabled else "ENABLEPINGACK NOW FALSE"):
@@ -110,6 +118,13 @@ async def run(profile, enabled, listener, modem, control):
                 if gui and message:
                     gui.write(len(message).to_bytes(2,"big")+message)
                     await gui.drain()
+    async def wait_clear():
+        while True:
+            await channel_available.wait()
+            await asyncio.sleep(max(0, 2 - (loop.time()-clear_since)))
+            if channel_available.is_set() and loop.time()-clear_since>=2:
+                return
+
     async def client(rx,tx):
         nonlocal gui,owner,permitted_until
         if gui:
@@ -124,17 +139,20 @@ async def run(profile, enabled, listener, modem, control):
                 if not enabled or not clear_frame(message):
                     continue
                 wire = envelope(message)
-                # The native modem performs busy-channel detection and FEC ID on each burst.
+                # Wait for both the previous burst and the modem’s busy-channel report.
                 await asyncio.wait_for(radio_idle.wait(),120)
                 radio_idle.clear()
-                permitted_until=loop.time()+120
                 buffered.clear()
                 payloads.write(len(wire).to_bytes(2,"big")+wire)
                 await payloads.drain()
                 await asyncio.wait_for(buffered.wait(),5)
+                await asyncio.wait_for(wait_clear(),120)
+                permitted_until=loop.time()+120
                 command("FECSEND TRUE")
                 await commands.drain()
-        except (EOFError,OSError,ValueError,TimeoutError) as exc:
+        except asyncio.IncompleteReadError as exc:
+            if exc.partial and not error.done(): error.set_exception(exc)
+        except (OSError,ValueError,TimeoutError) as exc:
             if not error.done():
                 error.set_exception(exc)
         finally:
@@ -144,7 +162,7 @@ async def run(profile, enabled, listener, modem, control):
     try:
         tasks=[asyncio.create_task(f()) for f in (watch,watchdog,receive)]
         if enabled:
-            for line in ("PROTOCOLMODE FEC","MYCALL "+profile["call"],"ENABLEPINGACK FALSE","FECMODE 4FSK.500.100","FECREPEATS 0","FECID TRUE"):
+            for line in ("PROTOCOLMODE FEC","MYCALL "+profile["call"],"ENABLEPINGACK FALSE","FECMODE 4FSK.500.100","FECREPEATS 2","FECID TRUE"):
                 command(line)
         else:
             for line in ("PROTOCOLMODE RXO","ENABLEPINGACK FALSE"):

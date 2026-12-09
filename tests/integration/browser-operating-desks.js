@@ -8,6 +8,7 @@ const { extname, join } = require("node:path");
     const page = await browser.newPage({viewport:{width:390,height:844}});
     const errors=[], calls=[], messages=[];
     let mode="RTTY", draft={revision:"",to:"",subject:"",body:""};
+    let queued = null, iq = null, decoded = false;
     const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl6NWsAAAAASUVORK5CYII=";
     const chart = {id:"0".repeat(64),name:"Received chart.png",size:Buffer.from(png,"base64").length,width:1,height:1,ts:5000};
     page.on("pageerror",e=>errors.push(e.message));
@@ -16,7 +17,28 @@ const { extname, join } = require("node:path");
       if (p.startsWith("/api/cli/")) {
         const q=route.request().postDataJSON(), args=q.args, d=JSON.parse(q.stdin||"{}"); calls.push({args,d});
         let result;
-        if (p.endsWith("/dxberry-mail")) {
+        if(p.endsWith("/dxberry-planner")) {
+          if (args[0]==="queue") {
+            assert.deepEqual(d,{app:"fldigi",minutes:60,policy:"resume"});
+            queued={app:"fldigi",state:"waiting",note:"Waiting for current session."};
+          }
+          if(args[0]==="cancel") queued=null;
+          if(args[0]==="schedule") assert.deepEqual(d,{transport:"mail-p2p",peer:"K1XYZ",clock:"22:45",zone:"America/Chicago",window:15,enabled:true});
+          result={request:queued,schedule:null,mail_note:""};
+        } else if(p.endsWith("/dxberry-app") && args[0]==="list") {
+          result=[{kind:"radio",name:"fldigi",label:"fldigi",installed:true}];
+        } else if(p.endsWith("/dxberry-receiver")) {
+          if(args[0]==="status") result={openwebrx:{installed:true,running:false},satdump:{installed:true,running:false}};
+          else switch(d.action) {
+            case "list": result={items:iq?[{...iq,decoded}]:[]};break;
+            case "begin": iq={name:d.name,size:d.size,id:"abcd",received:0};result={id:iq.id,received:0};break;
+            case "chunk": assert.equal(d.id,iq.id);assert.equal(d.offset,iq.received);iq.received+=Buffer.from(d.data,"base64").length;result={received:iq.received};break;
+            case "decode": assert.equal(d.center,10000);assert.equal(d.channel,10002);decoded=true;result={count:1};break;
+            case "page": result={data:Buffer.from('{"type":"sample"}\n').toString("base64"),next:18,done:true};break;
+            case "remove": iq=null;result={removed:true};break;
+            default:throw Error("Unexpected recording request");
+          }
+        } else if (p.endsWith("/dxberry-mail")) {
           if(args[0]==="account") result={call:"N0CALL",has_password:true,revision:"4"};
           if(args[0]==="set-account") { assert.equal(d.revision,"4");assert.equal(d.password,"testvalue");result={call:"N0CALL",has_password:true,revision:"5"};}
           if(args[0]==="upload"){assert.equal(d.file.name,"test.bin");result={ready:true,offset:d.file.size};}
@@ -119,6 +141,28 @@ const { extname, join } = require("node:path");
     assert.deepEqual(await fs.readFile(await (await download).path()),Buffer.from([0,10,13,255]));
     assert.equal(await page.locator("#transport").getAttribute("href"),"/#dashboard");
     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));assert.deepEqual(errors,[]);
-    console.log("390px mobile browser verified fldigi read/select/native launch and offline Winlink compose/queue/open.");
+    await page.goto("http://localhost:8900/station-planner.html?radio=bench");
+    await page.getByText("No pending assignment.").waitFor();
+    await page.locator("#policy").selectOption("resume");
+    page.once("dialog",dialog=>dialog.accept());
+    await page.getByRole("button",{name:"Queue assignment"}).click();
+    await page.getByText("Assignment queued.").waitFor();
+    await page.locator("#clear").click();await page.getByText("Request cleared.").waitFor();
+    await page.locator("#transport").selectOption("mail-p2p");await page.locator("#clock").fill("22:45");
+    await page.locator("#peer").fill("K1XYZ");await page.locator("#zone").fill("America/Chicago");await page.locator("#enabled").check();
+    page.once("dialog",dialog=>dialog.accept());
+    await page.getByRole("button",{name:"Save mail schedule"}).click();
+    await page.getByText("Mail schedule saved.").waitFor();
+    await page.goto("http://localhost:8900/receivers.html");
+    await page.locator("#iq-input").setInputFiles({name:"air.cs16",mimeType:"application/octet-stream",buffer:Buffer.alloc(120000)});
+    await page.getByRole("button",{name:"Upload recording"}).click();await page.getByText("Recording ready.").waitFor();
+    assert.equal(iq.received,120000);
+    await page.locator("#iq-center").fill("10000");await page.locator("#iq-channel").fill("10002");
+    await page.getByRole("button",{name:"Decode recording"}).click();await page.getByText("1 decoded frames.").waitFor();
+    assert.match(await page.locator("#iq-result").innerText(),/sample/);
+    page.once("dialog",dialog=>dialog.accept());
+    await page.getByRole("button",{name:"Delete selected recording"}).click();await page.waitForFunction(()=>document.querySelector("#iq-files").options.length===0);
+    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));assert.deepEqual(errors,[]);
+    console.log("390px mobile browser verified fldigi, Winlink, radio handoff, timed mail and I/Q upload and decode controls.");
   }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1});
