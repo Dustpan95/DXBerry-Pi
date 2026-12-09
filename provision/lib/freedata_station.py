@@ -53,17 +53,31 @@ def configure(path, call, grid, rig, ptt, template=None):
     store(cfg,path)
 
 
-def run(path):
-    sys.path.insert(0,str(PROGRAM))
+def station_audio(path):
+    # PortAudio caches the ALSA inventory at import time. An explicit named PCM
+    # also works on a bench without physical cards and cannot select the APRS card.
+    config=path.parent/"station-asound.conf"
+    config.write_text("""</usr/share/alsa/alsa.conf>
+pcm.dxberry_station {
+  type pulse
+  hint { show on description "DXBerry station audio" }
+}
+""")
+    os.environ["ALSA_CONFIG_PATH"]=str(config)
     from freedata_server.audio import fetch_audio_devices
     inputs,outputs=fetch_audio_devices([],[])
     cfg=read(path)
     for key, devices in (("input_device",inputs),("output_device",outputs)):
-        pulse=next((item for item in devices if item["name"]=="pulse"),None)
-        if not pulse:
-            raise ValueError("The radio's PulseAudio device is unavailable.")
-        cfg["AUDIO"][key]=pulse["id"]
+        endpoint=next((item for item in devices if item["name"]=="dxberry_station"),None)
+        if not endpoint:
+            raise ValueError(f"Assigned PCM unavailable for {key}. PortAudio devices: {[d['name'] for d in devices]}")
+        cfg["AUDIO"][key]=endpoint["id"]
     store(cfg,path)
+
+
+def run(path):
+    sys.path.insert(0,str(PROGRAM))
+    station_audio(path)
     env=dict(os.environ,PYTHONPATH=str(PROGRAM),FREEDATA_CONFIG=str(path),FREEDATA_DATABASE=str(path.parent/"messages.db"),
              XDG_CONFIG_HOME=str(path.parent/"xdg"))
     workers=[]

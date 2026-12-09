@@ -8,8 +8,7 @@ import tempfile
 import time
 import urllib.request
 
-from freedata_station import configure, read, PORT
-from freedata_server.audio import fetch_audio_devices
+from freedata_station import configure, read, PORT, station_audio
 
 with tempfile.TemporaryDirectory() as td:
     root = Path(td)
@@ -23,11 +22,7 @@ with tempfile.TemporaryDirectory() as td:
     pref=read(cfg)
     assert not pref.getboolean("STATION","respond_to_cq") and not pref.getboolean("MESSAGES","enable_auto_repeat")
     assert pref.getboolean("EXP","enable_groupchat")
-    inputs,outputs=fetch_audio_devices([],[])
-    for key,devices in (("input_device",inputs),("output_device",outputs)):
-        pref["AUDIO"][key]=next(x["id"] for x in devices if x["name"]=="pulse")
-    with cfg.open("w") as fp:
-        pref.write(fp)
+    station_audio(cfg)
     server=subprocess.Popen([sys.executable,"-m","freedata_server.server"],cwd=root)
     def get(path):
         with urllib.request.urlopen(f"http://127.0.0.1:{PORT}"+path,timeout=2) as response:
