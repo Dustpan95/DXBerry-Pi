@@ -1,0 +1,69 @@
+name: Native LinBPQ packet node
+on:
+  pull_request:
+    paths: ['.github/workflows/packet-node.yml', 'build/linbpq/**', 'provision/lib/linbpq_desk.py', 'provision/lib/apps/linbpq.sh', 'tests/integration/packet-node/**']
+  push:
+    branches: [main]
+    paths: ['.github/workflows/packet-node.yml', 'build/linbpq/**', 'provision/lib/linbpq_desk.py', 'provision/lib/apps/linbpq.sh', 'tests/integration/packet-node/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  packet:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: g8bpq/linbpq
+          ref: 228047d76f410e13a564fb00787516f69b96ff44
+          path: upstream
+          persist-credentials: false
+      - name: Compile and package native LinBPQ
+        run: |
+          docker build -f - -t node-build . <<'DOCKER'
+          FROM debian:trixie-slim
+          RUN apt-get update && apt-get install -y --no-install-recommends git build-essential libminiupnpc-dev libconfig-dev libpcap-dev zlib1g-dev libi2c-dev
+          DOCKER
+          docker run --rm -v "$PWD:/src" -w /src node-build bash -ec 'git config --global --add safe.directory /src/upstream; build/linbpq/package.sh upstream dist'
+      - name: Install the package and route through three isolated Linux stations
+        run: |
+          docker build -f - -t node-bench . <<'DOCKER'
+          FROM debian:trixie-slim
+          COPY dist/*.deb /tmp/
+          RUN apt-get update && apt-get install -y --no-install-recommends /tmp/*.deb python3-tk xvfb xauth && useradd -m bench
+          USER bench
+          DOCKER
+          docker run --rm --network none --cap-drop ALL -v "$PWD:/src:ro" -e PYTHONDONTWRITEBYTECODE=1 node-bench xvfb-run -a python3 -u /src/tests/integration/packet-node/native.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linbpq-arm64
+          path: dist/*.deb
+          if-no-files-found: error
+  publish:
+    if: github.ref == 'refs/heads/main'
+    needs: packet
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: linbpq-arm64
+          path: dist
+      - name: Publish verified native program packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! gh release view station-program-packages --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create station-program-packages --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest=false --prerelease \
+              --title "Optional station programs for ARM64" --notes "Native packages tested in Debian on ARM64. Install or update these programs from the DXBerry Programs page."
+          fi
+          for pkg in dist/*.deb; do
+            if ! gh release view station-program-packages --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | grep -Fx "$(basename "$pkg")" >/dev/null; then
+              gh release upload station-program-packages "$pkg" --repo "$GITHUB_REPOSITORY"
+            fi
+          done
