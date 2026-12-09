@@ -498,14 +498,16 @@ class Host:
             try:
                 reader, writer = await asyncio.open_connection("127.0.0.1", 8100, limit=8192)
                 self.broadcast = writer
-                async for frame in discovery.kiss_frames(reader):
-                    values = discovery.decode_frame(frame)
-                    if not values:
+                async for command, frame in discovery.kiss_frames(reader):
+                    if command == 2:
                         if self.file_rx and self.broadcast_mode=="DATAC3":
                             try:
                                 self.file_rx.feed(frame)
                             except (ValueError,OSError):
                                 self.carousel_note="A received file could not be saved."
+                        continue
+                    values = discovery.decode_frame(frame)
+                    if not values:
                         continue
                     self.activity = time.monotonic()
                     (self.station.runtime / "permit").unlink(missing_ok=True)
@@ -819,7 +821,7 @@ class Host:
             return
         cur["keys"]=self.file_key_count
         cur["waiting"]=now
-        self.broadcast.write(discovery.kiss_frame(frame))
+        self.broadcast.write(discovery.kiss_frame(frame, command=2))
         await self.broadcast.drain()
         cur["count"]+=1
         self.carousel_note=f"Submitted {cur['count']} DATAC3 frames."

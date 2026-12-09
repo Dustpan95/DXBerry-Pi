@@ -28,7 +28,9 @@ async def exchange(st, rd, ctrl, data, tx, peer_rx, peer_tx, until, wait_for):
                        not st.report()["live"]["keyboard"]["unavailable"],time.monotonic()+65,"DATAC3 home channel")
         await act("file-broadcast",file=ident,seconds=120)
         async def recovered():
-            async for frame in kiss_frames(peer_rx):
+            async for command, frame in kiss_frames(peer_rx):
+                if command != 2:
+                    continue
                 receiver.feed(frame)
                 if local(other,{"action":"list"})["files"]:
                     return
@@ -39,7 +41,7 @@ async def exchange(st, rd, ctrl, data, tx, peer_rx, peer_tx, until, wait_for):
         await wait_for(lambda: not st.report()["live"]["transfers"]["running"],time.monotonic()+35,"end of broadcast")
         # Reverse the direction using the upstream encoder and the peer's own broadcast socket.
         for frame in codec.frames("Peer.txt",b"A public bulletin",1):
-            peer_tx.write(kiss_frame(frame))
+            peer_tx.write(kiss_frame(frame, command=2))
         await peer_tx.drain()
         await wait_for(lambda: any(r["name"]=="Peer.txt" and r["box"]=="received" for r in local(st,{"action":"list"})["files"]),
                        time.monotonic()+75,"gateway broadcast receive")
