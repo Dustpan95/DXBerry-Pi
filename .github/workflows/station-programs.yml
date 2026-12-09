@@ -28,10 +28,16 @@ jobs:
           ref: c4cc5eb25e1af55a6206d6f877fa422c63853e36
           path: sounddevice
           persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: drowe67/codec2
+          ref: 310777b1c6f1af0bc7c72f5b32f80f6fd9136962
+          path: codec2
+          persist-credentials: false
       - name: Build native FreeDATA with the upstream graphical client
         run: |
           docker run --rm -v "$PWD:/src" -w /src node:22-trixie \
-            bash -ec 'apt-get update -qq; apt-get install -y python3-cffi; git config --global --add safe.directory /src/upstream; git config --global --add safe.directory /src/sounddevice; build/freedata/package.sh upstream dist sounddevice'
+            bash -ec 'apt-get update -qq; apt-get install -y python3-cffi cmake; git config --global --add safe.directory /src/codec2; git config --global --add safe.directory /src/upstream; git config --global --add safe.directory /src/sounddevice; build/freedata/package.sh upstream dist sounddevice codec2'
       - name: Install the Debian ARM64 package in a clean station
         run: |
           docker build -t freedata-bench - <<'EOF'
