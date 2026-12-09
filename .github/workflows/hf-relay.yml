@@ -1,0 +1,35 @@
+name: HF relay bench
+on:
+  pull_request:
+    paths:
+      - 'tests/integration/hf-relay/**'
+      - '.github/workflows/hf-relay.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  packet-relay:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: mashu/hm
+          ref: 840838e347ef4da6dd13d6dcfe77d3894a3c112b
+          path: hm-source
+          persist-credentials: false
+      - name: Build the native station with its locked dependencies
+        working-directory: hm-source
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev pkg-config
+          cargo build --locked --bin hm
+      - name: Exchange a message across a three-station packet chain
+        run: |
+          sudo unshare --net bash -euc '
+            ip link set lo up
+            exec setpriv --reuid="$SUDO_UID" --regid="$SUDO_GID" --clear-groups python3 tests/integration/hf-relay/chain.py hm-source/target/debug/hm
+          '
