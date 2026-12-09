@@ -42,11 +42,12 @@ async def run(root, clean):
     async def stop(task):
         task.cancel()
         with contextlib.suppress(asyncio.CancelledError):
-            await task
+            await asyncio.wait_for(task, timeout=8)
 
     task=asyncio.create_task(desk.serve(port))
     try:
         state=await observe(active)
+        print("Managed receive monitor attached to the packet link.", flush=True)
         assert not state["transmit"] and state["identity"]==own_line
         await asyncio.to_thread(desk.operate,"trust",{"identity":peer.identity})
         try:
@@ -70,6 +71,7 @@ async def run(root, clean):
         assert state["transmit"] and not state["relay"] and state["identity"]==own_line
         assert peer.call in [s["station"] for s in state["trust"]["stations"]]
         mid=(await asyncio.to_thread(desk.operate,"send",{"to":peer.call,"text":"HF packet desk to independent station."}))["id"]
+        print("Two-way station accepted the outgoing message.", flush=True)
         def delivered():
             return any(m["id"]==mid and m["state"]=="Delivered" and m["verified"] for m in desk.operate("status",{})["messages"])
         await observe(delivered,230)

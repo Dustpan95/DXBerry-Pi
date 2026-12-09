@@ -123,7 +123,7 @@ class Desk:
                 if st["call"] != cfg["call"] or st["internet_peers"] or st["internet_listen"] or st["modem"]:
                     raise ValueError("Unexpected relay identity or network transport.")
                 out.update(running=True, connected=bool(st["radio"]), transmit=cfg["transmit"], relay=cfg["relay"],
-                           identity=st["trust_line"], heard=st["heard"][:64], messages=self.api("messages?limit=16"),
+                           identity=st["trust_line"], heard=st["heard"][:64], messages=self.api("messages?direction=all&limit=32"),
                            trust=self.api("trust"))
             return out
         cfg, _ = self.profile()
@@ -204,10 +204,11 @@ class Desk:
         child_wait = asyncio.create_task(child.wait())
         try:
             atomic(self.runtime / "port", str(http))
-            async with server:
-                await asyncio.wait([ended, child_wait], return_when=asyncio.FIRST_COMPLETED)
+            await asyncio.wait([ended, child_wait], return_when=asyncio.FIRST_COMPLETED)
             raise RuntimeError("HF packet connection or relay process closed. Check the modem and start again.")
         finally:
+            # Close both transports before waiting for accepted clients on Python 3.13.
+            server.close()
             (self.runtime / "port").unlink(missing_ok=True)
             air_out.close()
             if child.returncode is None:
@@ -219,6 +220,7 @@ class Desk:
                 with contextlib.suppress(ProcessLookupError):
                     child.kill()
                 await child_wait
+            await server.wait_closed()
 
 
 def main():
