@@ -96,7 +96,7 @@ def window(title,proc):
         if proc.poll() is not None: raise RuntimeError(f"{title} exited with {proc.returncode}")
         if title.lower() in sp.check_output(["xwininfo","-root","-tree"],text=True).lower():return
         time.sleep(.2)
-    raise TimeoutError(title+" window did not open")
+    raise TimeoutError(title+" window did not open: "+sp.check_output(["xwininfo","-root","-tree"],text=True)[-1800:])
 
 
 def screens(root):
@@ -119,7 +119,7 @@ def screens(root):
     finally:mail.terminate();mail.wait(8)
     fldigi=sp.Popen(["fldigi","--config-dir",str(root/"fldigi")+"/","--xmlrpc-server-port","19877"])
     hrrm=sp.Popen(["/opt/hrrm/bin/python","/upstream/hrrm/hrrm.py","--opmode=fldigi","--fldigi=127.0.0.1:19877","--listenonly=true"],cwd="/upstream/hrrm")
-    try:window("HRRM",hrrm)
+    try:window("Ham Radio Relay Messenger",hrrm)
     finally:
         for child in (hrrm,fldigi):child.terminate()
         for child in (hrrm,fldigi):

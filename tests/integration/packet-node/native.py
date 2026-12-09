@@ -69,9 +69,20 @@ async def trial(root):
                 cwd=area,stdin=asyncio.subprocess.DEVNULL,stdout=logs[-1],stderr=logs[-1]))
         print("Three native nodes started, opening operator terminals.",flush=True)
         a,aw=await login(18532)
+        b,bw=await login(18542)
         c,cw=await login(18552)
+        for _ in range(200):
+            if len(ports)==3: break
+            await asyncio.sleep(.1)
+        assert len(ports)==3, f"Only KISS stations {list(ports)} connected"
+        for w in (aw,bw,cw):
+            w.write(b"SENDNODES 1\r\n"); await w.drain()
+        await asyncio.sleep(2)
+        bw.write(b"SENDNODES 1\r\n"); await bw.drain()
         cw.write(b"BBS\r\n");await cw.drain()
         board=await read_until(c,b"[BPQ",25)
+        if b"enter your name" in board.lower():
+            cw.write(b"Station C\r\n");await cw.drain()
         print("Local bulletin board opened",board[-220:],flush=True)
         # Query the real node's directory until the remote destination has crossed the relay.
         for _ in range(35):
@@ -79,14 +90,14 @@ async def trial(root):
             try:
                 await read_until(a,b"K3CCC",5);break
             except TimeoutError:pass
-        else:raise RuntimeError("Node A did not learn the remote node via B")
+        else:raise RuntimeError(f"Node A did not learn C via B. KISS bytes delivered {received}")
         aw.write(b"C K3CCC-1\r\n");await aw.drain()
         connected=await read_until(a,b"Connected to",55)
         aw.write(b"INFO\r\n");await aw.drain()
         assert b"K3CCC" in (connected+await read_until(a,b"K3CCC",20)).upper()
         assert all(received)
         print("A reached C through the middle NET/ROM station. KISS bytes delivered:",received,flush=True)
-        aw.close();cw.close()
+        aw.close();bw.close();cw.close()
     except BaseException:
         for call in CALLS:
             f=root/call/"out"

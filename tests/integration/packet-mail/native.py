@@ -59,6 +59,10 @@ def trial(mode, root):
             if mode == "xara":
                 port = int(config["varahf"]["addr"].split(":")[1])
                 args = ["/opt/xara", *json.loads((home/"xara.json").read_text())]
+                # No ALSA hardware in this namespace. Name each side of the virtual cable explicitly.
+                args[args.index("--audio")+1] = "pulse"
+                args[args.index("--capture")+1] = env["PULSE_SOURCE"]
+                args[args.index("--playback")+1] = env["PULSE_SINK"]
             else:
                 port = 8312+i
                 config["agwpe"]["addr"] = "127.0.0.1:"+str(port)
