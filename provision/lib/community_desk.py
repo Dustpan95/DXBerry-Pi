@@ -53,7 +53,7 @@ def mesh_profile(station, peer, port, active, folder):
             "ardop":{"enabled":True,"host":"127.0.0.1","port":port},
             "security":{"enable_encryption":False,"key_hex":None},
             "tcp_mesh":{"server":{"enabled":False},"links":[]},
-            "routing":{"ogm_interval_seconds":600},
+            "routing":{"ogm_interval_seconds":600,"route_expiry_seconds":1200,"neighbor_expiry_seconds":610},
             "chat":{"node_mode":"full" if active else "monitor","sync":{"enabled":False,"auto_sync_on_new_peer":False},
                     "db_path":str(folder/"chat.sqlite"),"peers":{peer:{"nick":peer,"node_id_hex":peer.encode().ljust(8,b"\0")[:8].hex()}}}}
 

@@ -86,7 +86,7 @@ REQUIRED_FILES=(
   provision/lib/apps/linbpq.sh provision/lib/linbpq_desk.py
   provision/lib/webproxy.sh provision/lib/apps/pat.sh provision/templates/nginx-dxberry-auth-gate.conf provision/templates/nginx-dxberry-auth-endpoints.conf
   provision/templates/nginx-pat.conf provision/templates/dxberry-ardop@.service
-  provision/templates/dxberry-packet-mail@.service provision/lib/winlink_transport.py provision/bin/dxberry-winlink
+  provision/templates/dxberry-packet-mail@.service provision/templates/dxberry-xara-mail@.service provision/lib/winlink_transport.py provision/bin/dxberry-winlink
   provision/bin/dxberry-logbook provision/lib/logbook.sh provision/lib/apps/wavelog.sh provision/templates/nginx-wavelog.conf
   provision/templates/dxberry-logbridge.service provision/templates/dxberry-logbook-flush.service provision/templates/dxberry-logbook-flush.timer
   provision/bin/dxberry-vnc provision/lib/native-vnc.py provision/bin/dxberry-automation provision/lib/automation.py provision/templates/dxberry-automation@.service provision/bin/dxberry-vnc-generator provision/templates/dxberry-native-vnc@.service

@@ -453,7 +453,7 @@ dxb_screen_prepare() {
   for u in $(_dxb_screen_companions "$a" "$r"); do
     if ! "$DXB_SYSTEMCTL" start "$u"; then
       dxb_warn "$s: could not start $u"
-      [[ $a != mercurygw && $u != dxberry-packet-mail@* ]] || return 6
+      [[ $a != mercurygw && $u != dxberry-packet-mail@* && $u != dxberry-xara-mail@* ]] || return 6
     fi
   done
   # rigctld (model 4) depends on flrig, not the other way round: flrig never waits for it

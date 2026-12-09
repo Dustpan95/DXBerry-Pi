@@ -9,6 +9,18 @@ the browser or connect a VNC viewer to its desktop.
 
 Host a native Mercury HF gateway with a bulletin board, a two-way keyboard console and optional calling-channel visits. Call a station or join an incoming bulletin-board contact from the web page while the same modem holds the radio. The gateway records DATAC16 announcements, tests links on operator request, and exports measurements. [Mercury gateway setup](docs/mercury-gateway.md)
 
+## Operating desks
+
+| To operate | Open | Operator guide |
+| --- | --- | --- |
+| Mercury gateway, keyboard or files | Radio Desk → Mercury Gateway | [Connections and bulletin board](docs/mercury-gateway.md) · [Directed and broadcast files](docs/mercury-station-files.md) |
+| Winlink mail | Programs → Pat → Winlink Mail | [Mailbox and drafts](docs/winlink-mail.md) · [Radio modems](docs/winlink-modems.md) · [Internet exchange and RMS directory](docs/winlink-internet.md) |
+| Radio handoffs and scheduled mail | Modems → Assignment queue and mail schedule | [Station operations](docs/station-operations.md) |
+| RTTY, MFSK pictures or weatherfax | Radio Desk → fldigi → Digital operating desk | [Operating controls](docs/fldigi-operating-desk.md) · [QSO logging, profiles and chart schedules](docs/fldigi-operating-profiles.md) |
+| Aircraft HFDL, digital shortwave or satellite imagery | Programs → Receiver settings | [Live reception and recorded I/Q](docs/receive-station.md) |
+| HF packet, routing and relay mail | Programs → choose the peer’s protocol | [LinBPQ](docs/linbpq-station.md) · [HF Relay Messenger](docs/hf-relay.md) · [JS8Mail, HRRM and ARDOP Mesh](docs/community-relays.md) |
+| Software PACTOR and Robust Packet | Programs → Experimental HF modems | [Modems, supported connections and bench operation](docs/experimental-hf-modems.md) |
+
 ## Quick start
 
 1. Download `DXBerry-Pi-<version>-rpi234-arm64.img.xz` from the Releases page (Raspberry Pi 2/3/4, 64-bit).

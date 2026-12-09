@@ -1,0 +1,30 @@
+name: Native XARA Winlink exchange
+on:
+  pull_request:
+    paths: ['.github/workflows/xara-mail.yml', 'build/build-xara-kit.sh', 'provision/lib/winlink_transport.py', 'provision/lib/apps/pat.sh', 'provision/templates/dxberry-xara-mail@.service', 'tests/integration/packet-mail/**']
+  push:
+    branches: [main]
+    paths: ['.github/workflows/xara-mail.yml', 'build/build-xara-kit.sh', 'provision/lib/winlink_transport.py', 'tests/integration/packet-mail/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  exchange:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build the station's pinned native XARA modem
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y libasound2-dev libpulse-dev
+          build/build-xara-kit.sh "$RUNNER_TEMP/xara.zip"
+          unzip -p "$RUNNER_TEMP/xara.zip" xara > "$RUNNER_TEMP/xara"
+          chmod 755 "$RUNNER_TEMP/xara"
+      - name: Transfer a binary attachment over two XARA modems and compare the received mailbox
+        run: |
+          docker build -f tests/integration/packet-mail/Dockerfile -t xara-mail .
+          docker run --rm --init --network none --cap-drop ALL --security-opt=no-new-privileges \
+            -v "$PWD:/source:ro" -v "$RUNNER_TEMP/xara:/opt/xara:ro" xara-mail xara

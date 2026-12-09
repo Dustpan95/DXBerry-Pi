@@ -7,7 +7,7 @@ import re
 import sys
 import tempfile
 
-MODES = ("ardop", "packet300", "packet1200", "agwpe", "varahf", "varafm", "pactor", "kenwood")
+MODES = ("ardop", "packet300", "packet1200", "agwpe", "xara", "varahf", "varafm", "pactor", "kenwood")
 DEFAULT = {"mode": "ardop"}
 
 
@@ -43,7 +43,7 @@ def profile(data):
         result["endpoint"] = endpoint(data.get("endpoint"))
     if mode == "agwpe":
         result["channel"] = choice(data.get("channel", 0), range(4), "AGWPE radio port")
-    if mode == "varahf":
+    if mode in ("xara", "varahf"):
         result["bandwidth"] = choice(data.get("bandwidth", 500), (500, 2300, 2750), "HF bandwidth")
     if mode in ("pactor", "kenwood"):
         path = data.get("path")
@@ -99,6 +99,23 @@ def prepare(settings, canonical, folder, runtime, wiring):
             lines.extend(("AGWPORT 8312", "KISSPORT 0"))
             atomic(runtime / "direwolf.conf", "\n".join(lines) + "\n")
         native["agwpe"] = {"addr": addr, "radio_port": channel}
+    elif mode == "xara":
+        slot = choice(wiring["index"], range(34), "radio slot")
+        port = 21500 + slot*2
+        method, device = wiring["ptt"], wiring["device"]
+        if method not in ("cat", "vox"):
+            raise ValueError("Choose a working PTT method in the radio profile.")
+        ptt = "vox"
+        if method == "cat":
+            if not re.fullmatch(r"127[.]0[.]0[.]1:[0-9]{1,5}", wiring["rigctld"]):
+                raise ValueError("The station CAT service is unavailable.")
+            ptt = "rigctld:" + wiring["rigctld"]
+        bandwidth = settings["bandwidth"]
+        native["varahf"] = dict(addr=f"127.0.0.1:{port}", rig="", ptt_ctrl=False, bandwidth=bandwidth)
+        flags = ["--call", call, "--hf", str(bandwidth), "--audio", "alsa", "--capture", device,
+                 "--playback", device, "--radio", "--ptt", ptt, "--addr", "127.0.0.1",
+                 "--port", str(port), "--kiss-port", str(21600+slot)]
+        atomic(runtime/"xara.json", json.dumps(flags))
     elif mode in ("varahf", "varafm"):
         native[mode] = {"addr": settings["endpoint"], "rig": "", "ptt_ctrl": False}
         if mode == "varahf":
@@ -115,6 +132,11 @@ def prepare(settings, canonical, folder, runtime, wiring):
 def main():
     action, file = sys.argv[1:3]
     path = Path(file)
+    if action == "xara-run":
+        if os.geteuid() == 0:
+            raise ValueError("The XARA mail modem requires the station application account.")
+        binary = "/opt/dxberry-apps/xara/xara"
+        os.execv(binary, [binary, *json.loads(path.read_text())])
     if action == "save":
         value = profile(json.load(sys.stdin))
         atomic(path, json.dumps(value) + "\n", 0o644)

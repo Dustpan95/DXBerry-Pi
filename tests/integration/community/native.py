@@ -39,6 +39,9 @@ def routes():
             callbacks[n]=callback
             return Air(n)
         nodes[n]=MeshNode(cfg,link,lambda origin,dest,seq,body,n=n:received.append((n,body)))
+    # Let each station advertise on its local link before sending routed traffic.
+    for i,node in nodes.items():
+        Air(i).send(node._build_ogm_payload())
     payload=b"HF relay delivery"
     nodes[0].send_application_data(b"K3CCC\0\0\0",payload)
     assert received.count((2,payload))==1,received

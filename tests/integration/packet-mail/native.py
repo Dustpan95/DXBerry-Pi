@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import socket
 import subprocess as sp
+import sys
 import tempfile
 import time
 
@@ -23,7 +24,8 @@ def port_ready(port, proc):
     raise RuntimeError(f"Port {port} did not open")
 
 
-def trial(rate, root):
+def trial(mode, root):
+    transport = "varahf" if mode=="xara" else "ax25"
     root.mkdir()
     calls = ["W1XYZ", "K2ABC"]
     environments, boxes = [], []
@@ -50,20 +52,25 @@ def trial(rate, root):
             (box/"archive").mkdir(parents=True)
             (box/"archive/EXISTING.b2f").write_bytes(b"Mid: EXISTING\r\nFrom: K2ABC\r\nTo: W1XYZ\r\nSubject: Earlier\r\nBody: 4\r\n\r\ntest\r\n")
             boxes.append(box)
-            mode = "packet"+str(rate)
             folder = home/"profiles"
-            prepare({"mode":mode}, cfg, folder, home, {"device":"pulse","rigctld":"","ptt":"vox"})
+            prepare({"mode":mode,"bandwidth":500}, cfg, folder, home,
+                    {"device":"pulse","rigctld":"","ptt":"vox","index":i})
             config = json.loads((folder/(mode+".json")).read_text())
-            port = 8312 + i
-            config["agwpe"]["addr"] = "127.0.0.1:"+str(port)
+            if mode == "xara":
+                port = int(config["varahf"]["addr"].split(":")[1])
+                args = ["/opt/xara", *json.loads((home/"xara.json").read_text())]
+            else:
+                port = 8312+i
+                config["agwpe"]["addr"] = "127.0.0.1:"+str(port)
+                path = home/"direwolf.conf"
+                path.write_text(path.read_text().replace("AGWPORT 8312", "AGWPORT "+str(port)))
+                args = ["direwolf","-t","0","-c",str(path)]
             dest = home/".config/pat/config.json"
             dest.parent.mkdir(parents=True)
             dest.write_text(json.dumps(config))
-            path = home/"direwolf.conf"
-            path.write_text(path.read_text().replace("AGWPORT 8312", "AGWPORT "+str(port)))
-            dw = spawn(["direwolf","-t","0","-c",str(path)], env)
-            port_ready(port, dw)
-        peer = spawn(["pat","--listen","ax25","http","--addr","127.0.0.1:18500"], environments[1])
+            modem = spawn(args, env)
+            port_ready(port, modem)
+        peer = spawn(["pat","--listen",transport,"http","--addr","127.0.0.1:18500"], environments[1])
         port_ready(18500, peer)
         time.sleep(2)
         payload = bytes(range(256))
@@ -72,10 +79,10 @@ def trial(rate, root):
         sp.run(["pat","compose","--attachment",str(file),"--p2p-only","--subject","Packet delivery","--",calls[1]],
                input=b"Packet mail bench\n", env=environments[0], check=True, timeout=15)
         msg, = (boxes[0]/"out").glob("*.b2f")
-        sp.run(["pat","connect","ax25:///"+calls[1]+"?p2p=true"], env=environments[0], check=True, timeout=170)
+        sp.run(["pat","connect",transport+":///"+calls[1]+"?p2p=true"], env=environments[0], check=True, timeout=170)
         assert payload in (boxes[1]/"in"/msg.name).read_bytes()
         assert (boxes[0]/"sent"/msg.name).exists() and not msg.exists()
-        print(f"{rate} baud: native Pat received matching binary attachment", flush=True)
+        print(f"{mode}: native Pat received matching binary attachment", flush=True)
 
 
 with tempfile.TemporaryDirectory() as tmp:
@@ -84,5 +91,5 @@ with tempfile.TemporaryDirectory() as tmp:
     sp.run(["pulseaudio","--start","--exit-idle-time=-1"], check=True)
     for i in range(2):
         sp.run(["pactl","load-module","module-null-sink","sink_name=station"+str(i)], check=True)
-    for rate in (1200, 300):
-        trial(rate, root/str(rate))
+    for mode in sys.argv[1:] or ("packet1200", "packet300"):
+        trial(mode, root/mode)

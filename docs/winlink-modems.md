@@ -4,7 +4,9 @@ Open **Programs → Pat → Winlink Mail → Modem settings**. Choose the radio 
 
 | Selection | What the station uses | Transport in Pat |
 | --- | --- | --- |
-| ARDOP | DXBerry's local ARDOP modem and the assigned radio | ARDOP |
+| XARA HF | The native modem shipped for ARM64, the selected bandwidth and the radio profile’s sound card and PTT | VARA HF |
+| ARDOP | DXBerry's local ARDOP modem and the assigned radio | XARA HF | The native modem shipped for ARM64, the selected bandwidth and the radio profile’s sound card and PTT | VARA HF |
+| ARDOP |
 | HF / VHF packet | A dedicated Dire Wolf instance using the assigned sound card, PTT and 300 or 1200 baud | AX.25 |
 | External AGWPE | The configured modem address and zero-based radio port | AX.25 |
 | External HF modem / VARA FM | An operator-managed modem with the matching host protocol and its own PTT. The adjacent data port must be reachable. | VARA HF / VARA FM |

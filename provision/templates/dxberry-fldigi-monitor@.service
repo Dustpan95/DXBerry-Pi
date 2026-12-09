@@ -1,7 +1,5 @@
 [Unit]
 Description=DXBerry fldigi bulletin archive for session %i
-After=dxberry-screen@%i.service
-BindsTo=dxberry-screen@%i.service
 StopPropagatedFrom=dxberry-screen@%i.service
 
 [Service]
