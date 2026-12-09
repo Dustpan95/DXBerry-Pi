@@ -125,7 +125,7 @@ def run(exe, directory, resources):
 
 
 if __name__ == "__main__":
-    if {p.name for p in pathlib.Path("/sys/class/net").iterdir()} != {"lo"}:
+    if {name for _, name in socket.if_nameindex()} != {"lo"}:
         raise SystemExit("Run in an isolated network namespace with only loopback.")
     with tempfile.TemporaryDirectory() as root, contextlib.ExitStack() as clean:
         run(str(pathlib.Path(sys.argv[1]).resolve()), pathlib.Path(root), clean)
