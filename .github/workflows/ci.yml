@@ -436,6 +436,15 @@ jobs:
         run: docker build -t dxberry-webproxy -f tests/integration/Dockerfile.webproxy tests/integration
       - name: Test Pat routing and authentication without network or radio devices
         run: docker run --rm --network none -v "$PWD:/repo:ro" dxberry-webproxy
+  packet-mail:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the native packet modem and mail fixture
+        run: docker build -f tests/integration/packet-mail/Dockerfile -t dxberry-packet-mail .
+      - name: Exchange binary mail over two acoustically coupled Dire Wolf modems
+        run: docker run --rm --network none --cap-drop ALL --security-opt=no-new-privileges -v "$PWD:/source:ro" dxberry-packet-mail
   pat-application:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -460,6 +469,7 @@ jobs:
             -e PYTHONDONTWRITEBYTECODE=1 dxberry-pat-application bash -ec '
               dpkg-deb -x /pkg/pat_1.0.1_linux_amd64.deb /tmp/pkg
               export PATH=/tmp/pkg/usr/bin:$PATH
+              python3 tests/integration/test-winlink-transport.py
               python3 tests/integration/test-winlink-mail.py
               python3 tests/integration/test-winlink-network.py'
       - name: Exercise actual idle application without network or radio devices

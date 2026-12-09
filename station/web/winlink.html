@@ -2,7 +2,22 @@
 <title>Winlink Mail · DXBerry</title><link rel="stylesheet" href="/dxberry.css"><link rel="stylesheet" href="/winlink.css"></head><body>
 <main class="maildesk"><header><a href="/#programs">Programs</a><h1>Winlink Mail <small id="call"></small></h1>
 <div class="mail-actions"><button class="btn primary" id="compose">Compose</button><button class="btn" id="refresh">Refresh</button>
-<button class="btn" id="open-account">Account</button><a class="btn" id="transport" href="/#dashboard">Assign a radio</a></div><div class="actions" id="mercury-radios"></div><p id="connection"></p></header>
+<button class="btn" id="open-modem">Modem settings</button><button class="btn" id="open-account">Account</button><a class="btn" id="transport" href="/#dashboard">Assign a radio</a></div><div class="actions" id="mercury-radios"></div><p id="connection"></p></header>
+<form id="modem-form" class="card" hidden><h2>Winlink modem settings</h2>
+<label>Radio<select id="modem-radio"></select></label>
+<label>Modem<select id="modem-type">
+<option value="ardop">ARDOP · local sound card</option><option value="packet300">HF packet · Dire Wolf 300 baud</option>
+<option value="packet1200">VHF packet · Dire Wolf 1200 baud</option><option value="agwpe">Packet · external AGWPE TNC</option>
+<option value="varahf">HF modem · external VARA host interface</option><option value="varafm">VARA FM · external modem</option>
+<option value="pactor">PACTOR · serial SCS controller</option><option value="kenwood">Packet · Kenwood serial TNC</option></select></label>
+<label id="endpoint-row">Modem address and command port<input id="modem-endpoint" placeholder="modem.local:8300" maxlength="255"></label>
+<label id="channel-row">AGWPE radio port<input type="number" id="modem-channel" value="0" min="0" max="3"></label>
+<label id="width-row">Modem bandwidth<select id="modem-width"><option>500</option><option>2300</option><option>2750</option></select></label>
+<label id="path-row">Controller device<input id="modem-path" placeholder="/dev/serial/by-id/…" maxlength="240"></label>
+<label id="baud-row">Serial speed<select id="modem-baud"><option>1200</option><option>2400</option><option>4800</option><option>9600</option><option>19200</option><option>38400</option><option>57600</option><option>115200</option></select></label>
+<label id="air-row">On-air packet rate<select id="modem-air"><option>1200</option><option>9600</option></select></label>
+<p id="modem-hint"></p><div class="mail-actions"><button id="modem-save" class="btn primary">Save for next session</button><button type="button" class="btn" id="close-modem">Close</button></div>
+<p id="modem-status" role="status"></p></form>
 <details class="card" id="netmail"><summary>Internet exchange and gateway directory</summary>
 <h2>Winlink over Internet</h2><p>Send queued network mail and check the inbox through Winlink CMS. The radio can continue its current assignment.</p>
 <button class="btn primary" id="net-start">Send and receive via Internet</button> <button class="btn" id="net-cancel" disabled>Cancel exchange</button>
@@ -28,4 +43,4 @@
 <label>Subject <input id="topic" required maxlength="128"></label><label>Message <textarea id="body" rows="9" required maxlength="24576"></textarea></label>
 <div class="mail-actions"><button id="queue" class="btn primary">Queue in outbox</button><button class="btn" id="save" type="button">Save draft</button><button id="close" type="button" class="btn">Save &amp; close</button></div>
 <p>Queuing saves the message to Pat. Start an exchange when you are ready to send it.</p></form>
-</main><script src="/app.js"></script><script src="/winlink.js"></script><script src="/winlink-network.js"></script></body></html>
+</main><script src="/app.js"></script><script src="/winlink.js"></script><script src="/winlink-modem.js"></script><script src="/winlink-network.js"></script></body></html>

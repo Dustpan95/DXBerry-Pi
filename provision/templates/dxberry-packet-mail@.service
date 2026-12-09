@@ -1,0 +1,21 @@
+[Unit]
+Description=DXBerry-Pi connected packet modem for %i
+StopPropagatedFrom=dxberry-screen@%i.service
+After=dxberry-radio-hotplug.service
+StartLimitIntervalSec=60
+StartLimitBurst=3
+
+[Service]
+User=dxbapps
+Group=dxbapps
+SupplementaryGroups=audio
+ExecStart=/usr/bin/direwolf -t 0 -c /run/dxberry/sessions/%i.d/direwolf.conf
+IPAddressDeny=any
+IPAddressAllow=localhost
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectControlGroups=yes
