@@ -18,6 +18,15 @@
 <label id="air-row">On-air packet rate<select id="modem-air"><option>1200</option><option>9600</option></select></label>
 <p id="modem-hint"></p><div class="mail-actions"><button id="modem-save" class="btn primary">Save for next session</button><button type="button" class="btn" id="close-modem">Close</button></div>
 <p id="modem-status" role="status"></p></form>
+<details class="card" id="netmail"><summary>Internet exchange and gateway directory</summary>
+<h2>Winlink over Internet</h2><p>Send queued network mail and check the inbox through Winlink CMS. The radio can continue its current assignment.</p>
+<button class="btn primary" id="net-start">Send and receive via Internet</button> <button class="btn" id="net-cancel" disabled>Cancel exchange</button>
+<ul id="net-history"></ul><h2>RMS directory</h2>
+<form id="rms-find"><label>Callsign, grid or mode<input id="rms-query" maxlength="40"></label>
+<label>Service<select id="rms-service"><option value="">All</option><option>PUBLIC</option><option>MERCURY</option></select></label>
+<button class="btn">Search saved directory</button> <button type="button" class="btn" id="rms-refresh">Update from Winlink</button></form>
+<p id="rms-age"></p><div id="rms-results"></div><button class="btn" id="rms-prev" disabled>Previous</button> <button class="btn" id="rms-next" disabled>Next</button>
+<p role="status" id="net-status"></p></details>
 <form id="account-form" class="card" hidden><h2>Winlink account</h2>
 <label>Account callsign<input id="account-call" required maxlength="12" autocomplete="off" autocapitalize="characters"></label>
 <label>Secure login password<input id="account-password" type="password" maxlength="128" autocomplete="new-password"></label>
@@ -34,4 +43,4 @@
 <label>Subject <input id="topic" required maxlength="128"></label><label>Message <textarea id="body" rows="9" required maxlength="24576"></textarea></label>
 <div class="mail-actions"><button id="queue" class="btn primary">Queue in outbox</button><button class="btn" id="save" type="button">Save draft</button><button id="close" type="button" class="btn">Save &amp; close</button></div>
 <p>Queuing saves the message to Pat. Start an exchange when you are ready to send it.</p></form>
-</main><script src="/app.js"></script><script src="/winlink.js"></script><script src="/winlink-modem.js"></script></body></html>
+</main><script src="/app.js"></script><script src="/winlink.js"></script><script src="/winlink-modem.js"></script><script src="/winlink-network.js"></script></body></html>

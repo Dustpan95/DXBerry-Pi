@@ -1,0 +1,21 @@
+[Unit]
+Description=DXBerry operator-requested Winlink Internet mail exchange
+After=network.target
+[Service]
+Type=exec
+User=dxbapps
+Group=dxbapps
+Environment=HOME=/var/lib/dxberry-apps
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/usr/bin/python3 /opt/dxberry/lib/winlink_network.py exchange
+PrivateDevices=yes
+PrivateTmp=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/dxberry-apps
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RuntimeMaxSec=240
+TimeoutStopSec=8
+KillMode=mixed
+UMask=0077
