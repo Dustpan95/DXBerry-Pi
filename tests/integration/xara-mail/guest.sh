@@ -6,6 +6,7 @@ finish() {
   if (( rc == 0 )); then echo DXB_XARA_MAIL_PASS; else echo "XARA mail guest failed ($rc)"; fi
   sync
   echo o >/proc/sysrq-trigger
+  exec sleep infinity
 }
 trap finish EXIT
 mountpoint -q /proc || mount -t proc proc /proc

@@ -14,7 +14,9 @@
 | Inspect modem assignments | Menu → Modems | The station checks ownership under its radio lock when a free-radio start is requested. The phone browser test covers occupied radios, confirmation and cancellation. |
 | Exchange messages across HF packet relays | Programs → HF Relay Messenger → Relay desk | Three native hm-net stations exchanged KISS frames with the middle station providing the only route. A signed destination receipt survived a relay restart. The operating path uses the existing HF packet modem. |
 
-The following sections describe the wider roadmap. External PACTOR controllers, software PACTOR, Robust Packet, FreeDATA, Mercury multicast file delivery in the gateway, and additional broadcast/SDR applications each require their own transport or decoder acceptance test before appearing as supported integrations.
+The remaining sections record the original proposal. Use the [current operating desks](../../README.md#operating-desks) for installation, compatibility and operating instructions. The release includes dedicated desks for modem assignments, scheduled mail, experimental HF engines, relay applications and independent receivers.
+
+The isolated ARM64 checks cover a Pat mail attachment between two native XARA modems, Mercury broadcast and directed files, a three-node LinBPQ routed terminal session and two ARDOP modems exchanging a mesh frame. The receiver checks exercise OpenWebRX and SatDump without requiring station hardware. External modem controllers, broadcast reception at a given site and over-the-air performance require appropriate equipment and peers.
 
 An operator should be able to read mail, look at a received weather chart, or prepare a message while the radio continues serving a caller. Opening a page is a local action. The interface should name the radio, frequency and effect on the current service at the point where the operator chooses to listen, call, tune or transmit.
 

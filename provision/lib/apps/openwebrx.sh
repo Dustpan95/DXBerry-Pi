@@ -42,6 +42,24 @@ app_openwebrx_prepare_source() {
   dxb_write_if_changed "$dir/dxberry.conf" "$cfg" 644 || [[ $(< "$dir/dxberry.conf") == "$cfg" ]] || return 6
   dxb_write_if_changed "$apt/preferences.d/dxberry-openwebrx" "$pin" 644 || [[ $(< "$apt/preferences.d/dxberry-openwebrx") == "$pin" ]] || return 6
   dxb_write_if_changed "$apt/sources.list.d/dxberry-openwebrx.list" "$source" 644 || [[ $(< "$apt/sources.list.d/dxberry-openwebrx.list") == "$source" ]] || return 6
+  if [[ $(dpkg-query -W -f='${Status}' openwebrx 2>/dev/null) != 'install ok installed' ]]; then
+    # The Debian maintainer script enables and starts the receiver on first install.
+    # Keep it idle until the operator selects an SDR. A failed install can retry.
+    local guard
+    guard=$(_openwebrx_install_guard)
+    mkdir -p "$(dirname "$guard")" || return 6
+    cfg=$(printf '[Unit]\nConditionPathExists=!%s' "$guard")
+    dxb_write_if_changed "$guard" "$cfg" 644 || [[ $(< "$guard") == "$cfg" ]] || return 6
+  fi
 }
-app_openwebrx_install_extra() { dxb_webproxy_install && dxb_webproxy_site openwebrx; }
+_openwebrx_install_guard() { printf '%s/openwebrx.service.d/70-dxberry-install.conf\n' "${DXB_SYSTEMD_DIR:-/etc/systemd/system}"; }
+_openwebrx_finish_install() {
+  local guard
+  guard=$(_openwebrx_install_guard)
+  [[ -f $guard ]] || return 0
+  "${DXB_SYSTEMCTL:-systemctl}" disable openwebrx.service || return 6
+  rm -f "$guard" || return 6
+  "${DXB_SYSTEMCTL:-systemctl}" daemon-reload
+}
+app_openwebrx_install_extra() { _openwebrx_finish_install && dxb_webproxy_install && dxb_webproxy_site openwebrx; }
 app_openwebrx_remove_extra() { dxb_webproxy_site_remove openwebrx; }

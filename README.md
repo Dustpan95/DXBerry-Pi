@@ -19,6 +19,9 @@ Host a native Mercury HF gateway with a bulletin board, a two-way keyboard conso
 | RTTY, MFSK pictures or weatherfax | Radio Desk → fldigi → Digital operating desk | [Operating controls](docs/fldigi-operating-desk.md) · [QSO logging, profiles and chart schedules](docs/fldigi-operating-profiles.md) |
 | Aircraft HFDL, digital shortwave or satellite imagery | Programs → Receiver settings | [Live reception and recorded I/Q](docs/receive-station.md) |
 | HF packet, routing and relay mail | Programs → choose the peer’s protocol | [LinBPQ](docs/linbpq-station.md) · [HF Relay Messenger](docs/hf-relay.md) · [JS8Mail, HRRM and ARDOP Mesh](docs/community-relays.md) |
+| FreeDATA messaging and file transfer | Programs → FreeDATA | [FreeDATA station setup](docs/freedata.md) |
+| Digital voice | Programs → FreeDV | [Voice setup and operating controls](docs/freedv.md) |
+| VarAC keyboard contacts | Programs → VarAC with native XARA HF | [Radio profile and modem selection](docs/modems.md) |
 | Software PACTOR and Robust Packet | Programs → Experimental HF modems | [Modems, supported connections and bench operation](docs/experimental-hf-modems.md) |
 
 ## Quick start
@@ -214,7 +217,7 @@ Current release notes and image checksums are on [GitHub Releases](https://githu
 
 ## HF chat and packet experiments
 
-Under **Programs**, install the program you want. On the FT-991 radio card, use
+Under **Programs**, install the program you want. On the assigned radio’s card, use
 **Switch program**, choose the program, then open its window. In the phone viewer,
 slide one finger to move the pointer, tap to click, or hold and slide to drag.
 Pinch or tap **+** and **−** to zoom, pan with two fingers, and tap the percentage to fit the whole desktop. Tap a field in the program, then **Keyboard** to type. Returning to the viewer after switching apps reconnects to the program on the Pi.

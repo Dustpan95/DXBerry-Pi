@@ -1,6 +1,21 @@
 #!/bin/bash
 set -euo pipefail
 export PYTHONDONTWRITEBYTECODE=1
+source /opt/dxberry/lib/apps/openwebrx.sh
+guard=$(_openwebrx_install_guard)
+grep -Fx "ConditionPathExists=!$guard" "$guard"
+# An offline Debian root has no running systemd manager. Its native systemctl
+# still operates on the real enablement links created during package install.
+receiver_systemctl() {
+  if [[ $1 == daemon-reload ]]; then return 0; fi
+  systemctl "$@"
+}
+DXB_SYSTEMCTL=receiver_systemctl _openwebrx_finish_install
+test ! -e "$guard"
+if systemctl is-enabled --quiet openwebrx.service; then exit 1; fi
+systemctl enable openwebrx.service
+DXB_SYSTEMCTL=receiver_systemctl _openwebrx_finish_install
+systemctl is-enabled --quiet openwebrx.service
 runuser -u openwebrx -- python3 - <<'PY'
 from owrx.config.core import CoreConfig
 from owrx.feature import FeatureDetector

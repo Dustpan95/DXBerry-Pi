@@ -12,7 +12,7 @@ from receiver_recordings import CHUNK, operate
 
 class Recordings(unittest.TestCase):
     def test_riverhead_recorded_ground_station(self):
-        raw = Path("/tmp/riverhead.i16").read_bytes()
+        raw = Path("/opt/riverhead.i16").read_bytes()
         with tempfile.TemporaryDirectory() as td:
             def run(action, **kw):
                 return operate(Path(td),"hfdl",{"action":action,**kw})

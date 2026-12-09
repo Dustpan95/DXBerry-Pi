@@ -715,11 +715,20 @@ test_modem_inventory_uses_engines_independently_of_clients() (
   echo 1.1 > "$DXB_APPS_OPT/ardop/VERSION"
   touch "$DXB_APPS_OPT/ardop/ardopcf"
   chmod +x "$DXB_APPS_OPT/ardop/ardopcf"
+  mkdir -p "$DXB_APPS_OPT/meshardop"
+  echo 2.0 > "$DXB_APPS_OPT/meshardop/VERSION"
   echo 9 > "$DXB_APPS_OPT/xara/VERSION"
   local info
   info=$(AP_INSTALLED='pat mercury-ui direwolf=1.7' DXB_FAKE_EUID=0 "$DXB_ROOT/provision/bin/dxberry-app" modems --json) || { _fail "could not read engine inventory"; return; }
   assert_eq "$(jq -r '.[]|select(.id=="mercury")|.installed' <<< "$info")" false
   assert_eq "$(jq -r '.[]|select(.id=="ardop")|[.installed,.version]|@tsv' <<< "$info")" $'true\t1.1'
+  assert_eq "$(jq -r '.[]|select(.id=="meshardop")|.installed' <<< "$info")" false
+  rm "$DXB_APPS_OPT/ardop/ardopcf"
+  touch "$DXB_APPS_OPT/meshardop/ardopcf"
+  chmod +x "$DXB_APPS_OPT/meshardop/ardopcf"
+  info=$(AP_INSTALLED='pat mercury-ui direwolf=1.7' DXB_FAKE_EUID=0 "$DXB_ROOT/provision/bin/dxberry-app" modems --json) || return 1
+  assert_eq "$(jq -r '.[]|select(.id=="ardop")|.installed' <<< "$info")" false
+  assert_eq "$(jq -r '.[]|select(.id=="meshardop")|[.installed,.version]|@tsv' <<< "$info")" $'true\t2.0'
   assert_eq "$(jq -r '.[]|select(.id=="xara")|.installed' <<< "$info")" false
   assert_eq "$(jq -r '.[]|select(.id=="packet")|.version' <<< "$info")" 1.7
   assert_not_contains "$(cat "$TEST_TMP/calls")" "systemctl start"

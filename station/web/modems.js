@@ -3,7 +3,8 @@
 const modemDesk = {radio:"", engines:null, loading:false, at:0, error:""};
 const MODEM_APPS = [
   {id:"mercury", label:"Mercury HF", apps:[["mercurygw","Gateway, keyboard and Winlink"],["mercury","Mercury desktop"]]},
-  {id:"ardop", label:"ARDOP", apps:[["pat","Winlink Mail"],["ardopmesh","ARDOP Mesh Chat"]]},
+  {id:"ardop", label:"ARDOP", apps:[["pat","Winlink Mail"]]},
+  {id:"meshardop", label:"ARDOP mesh modem", apps:[["ardopmesh","ARDOP Mesh Chat"]]},
   {id:"xara", label:"XARA HF", apps:[["varac","VarAC"],["xara","Receive monitor"]]},
   {id:"packet", label:"Dire Wolf", apps:[["hfpacket","HF APRS and AX.25 packet"],["linbpq","LinBPQ packet node and bulletin board"]]},
   {id:"freedata", label:"FreeDATA", apps:[["freedata","Messaging and files"]]},

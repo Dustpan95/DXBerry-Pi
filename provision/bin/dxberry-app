@@ -254,9 +254,11 @@ cmd_session() {
 
 # Package state is read independently from the front end that uses the modem.
 cmd_modems() {
-  local ardop xara mercury packet freedata hfmodem js8call fldigi ardop_installed=false
+  local ardop meshardop xara mercury packet freedata hfmodem js8call fldigi ardop_installed=false mesh_installed=false
   [[ ! -x $DXB_APPS_OPT/ardop/ardopcf ]] || ardop_installed=true
   ardop=$(_dxb_apps_opt_version ardop)
+  [[ ! -x $DXB_APPS_OPT/meshardop/ardopcf ]] || mesh_installed=true
+  meshardop=$(_dxb_apps_opt_version meshardop)
   xara=$(_dxb_apps_opt_version xara)
   mercury=$(_dxb_apps_dpkg_version mercury)
   packet=$(_dxb_apps_dpkg_version direwolf)
@@ -265,10 +267,10 @@ cmd_modems() {
   js8call=$(dxb_apps_version js8call)
   fldigi=$(_dxb_apps_dpkg_version fldigi)
   local data
-  data=$(jq -cn --arg f "$freedata" --arg h "$hfmodem" --arg j "$js8call" --arg d "$fldigi" --arg a "$ardop" --argjson ai "$ardop_installed" --arg x "$xara" --arg m "$mercury" --arg p "$packet" \
+  data=$(jq -cn --arg f "$freedata" --arg h "$hfmodem" --arg j "$js8call" --arg d "$fldigi" --arg a "$ardop" --arg ma "$meshardop" --argjson mi "$mesh_installed" --argjson ai "$ardop_installed" --arg x "$xara" --arg m "$mercury" --arg p "$packet" \
     --argjson xi "$(if [[ -x $DXB_APPS_OPT/xara/xara ]]; then echo true; else echo false; fi)" '
     def entry($id;$version;$installed): {id:$id,version:(if $version=="" then null else $version end),installed:$installed};
-    [entry("mercury";$m;($m!="")),entry("ardop";$a;$ai),entry("xara";$x;$xi),entry("packet";$p;($p!="")),
+    [entry("mercury";$m;($m!="")),entry("ardop";$a;$ai),entry("meshardop";$ma;$mi),entry("xara";$x;$xi),entry("packet";$p;($p!="")),
      entry("freedata";$f;($f!="")),entry("hfmodem";$h;($h!="")),entry("js8call";$j;($j!="")),entry("fldigi";$d;($d!=""))]') || return 6
   if (( JSON )); then printf '%s\n' "$data"; else jq -r '.[] | [.id, (if .installed then (.version // "installed") else "not installed" end)] | @tsv' <<< "$data"; fi
 }
