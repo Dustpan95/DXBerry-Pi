@@ -1,10 +1,10 @@
 name: Native XARA Winlink exchange
 on:
   pull_request:
-    paths: ['.github/workflows/xara-mail.yml', 'build/build-xara-kit.sh', 'provision/lib/winlink_transport.py', 'provision/lib/apps/pat.sh', 'provision/templates/dxberry-xara-mail@.service', 'tests/integration/packet-mail/**']
+    paths: ['.github/workflows/xara-mail.yml', 'build/build-xara-kit.sh', 'provision/lib/winlink_transport.py', 'provision/lib/apps/pat.sh', 'provision/templates/dxberry-xara-mail@.service', 'tests/integration/packet-mail/**', 'tests/integration/xara-mail/**']
   push:
     branches: [main]
-    paths: ['.github/workflows/xara-mail.yml', 'build/build-xara-kit.sh', 'provision/lib/winlink_transport.py', 'tests/integration/packet-mail/**']
+    paths: ['.github/workflows/xara-mail.yml', 'build/build-xara-kit.sh', 'provision/lib/winlink_transport.py', 'tests/integration/packet-mail/**', 'tests/integration/xara-mail/**']
   workflow_dispatch:
 permissions:
   contents: read
@@ -23,20 +23,12 @@ jobs:
           build/build-xara-kit.sh "$RUNNER_TEMP/xara.zip"
           unzip -p "$RUNNER_TEMP/xara.zip" xara > "$RUNNER_TEMP/xara"
           chmod 755 "$RUNNER_TEMP/xara"
-      - name: Transfer a binary attachment over two XARA modems and compare the received mailbox
+      - name: Run two native Pat clients and XARA modems on a private ALSA loopback card
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          if ! modinfo snd-aloop >/dev/null 2>&1; then
-            sudo apt-get install -y "linux-modules-extra-$(uname -r)"
-          fi
-          sudo modprobe snd-aloop id=DXBTEST pcm_substreams=1
-          sudo udevadm settle
-          card=$(awk '/\[DXBTEST /{print $1; exit}' /proc/asound/cards)
-          [[ $card =~ ^[0-9]+$ ]]
-          control=/dev/snd/controlC$card
-          devices=(--device "$control" --group-add "$(stat -c %g "$control")")
-          for port in 0 1; do
-            for direction in c p; do devices+=(--device "/dev/snd/pcmC${card}D${port}${direction}"); done
-          done
-          docker build -f tests/integration/packet-mail/Dockerfile -t xara-mail .
-          docker run --rm --init --network none --cap-drop ALL --security-opt=no-new-privileges \
-            "${devices[@]}" -v "$PWD:/source:ro" -v "$RUNNER_TEMP/xara:/opt/xara:ro" xara-mail xara
+          sudo apt-get install -y qemu-system-arm e2fsprogs
+          cp "$RUNNER_TEMP/xara" xara
+          gh release download v1.0.1 --repo la5nta/pat --pattern pat_1.0.1_linux_arm64.deb --output pat.deb
+          docker build -f tests/integration/xara-mail/Dockerfile -t dxberry-xara-guest .
+          sudo bash tests/integration/xara-mail/guest-run.sh
