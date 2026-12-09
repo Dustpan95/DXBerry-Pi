@@ -62,7 +62,7 @@ def snapshot(rpc):
         "rtty": rtty_controls(rpc) if active == "RTTY" else None,
         "mode": active, "choices": [mode for mode in MODES if mode in supported],
         "state": rpc.main.get_trx_state(), "version": rpc.fldigi.version(),
-        "carrier_hz": rpc.modem.get_carrier(),
+        "carrier_hz": rpc.modem.get_carrier(), "dial_hz": rpc.rig.get_frequency(),
         "text": received.decode("utf-8", errors="replace"),
         "fax": rpc.wefax.state_string() if active.startswith("WEFAX") else None,
     }
