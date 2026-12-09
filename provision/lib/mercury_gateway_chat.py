@@ -50,8 +50,10 @@ class Keyboard:
         self.sent_ids.clear()
         self.partial.clear()
 
-    def unavailable(self):
+    def unavailable(self, ignore_file=False):
         h = self.host
+        if h.carousel and not ignore_file:
+            return "The station is broadcasting a file."
         if h.away or h.target or h.ack:
             return "Waiting for the gateway to return to its home dial."
         if not h.c["answer"]:
@@ -79,6 +81,9 @@ class Keyboard:
     def flush(self):
         if self.partial:
             line = self.partial.decode("utf-8", "replace")
+            if self.active and self.host.direct.line(line):
+                self.partial.clear()
+                return
             self.lines.append(("rx", "".join(c if c.isprintable() else " " for c in line)))
             self.partial.clear()
 
@@ -107,6 +112,12 @@ class Keyboard:
             self.notice = "Keyboard connected to " + h.peer
             h.state = "Keyboard connected"
             h.reply("Station operator joined the keyboard.")
+        elif action == "file-send":
+            h.direct.offer(data.get("file"))
+        elif action == "file-broadcast":
+            h.start_file(data.get("file"),data.get("seconds"))
+        elif action == "file-stop" and h.carousel:
+            h.stop_file("Stopped by operator. An in-flight frame may finish.")
         elif action in ("call", "mail-rms", "mail-p2p"):
             peer = data.get("peer")
             if not isinstance(peer, str) or not CALL.fullmatch(peer) or len(peer) > 9 or peer == h.c["callsign"]:

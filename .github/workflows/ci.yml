@@ -67,6 +67,14 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Rhizomatica/mercury
+          ref: 2433fa0d2141af4671b5b0d0391566667720c1c5
+          path: broadcast-source
+          persist-credentials: false
+      - name: Build the broadcast codec
+        run: build/mercury-files/build.sh broadcast-source provision/share
       - name: Build the Debian ARM64 modem fixture
         run: docker build -f tests/integration/mercury-gateway/Dockerfile -t dxberry-mercury-gateway .
       - name: Exercise inbound ARQ on two native modems without radio or network access
@@ -77,6 +85,10 @@ jobs:
         run: |
           docker run --rm --network none --cap-drop ALL --read-only --user 65534:65534 \
             -e MERCURY_MAIL_TRIAL=1 --security-opt=no-new-privileges --tmpfs /tmp:mode=1777 --tmpfs /run:mode=1777 dxberry-mercury-gateway
+      - name: Recover broadcast files and an addressed file over native audio
+        run: |
+          docker run --rm --network none --cap-drop ALL --read-only --user 65534:65534 \
+            -e MERCURY_FILE_TRIAL=1 --security-opt=no-new-privileges --tmpfs /tmp:mode=1777 --tmpfs /run:mode=1777 dxberry-mercury-gateway
       - name: Verify the packaged systemd unit, private network and crash recovery
         run: sudo env GITHUB_ACTIONS=true bash tests/integration/mercury-gateway/systemd.sh
   test:

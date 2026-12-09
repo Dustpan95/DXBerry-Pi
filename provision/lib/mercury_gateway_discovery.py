@@ -65,12 +65,17 @@ def kiss_frame(raw):
     return b"\xc0" + (b"\x03" + raw).replace(b"\xdb", b"\xdb\xdd").replace(b"\xc0", b"\xdb\xdc") + b"\xc0"
 
 
-async def station_messages(reader):
+async def kiss_frames(reader):
     while True:
         packet = (await reader.readuntil(b"\xc0"))[:-1]
         if not packet.startswith(b"\x03") or re.search(rb"\xdb(?![\xdc\xdd])", packet):
             continue
-        message = decode_frame(packet[1:].replace(b"\xdb\xdc", b"\xc0").replace(b"\xdb\xdd", b"\xdb"))
+        yield packet[1:].replace(b"\xdb\xdc", b"\xc0").replace(b"\xdb\xdd", b"\xdb")
+
+
+async def station_messages(reader):
+    async for frame in kiss_frames(reader):
+        message = decode_frame(frame)
         if message:
             yield message
 

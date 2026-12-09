@@ -139,6 +139,10 @@ async def trial():
             ctrl.write((cmd + "\r").encode())
             await asyncio.wait_for(until("OK"), 10)
         peer_rx, peer_tx = await asyncio.open_connection("127.0.0.1", 8110)
+        if os.getenv("MERCURY_FILE_TRIAL"):
+            from files import exchange as file_exchange
+            await file_exchange(st,rd,ctrl,data,tx,peer_rx,peer_tx,until,wait_for)
+            return
         peer_profile = dict(profile, callsign="K2ABC", frequency=10141000, grid="FN42")
         peer_tx.write(kiss_frame(station_frame(peer_profile)))
         await peer_tx.drain()

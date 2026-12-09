@@ -60,6 +60,19 @@ jobs:
           libs=$(ldd station/out/dxberryd)
           echo "$libs"
           ! grep -q libopusfile <<< "$libs"
+      - uses: actions/checkout@v4
+        with:
+          repository: Rhizomatica/mercury
+          ref: 2433fa0d2141af4671b5b0d0391566667720c1c5
+          path: broadcast-source
+          persist-credentials: false
+      - name: Build Mercury broadcast codec and corresponding source
+        run: build/mercury-files/build.sh broadcast-source provision/share
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mercury-broadcast-arm64
+          path: provision/share/mercury-broadcast*
+          if-no-files-found: error
       - name: Build the native XARA kit for VarAC
         run: |
           sudo apt-get install -y libasound2-dev libpulse-dev
@@ -104,6 +117,10 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: xara-arm64
+          path: provision/share
+      - uses: actions/download-artifact@v4
+        with:
+          name: mercury-broadcast-arm64
           path: provision/share
       - name: Place the station binary
         run: |

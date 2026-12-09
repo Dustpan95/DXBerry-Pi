@@ -14,6 +14,7 @@ from mercury_gateway_chat import Keyboard
 import mercury_gateway_discovery as discovery
 import mercury_gateway_detector as detector
 import mercury_gateway_spectrum as spectrum
+import mercury_gateway_files as files
 from mercury_gateway import CALL, GRID, atomic, in_schedule, supports_beacon, validate
 
 MODULATION = {1: "DATAC1", 3: "DATAC3", 4: "DATAC4", 15: "DATAC15", 16: "DATAC16",
@@ -222,6 +223,11 @@ frequency_hz = {c['frequency']}
 class Host:
     def __init__(self, station, c, visits=None):
         self.station, self.profile = station, c
+        self.direct = files.Direct(self)
+        self.codec = self.file_rx = self.carousel = None
+        self.carousel_note = ""
+        self.broadcast_mode = None
+        self.file_key_count = 0
         self.visits = visits or discovery.Visits(c)
         self.away = self.visits.away
         self.c = dict(c, frequency=self.visits.dial, answer=c["answer"] and not self.away,
@@ -274,7 +280,9 @@ class Host:
         atomic(self.station.live, dict(state=self.state, peer=self.peer, busy=self.channel_busy,
                meter=self.meter.snapshot() if self.receiving() else {"reason": "Paused during radio activity"},
                detector=detector.settings(self.c), detector_edge=self.detector_edge, rx_filter_hz=self.rx_filter,
-               updated=int(time.time()), keyboard=self.keyboard.view(), stats=self.stats, keyed=self.keyed is not None,
+               updated=int(time.time()), transfers={"mode":self.broadcast_mode, "codec":self.codec is not None,
+                    "running":self.carousel is not None,"note":self.carousel_note,"direct":self.direct.notice},
+               keyboard=self.keyboard.view(), stats=self.stats, keyed=self.keyed is not None,
                dial=self.visits.dial, home=self.profile["frequency"], visit=self.visit, away=self.away,
                pending=self.hold, can_probe=self.profile["probes"] and not self.away and not self.blocked(),
                can_announce=self.eligible() and self.profile["announcements"] == "manual",
@@ -290,6 +298,7 @@ class Host:
             db.execute("DELETE FROM contacts WHERE id NOT IN (SELECT id FROM contacts ORDER BY id DESC LIMIT 200)")
 
     def finish(self, reason):
+        self.direct.reset()
         if self.contact:
             elapsed = max(time.monotonic() - self.started, .001)
             if (self.probe or self.keyboard.active) and not self.stats.get("connected"):
@@ -336,6 +345,8 @@ class Host:
                 (self.station.runtime / "permit").unlink(missing_ok=True)
                 if self.away and self.attempted:
                     (self.station.runtime / "inhibit").touch()
+        if cmd == "MODE" and len(parts)==3:
+            self.broadcast_mode = "DATAC3" if parts[1:]==["1","DATAC3"] else None
         if line == "PENDING":
             if not self.hold:
                 self.pend_start = time.monotonic()
@@ -397,6 +408,7 @@ class Host:
                 raise ValueError("Unexpected modem PTT request in monitor mode.")
             if self.keyed is None:
                 self.keyed = time.monotonic()
+                self.file_key_count += 1
         elif line == "PTT OFF":
             self.keyed = None
         elif cmd == "SN" and re.fullmatch(r"SN -?\d{1,3}(?:\.\d+)?", line):
@@ -486,7 +498,15 @@ class Host:
             try:
                 reader, writer = await asyncio.open_connection("127.0.0.1", 8100, limit=8192)
                 self.broadcast = writer
-                async for values in discovery.station_messages(reader):
+                async for frame in discovery.kiss_frames(reader):
+                    values = discovery.decode_frame(frame)
+                    if not values:
+                        if self.file_rx and self.broadcast_mode=="DATAC3":
+                            try:
+                                self.file_rx.feed(frame)
+                            except (ValueError,OSError):
+                                self.carousel_note="A received file could not be saved."
+                        continue
                     self.activity = time.monotonic()
                     (self.station.runtime / "permit").unlink(missing_ok=True)
                     self.announcement(values, None, "KISS")
@@ -555,6 +575,7 @@ class Host:
                 raise ValueError("Operator-directed ARQ test timed out.")
 
     async def visit_tick(self):
+        if self.carousel: return
         request = self.requested_probe()
         if self.probe:
             await self.probe_tick()
@@ -656,6 +677,7 @@ class Host:
                 return
 
     def command(self, line):
+        if self.direct.line(line): return
         self.commands += 1
         if self.commands > 32 or line.upper() in ("BYE", "QUIT"):
             self.hangup()
@@ -753,8 +775,59 @@ class Host:
             elif re.search(rb"rx round lv=\d+ unheard: asking again", line):
                 self.stats["repeat_requests"] = self.stats.get("repeat_requests", 0) + 1
 
+    def stop_file(self, message):
+        current,self.carousel=self.carousel,None
+        if current:
+            current["frames"].close()
+        self.carousel_note=message
+
+    def start_file(self, ident, seconds):
+        if (not self.codec or self.broadcast_mode!="DATAC3" or not self.broadcast or self.carousel or
+                self.keyboard.unavailable() or self.target or not self.profile["busy_detect"]):
+            raise ValueError("Wait for a clear home dial and an idle DATAC3 modem with busy detection.")
+        if type(seconds) is not int or not 10<=seconds<=300:
+            raise ValueError("Choose a broadcast limit between 10 and 300 seconds.")
+        row=files.lookup(self.station,ident,"outgoing")
+        self.carousel=dict(frames=self.codec.frames(row["name"],row["data"],1),deadline=time.monotonic()+seconds,
+                           waiting=None,keys=self.file_key_count,count=0)
+        self.carousel_note="Broadcast queued for the confirmed home dial."
+
+    async def file_tick(self):
+        cur=self.carousel
+        if not cur:
+            return
+        now=time.monotonic()
+        if (now>=cur["deadline"] or self.peer or self.incoming or self.hold or self.away or self.target or
+                self.stopping or not self.broadcast or self.station.read()!=self.profile):
+            self.stop_file("Broadcast stopped. An in-flight frame may finish.")
+            return
+        if cur["waiting"] is not None:
+            if self.file_key_count>cur["keys"] and self.keyed is None:
+                cur["waiting"]=None
+            elif now-cur["waiting"]>20:
+                self.stop_file("No confirmed modem key-and-release cycle. Broadcast stopped.")
+            return
+        if self.blocked() or self.channel_busy is not False or self.broadcast_mode!="DATAC3":
+            return
+        activity=self.activity
+        if (not await asyncio.to_thread(dial_ok,self.c) or await asyncio.to_thread(rig,"t")!=["0"] or self.activity!=activity or
+                self.carousel is not cur or self.keyboard.unavailable(ignore_file=True) or not in_schedule(self.profile)):
+            return
+        frame=next(cur["frames"],None)
+        if frame is None:
+            self.stop_file("One broadcast pass completed. Receivers confirm recovery locally.")
+            return
+        cur["keys"]=self.file_key_count
+        cur["waiting"]=now
+        self.broadcast.write(discovery.kiss_frame(frame))
+        await self.broadcast.drain()
+        cur["count"]+=1
+        self.carousel_note=f"Submitted {cur['count']} DATAC3 frames."
+
     async def guard(self, env):
         next_probe = next_ping = 0
+        if self.codec:
+            self.control.write(b"MODE\r")
         while True:
             await asyncio.sleep(1)
             saved = self.station.read()
@@ -764,6 +837,8 @@ class Host:
                 detector_only = detector.operating_settings(saved) == detector.operating_settings(self.profile)
                 if not (detector_only and (self.hold or self.peer or self.keyed is not None or self.stats.get("queued_bytes"))):
                     return
+            if self.carousel:
+                await self.file_tick()
             if time.monotonic() >= next_ping:
                 self.control.write(b"BUFFER\r")
                 await self.control.drain()
@@ -824,6 +899,13 @@ class Host:
                 raise ValueError("Mercury did not open its control socket.")
             data, self.data = await asyncio.open_connection("127.0.0.1", PORT + 1)
             await asyncio.wait_for(self.startup(rd), 15)
+            if files.ASSET.is_file():
+                try:
+                    self.codec=files.Codec()
+                    self.file_rx=files.Receiver(self.codec,self.station)
+                except (OSError,AttributeError,ValueError):
+                    self.codec=None
+                    self.carousel_note="Mercury broadcast codec unavailable."
             tasks.extend(asyncio.create_task(coro) for coro in (self.controls(rd), self.payloads(data)))
             tasks.append(asyncio.create_task(self.broadcast_rx()))
             if self.c["busy_detect"]:
@@ -837,6 +919,9 @@ class Host:
                 raise ConnectionError("Mercury stopped or disconnected.")
         finally:
             self.ready = False
+            self.stop_file("Station stopped.")
+            if self.file_rx:
+                self.file_rx.close()
             (self.station.runtime / "permit").unlink(missing_ok=True)
             (self.station.runtime / "probe-ptt").unlink(missing_ok=True)
             for task in tasks:
