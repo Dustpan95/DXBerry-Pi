@@ -1,0 +1,38 @@
+name: HF software modem waveforms
+on:
+  pull_request:
+    paths: ['tests/integration/hf-waveforms/**', '.github/workflows/hf-waveforms.yml']
+  push:
+    branches: [main]
+    paths: ['tests/integration/hf-waveforms/**', '.github/workflows/hf-waveforms.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  decode:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: sstjohn/hfmodem
+          ref: f6b6cf4e07eac6f5d33b631b94b048847bac3658
+          path: upstream
+          persist-credentials: false
+      - name: Build a clean Debian waveform receiver
+        run: |
+          docker build -f - -t hf-waveforms . <<'DOCKER'
+          FROM debian:trixie-slim
+          RUN apt-get update && apt-get install -y --no-install-recommends python3 python3-numpy python3-scipy && rm -rf /var/lib/apt/lists/*
+          USER nobody
+          DOCKER
+      - name: Exchange Robust Packet frames and PACTOR-III modulation
+        run: |
+          docker run --rm --network none --cap-drop ALL --read-only --security-opt=no-new-privileges \
+            -e OPENBLAS_NUM_THREADS=1 -e PYTHONDONTWRITEBYTECODE=1 \
+            -e PYTHONPATH=/up/packages/hfmodem:/up/packages/hfhost:/up/packages/creance \
+            -v "$PWD/upstream:/up:ro" -v "$PWD/tests/integration/hf-waveforms:/test:ro" \
+            hf-waveforms python3 /test/verify.py
