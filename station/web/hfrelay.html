@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>HF Relay Messenger · DXBerry</title>
+<link rel="stylesheet" href="/dxberry.css"><link rel="stylesheet" href="/hfrelay.css"></head>
+<body><main class="relay-desk"><nav><a href="/#modems">Modems</a> · <a href="/#dashboard">Radio desk</a></nav>
+<header><h1>HF Relay Messenger</h1><p id="radio"></p></header>
+<section class="card"><h2 id="connection">Reading station…</h2><p id="detail"></p>
+<div id="start-options"><label for="access">Packet access</label><select id="access"><option value="rx">Monitor received packets</option><option value="tx">Two-way messaging</option><option value="relay">Two-way messaging and forwarding</option></select></div>
+<div class="actions"><button class="btn primary" id="start" disabled>Start</button><button class="btn" id="stop" disabled>Stop relay</button></div></section>
+<p id="feedback" role="status"></p>
+<section class="card"><h2>Messages</h2><div id="messages"></div><form id="compose">
+<label for="peer">To station</label><input id="peer" maxlength="9" autocapitalize="characters" required>
+<label for="message">Message</label><textarea id="message" rows="3" required></textarea>
+<button class="btn primary" id="send" disabled>Queue message</button></form></section>
+<section class="card"><h2>Network</h2><p id="heard"></p><h3>Your public identity</h3><code id="identity"></code>
+<h3>Trusted stations</h3><p id="trusted"></p><form id="trust"><label for="key">Other station’s callsign and public key</label><input id="key" autocomplete="off" maxlength="96" required>
+<button class="btn" id="add" disabled>Trust station</button></form></section></main>
+<script src="/app.js"></script><script src="/hfrelay.js"></script></body></html>

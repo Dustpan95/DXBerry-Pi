@@ -2,12 +2,13 @@ name: HF relay bench
 on:
   pull_request:
     paths:
+      - 'provision/lib/hfrelay.py'
       - 'build/hfrelay/**'
       - 'tests/integration/hf-relay/**'
       - '.github/workflows/hf-relay.yml'
   push:
     branches: [main]
-    paths: ['build/hfrelay/**', 'tests/integration/hf-relay/**', '.github/workflows/hf-relay.yml']
+    paths: ['provision/lib/hfrelay.py', 'build/hfrelay/**', 'tests/integration/hf-relay/**', '.github/workflows/hf-relay.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -41,6 +42,9 @@ jobs:
           EOF
           docker run --rm --network none --cap-drop ALL --security-opt=no-new-privileges \
             -v "$PWD/tests/integration/hf-relay:/bench:ro" hfrelay-bench python3 /bench/chain.py /usr/lib/dxberry-hfrelay/hm
+          docker run --rm --network none --cap-drop ALL --security-opt=no-new-privileges \
+            -e PYTHONPATH=/lib/dxberry -v "$PWD/provision/lib:/lib/dxberry:ro" \
+            -v "$PWD/tests/integration/hf-relay:/bench:ro" hfrelay-bench python3 /bench/managed.py
       - uses: actions/upload-artifact@v4
         with:
           name: hfrelay-arm64

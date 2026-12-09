@@ -1,0 +1,8 @@
+.relay-desk {max-width:52rem;margin:auto;padding:clamp(.75rem,3vw,2rem)}
+.relay-desk .card {margin:1rem 0}.relay-desk h1,.relay-desk h2,.relay-desk h3 {margin:.5em 0}
+.relay-desk label,.relay-desk textarea,.relay-desk #key,.relay-desk #identity {display:block}
+.relay-desk input,.relay-desk select,.relay-desk textarea {max-width:100%;box-sizing:border-box}
+.relay-desk textarea,.relay-desk #key {width:100%}.relay-desk form>* {margin:.3rem 0}
+.relay-desk #identity,.relay-desk #messages {overflow-wrap:anywhere}
+.relay-message {padding:.65rem 0;border-bottom:1px solid var(--line,#777)}
+.relay-message p {white-space:pre-wrap;margin:.25rem 0}

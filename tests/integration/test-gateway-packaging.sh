@@ -23,6 +23,9 @@ for file in VERSION bin/dxberryd bin/dxberry-gateway lib/mercury_gateway{,_host,
     bin/dxberry-freedv bin/dxberry-freedv-session lib/apps/freedv.sh bin/dxberry-mail bin/dxberry-fldigi lib/{winlink_mail,fldigi_desk,fldigi_images}.py lib/apps/{mercury,mercurygw,fldigi,pat}.sh templates/dxberry-mercury-gateway@.service share/apps.tsv; do
   cmp "$work/root/opt/dxberry/$file" "$work/dxberry/$file"
 done
+for file in bin/dxberry-relay lib/hfrelay.py lib/apps/hfrelay.sh templates/dxberry-hfrelay@.service; do
+  cmp "$work/root/opt/dxberry/$file" "$work/dxberry/$file"
+done
 [[ $(cat "$work/dxberry/VERSION") == "$version" && -x $work/root/opt/dxberry/bin/dxberry-gateway ]]
 [[ ! -e $work/root/var/lib/dxberry-apps/.local/share/dxberry-gateway ]]
 if find "$work/root/etc/systemd/system" -path '*.wants/*mercurygw*' -print -quit | grep -q .; then

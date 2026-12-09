@@ -168,6 +168,8 @@ check`, `sudo dxberry-update dxberry`, `sudo dxberry-update job`.
 
 ## Programs
 
+[HF Relay Messenger](docs/hf-relay.md) shares a radio’s running HF packet modem for signed messages and store-and-forward delivery.
+
 Open **Programs** to install or remove an application. The catalog includes weak-signal
 software, keyboard and image modes, [FreeDV digital voice](docs/freedv.md), HF modems, VHF APRS, [Winlink Mail](docs/winlink-mail.md), rig control and logging.
 The [operator guide](docs/operator-guide.md) lists every program, where it opens and how to check it.

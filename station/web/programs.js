@@ -76,6 +76,11 @@ function progRow(p, busy) {
   if (p.name === "pat" && p.installed) {
     acts.push(el("a", { class: "btn small primary", href: "/winlink.html" }, "Winlink Mail"));
   }
+  if (p.name === "hfrelay" && p.installed) {
+    for (const [name, radio] of Object.entries(last.radios?.radios || {})) {
+      if (radio.audio && NAME_RE.test(name)) acts.push(el("a", {class:"btn small", href:"/hfrelay.html?radio=" + name}, "Relay desk · " + (radio.label || name)));
+    }
+  }
   if (p.name === "freedv" && p.installed) {
     for (const [name, radio] of Object.entries((last.radios && last.radios.radios) || {})) {
       if (radio.audio && NAME_RE.test(name)) {
