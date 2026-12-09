@@ -1,4 +1,8 @@
 """Three native LinBPQ instances share only adjacent KISS links; all external networking is absent."""
+import faulthandler
+faulthandler.enable()
+faulthandler.dump_traceback_later(65,repeat=True)
+print("Starting isolated ARM64 operating test.",flush=True)
 import asyncio
 import os
 from pathlib import Path
@@ -59,6 +63,7 @@ async def trial(root):
             logs.append((area/"out").open("w"))
             children.append(await asyncio.create_subprocess_exec(BINARY,"-c",str(area),"-d",str(area),"-l",str(area),
                 cwd=area,stdin=asyncio.subprocess.DEVNULL,stdout=logs[-1],stderr=logs[-1]))
+        print("Three native nodes started, opening operator terminals.",flush=True)
         a,aw=await login(18532)
         c,cw=await login(18552)
         cw.write(b"BBS\r\n");await cw.drain()
@@ -89,7 +94,10 @@ async def trial(root):
         for proc in children:
             try:await asyncio.wait_for(proc.wait(),4)
             except TimeoutError:proc.kill();await proc.wait()
-        for s in servers:s.close();await s.wait_closed()
+        for server in servers:
+            server.close()
+            server.abort_clients()
+            await asyncio.wait_for(server.wait_closed(),3)
         for f in logs:f.close()
 
 
