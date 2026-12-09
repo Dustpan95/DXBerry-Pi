@@ -487,6 +487,8 @@ jobs:
         run: docker run --rm --network none --shm-size=256m dxberry-browser node tests/integration/browser-gateway.js
       - name: Use the digital desk and Winlink Mail at phone width
         run: docker run --rm --network none --shm-size=256m dxberry-browser node tests/integration/browser-operating-desks.js
+      - name: Inspect background modems and assign a free radio on a phone
+        run: docker run --rm --network none --shm-size=256m dxberry-browser node tests/integration/browser-modems.js
       - name: Exercise real browser audio and PTT without network or radio devices
         run: docker run --rm --network none --shm-size=256m dxberry-browser
       - name: Exercise read-only native program status and recovery states

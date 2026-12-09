@@ -394,3 +394,14 @@ body.screen-page { height: var(--viewer-height, 100dvh); }
 @media (forced-colors: active) {
   .dashboard .dash-strip, .dash-strip .muted, .dash-strip .dash-caption, .dash-strip .dash-clock { color: CanvasText; background: Canvas; }
 }
+
+/* Radio assignments and native modem inventory */
+.modem-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,22rem),1fr));gap:1rem}
+.modem-profile {display:flex;flex-wrap:wrap;gap:1rem 2rem;align-items:center;margin:1rem 0 1.4rem}
+.modem-profile label,.modem-profile small,.modem-profile strong,.modem-app strong,.modem-app small {display:block}
+.modem-profile select {margin:.25rem 0 0;max-width:100%}
+.modem-card {border:1px solid var(--line,#667177);border-radius:.5rem;padding:1rem;min-width:0}
+.modem-card header {display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:.35rem .75rem}
+.modem-card h3 {margin:0}.modem-card header span {font-size:.85rem;overflow-wrap:anywhere}
+.modem-app {padding-top:.8rem;margin-top:.7rem;border-top:1px solid var(--line,#667177)}
+.modem-app .actions:empty {display:none}

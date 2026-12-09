@@ -887,6 +887,7 @@ function render(s) {
   // the station dashboard (dashboard.js) and the Programs section (programs.js)
   dashRender(s);
   progRender(s);
+  modemRender(s);
   if (focused) {
     const again = [...document.querySelectorAll("[data-key]")].find(e => e.dataset.key === focused);
     if (again) again.focus();
