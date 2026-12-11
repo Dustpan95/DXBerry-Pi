@@ -1,15 +1,41 @@
-.maildesk { max-width: 58rem; margin: 0 auto; padding: clamp(.8rem,3vw,2rem); }
-.maildesk h1 { margin-block: .6rem; }
-.maildesk h1 small { font: 500 1rem var(--font-mono); }
-.maildesk header p, .maildesk #sender { color: var(--muted); }
-.mail-actions, #folders { display: flex; flex-wrap: wrap; gap: .5rem; }
-.maildesk nav { margin-block: 1.25rem .75rem; }
-.maildesk nav [aria-current="page"] { box-shadow: inset 0 -3px var(--accent); }
-.maildesk .card { padding: 1rem; }
-.maildesk .card h2 { margin-top: .5rem; }
-.maildesk label { display: grid; gap: .35rem; margin-block: .85rem; }
-.maildesk input, .maildesk select, .maildesk textarea { width: 100%; box-sizing: border-box; font: inherit; }
-.maildesk #message { font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; }
-.maildesk .mail-row { display: grid; gap: .2rem; width: 100%; text-align: left; padding: .8rem .4rem; border: 0; border-bottom: 1px solid var(--line); background: transparent; color: inherit; cursor: pointer; }
-.maildesk .mail-row small { color: var(--muted); }
-.maildesk #notice:empty { display:none; }
+.maildesk #mail-tabs { display: flex; padding: .25rem; background: var(--desk-dial); border-radius: .55rem; gap: .25rem; }
+#mail-tabs button, #folders button { border: 0; background: transparent; cursor: pointer; color: var(--muted); font: inherit; }
+#mail-tabs button { flex: 1; min-height: 44px; border-radius: .35rem; font-weight: 650; }
+#mail-tabs button[aria-pressed=true] { background: var(--accent); color: var(--accent-text); }
+#mail-tools { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .65rem; margin-top: 1rem; }
+#folders { display: flex; flex-wrap: wrap; align-items: center; gap: .15rem; }
+#folders button { padding-inline: .65rem; border-radius: 0; }
+#folders button[aria-current=page] { color: var(--text); box-shadow: inset 0 -3px var(--accent); font-weight: 650; }
+.maildesk #call:not(:empty) { display: inline-block; vertical-align: middle; background: var(--desk-dial); padding: .3rem .5rem; border-radius: .25rem; }
+.mail-actions,.mail-folder-heading { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.mail-folder-heading { justify-content: space-between; border-bottom: 1px solid var(--line); padding-bottom: .6rem; }
+.mail-folder-heading h2 { margin: 0; }
+.mail-empty { display: grid; gap: .4rem; text-align: center; padding: 2.25rem 1rem; color: var(--muted); }
+.mail-empty strong { color: var(--text); }
+.maildesk label { display: grid; gap: .35rem; margin-block: .9rem; font-weight: 600; }
+.maildesk :is(input,select,textarea) { width: 100%; }
+.maildesk #message { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
+.maildesk .mail-row { display: grid; gap: .3rem; width: 100%; text-align: left; padding: .9rem .35rem; border: 0; border-bottom: 1px solid var(--line); background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.maildesk small, .mail-row small, #sender { color: var(--muted); }
+.maildesk #notice:not(:empty), #radio-owner:not(:empty) { background: var(--desk-dial); border-inline-start: 3px solid var(--accent); padding: .75rem 1rem; }
+.maildesk #exchange-view { margin-top: 1.3rem; }
+.maildesk .route { padding: .25rem 1rem; }
+.route summary { padding: .75rem 0; }
+.route summary span { display: block; margin-inline-start: 1.05rem; font-weight: 400; color: var(--muted); }
+.maildesk .route[open] { padding-bottom: 1rem; }
+.route[open] > summary { border-bottom: 1px solid var(--line); }
+.maildesk #message-options { border-block: 1px solid var(--line); margin-bottom: 1rem; }
+#net-history { padding-inline-start: 1.2rem; }
+@media (max-width: 36rem) {
+  #mail-tools { display: grid; }
+  #compose { justify-self: start; min-width: 8rem; }
+  #folders { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); }
+  #folders button { padding-inline: .15rem; }
+}
+
+#rms-results article { padding-block: .85rem; border-block-start: 1px solid var(--line); }
+#rms-results button { margin-block-start: .5rem; }
+#chosen-gateway { padding-inline: 1rem; border-inline-start: 3px solid var(--accent); }
+
+#account-dialog { width: min(30rem, calc(100% - 2rem)); padding: 1.4rem; color: var(--text); background: var(--card); border: 1px solid var(--line); border-radius: .6rem; }
+#account-dialog::backdrop { background: rgb(10 28 30 / .65); }

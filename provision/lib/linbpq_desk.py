@@ -111,15 +111,34 @@ class Terminal:
             control.grid(row=i,column=1,sticky="ew")
         self.announce=tk.BooleanVar(value=prev.get("announce",False))
         ttk.Checkbutton(pane,text="Announce NET/ROM routes every 10 minutes while RF is enabled",variable=self.announce).grid(row=5,columnspan=2,sticky="w")
-        bar=ttk.Frame(pane);bar.grid(row=6,columnspan=2,sticky="w")
-        for label,act in [("Open local node",self.start),("Enable RF",self.enable),("Disable RF",self.disable),("Stop node",self.stop)]:
-            ttk.Button(bar,text=label,command=lambda f=act:self.guard(f)).pack(side="left")
-        self.output=tk.Text(pane,height=13,wrap="word",state="disabled")
+        bar=ttk.Frame(pane);bar.grid(row=6,columnspan=2,sticky="ew",pady=4)
+        self.actions={}
+        for i,(label,act) in enumerate([("Open local node",self.start),("Stop node",self.stop),
+                                         ("Enable radio link",self.enable),("Disable radio link",self.disable)]):
+            button=ttk.Button(bar,text=label,command=lambda f=act:self.guard(f))
+            button.grid(row=i//2,column=i%2,padx=2,pady=2,sticky="ew")
+            self.actions[label]=button
+        bar.columnconfigure((0,1),weight=1)
+        self.output=tk.Text(pane,height=10,width=38,wrap="word",state="disabled")
         self.output.grid(row=7,column=0,columnspan=2,sticky="nsew");pane.rowconfigure(7,weight=1)
-        self.input=tk.StringVar();e=ttk.Entry(pane,textvariable=self.input);e.grid(row=8,column=0,columnspan=2,sticky="ew")
+        self.input=tk.StringVar()
+        commands=ttk.Frame(pane);commands.grid(row=8,columnspan=2,sticky="ew");commands.columnconfigure(0,weight=1)
+        ttk.Label(commands,text="Node command").grid(row=0,column=0,sticky="w")
+        e=ttk.Entry(commands,textvariable=self.input);e.grid(row=1,column=0,sticky="ew")
         e.bind("<Return>",lambda _:self.guard(self.send))
-        self.note("Open the local node, then enter BBS for mail and bulletins, NODES for destinations, or ? for commands. RF starts only with Enable RF.")
+        self.submit=ttk.Button(commands,text="Send command",command=lambda:self.guard(self.send))
+        self.submit.grid(row=1,column=1,sticky="ew")
+        self.controls()
+        self.note("Open the local node, then enter BBS for mail and bulletins, NODES for destinations, or ? for commands. Choose Enable radio link when you want other stations to reach this node.")
         self.root.protocol("WM_DELETE_WINDOW",self.close);self.root.after(180,self.poll)
+
+    def controls(self):
+        live = self.node is not None and self.node.poll() is None
+        rf = self.radio is not None and self.radio.poll() is None
+        for label,enabled in (("Open local node",not live),("Stop node",live),
+                              ("Enable radio link",live and not rf),("Disable radio link",rf)):
+            self.actions[label].state(["!disabled" if enabled else "disabled"])
+        self.submit.state(["!disabled" if self.sock else "disabled"])
 
     def guard(self,action):
         try:action()
@@ -211,6 +230,7 @@ class Terminal:
             if token==self.token and line:self.note(line)
         if self.radio and self.radio.poll() is not None:self.guard(self.disable)
         if self.node and self.node.poll() is not None:self.note("Node exited. Check startup.log.");self.guard(self.stop)
+        self.controls()
         self.root.after(180,self.poll)
 
     def close(self):

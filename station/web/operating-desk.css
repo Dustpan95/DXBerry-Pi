@@ -1,0 +1,57 @@
+/* Standalone station applications share the Radio Desk's type and instrument colors. */
+body.operating-desk {
+  --bg: var(--desk-paper); --card: var(--desk-panel); --line: var(--desk-rule);
+  --text: var(--desk-ink); --muted: var(--desk-muted);
+  --accent: var(--desk-key); --accent-text: var(--desk-key-ink);
+  padding: 0 clamp(.75rem, 3vw, 2rem) 3rem;
+  color: var(--text); font-size: 1rem;
+}
+.operating-desk main { width: 100%; max-width: 50rem; margin-inline: auto; padding: 0; }
+.operating-desk main > header {
+  border-bottom: 2px solid var(--accent); margin-bottom: 1rem;
+  padding: clamp(.875rem, 3vw, 1.75rem) 0 1rem; display: block;
+}
+.operating-desk a { color: var(--accent); text-underline-offset: .18em; }
+.operating-desk h1 { font: 600 clamp(2.3rem, 6vw, 3.25rem)/1.1 var(--desk-display); margin: .35rem 0; }
+.operating-desk h1 :is(small,.host) { font: 500 .95rem var(--font-mono); color: var(--muted); }
+.operating-desk h2 { font: 600 1.65rem/1.15 var(--desk-display); margin: 0 0 .65rem; }
+.operating-desk h3 { font-size: 1.08rem; }
+.operating-desk .card { margin-block: .85rem; padding: clamp(1rem, 3vw, 1.5rem); border-radius: .6rem; }
+.operating-desk .btn, .operating-desk summary, .operating-desk .desk-link { min-height: 44px; }
+.operating-desk .btn { padding: .65rem .9rem; line-height: 1.35; }
+.operating-desk .btn.primary { color: var(--accent-text); }
+.operating-desk summary { cursor: pointer; align-content: center; padding-block: .65rem; font-weight: 650; }
+.operating-desk .desk-link {
+  background: transparent; border: 0; color: var(--accent); font: inherit;
+  cursor: pointer; text-decoration: underline; text-underline-offset: .18em;
+}
+.operating-desk :is(input:not([type=checkbox]):not([type=radio]),select,textarea) {
+  min-height: 44px; max-width: 100%; padding: .55rem .65rem;
+  color: var(--text); background: var(--card); border: 1px solid var(--muted);
+  border-radius: .35rem; font: inherit; font-size: max(1rem, 16px);
+}
+.operating-desk :is(input,select,textarea,button,a,summary):focus-visible {
+  outline: 3px solid var(--accent); outline-offset: 3px;
+}
+.operating-desk [hidden], .operating-desk .desk-inactive { display: none !important; }
+.desk-topline, .desk-view-picker { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.desk-view-picker { background: var(--desk-dial); padding: .6rem .8rem; border-radius: .5rem; }
+.desk-view-picker label { font-weight: 650; }
+.desk-view-picker select { flex: 0 1 21rem; min-width: 0; }
+.operating-desk header > p { margin: .4rem 0 0; color: var(--muted); }
+.operating-desk [role=status]:empty { display: none; }
+.operating-desk :is(.card, form) { overflow-wrap: anywhere; }
+@media (max-width: 36rem) {
+  .operating-desk :is(.card form,form.card) > label:not(:has(input[type=checkbox])) {
+    display: grid; gap: .3rem; margin-block: .7rem;
+  }
+  .operating-desk .card form > label { min-width: 0; }
+  .operating-desk .desk-view-picker select { flex: 1; }
+}
+@media (max-width: 36rem) {
+  .operating-desk :is(.card form,form.card) > label:not(:has(input[type=checkbox])) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .operating-desk input[type=file], .operating-desk .card select { min-width: 0; max-width: 100%; }
+  .operating-desk input[type=file] { width: 100%; }
+}

@@ -68,7 +68,7 @@ const {chromium} = require("playwright");
         assert.equal(route.request().method(), "GET");
         await route.fulfill({json:{radio:{name:"bench"},caps:{FreqRanges:ranges},
           state:{updated_at:new Date().toISOString(),...reading}}});
-      } else if (/^\/(app\.js|gateway\.(html|js|css)|dxberry\.css|automation\.css)$/.test(name)) {
+      } else if (/^\/(app\.js|gateway\.(html|js|css)|desk-views\.js|operating-desk\.css|dxberry\.css|automation\.css)$/.test(name)) {
         const ext=name.split(".").pop();
         await route.fulfill({contentType: {html:"text/html",js:"application/javascript",css:"text/css"}[ext],
           body: await fs.readFile(path.join("station/web", name.slice(1)))});
@@ -78,6 +78,7 @@ const {chromium} = require("playwright");
     await page.waitForFunction(() => !document.querySelector("#controls").disabled);
     assert.equal(await page.locator("#beacon").isDisabled(), true);
     assert.equal(await page.locator("#answer").isChecked(), false);
+    await page.getByLabel("View",{exact:true}).selectOption("all");
     await page.locator("#callsign").fill("W1XYZ"); await page.locator("#grid").fill("FN31");
     const dial = page.locator("#frequency");
     await dial.fill("10135");

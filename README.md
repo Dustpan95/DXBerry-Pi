@@ -14,7 +14,7 @@ Host a native Mercury HF gateway with a bulletin board, a two-way keyboard conso
 | To operate | Open | Operator guide |
 | --- | --- | --- |
 | Mercury gateway, keyboard or files | Radio Desk → Mercury Gateway | [Connections and bulletin board](docs/mercury-gateway.md) · [Directed and broadcast files](docs/mercury-station-files.md) |
-| Winlink mail | Programs → Pat → Winlink Mail | [Mailbox and drafts](docs/winlink-mail.md) · [Radio modems](docs/winlink-modems.md) · [Internet exchange and RMS directory](docs/winlink-internet.md) |
+| Winlink mail | Programs → Pat → Winlink Mail. Compose offline, then choose Send & receive for Internet or radio delivery. | [Mailbox and drafts](docs/winlink-mail.md) · [Radio modems](docs/winlink-modems.md) · [Internet exchange and RMS directory](docs/winlink-internet.md) |
 | Radio handoffs and scheduled mail | Modems → Assignment queue and mail schedule | [Station operations](docs/station-operations.md) |
 | RTTY, MFSK pictures or weatherfax | Radio Desk → fldigi → Digital operating desk | [Operating controls](docs/fldigi-operating-desk.md) · [QSO logging, profiles and chart schedules](docs/fldigi-operating-profiles.md) |
 | Aircraft HFDL, digital shortwave or satellite imagery | Programs → Receiver settings | [Live reception and recorded I/Q](docs/receive-station.md) |

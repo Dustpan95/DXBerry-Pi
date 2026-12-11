@@ -71,6 +71,9 @@ function progRow(p, busy) {
   if (p.single_copy) notes.push("Runs on one radio at a time.");
   if (PROG_NOTES[p.name]) notes.push(PROG_NOTES[p.name]);
   const acts = [];
+  if (p.installed && typeof modemForProgram === "function" && modemForProgram(p.name)) {
+    acts.push(el("a", {class:"btn small",href:"/?program="+encodeURIComponent(p.name)+"#modems"}, "Radio and modem setup"));
+  }
   const web = p.installed && p.kind === "service" && dashProgramUrl(p.open);
   if (web) acts.push(el("a", { class: "btn small primary", href: web, target: "_blank", rel: "noopener", "data-key": `prog:${p.name}:open` }, `Open ${p.label}`));
   if (["openwebrx","satdump"].includes(p.name) && p.installed) {

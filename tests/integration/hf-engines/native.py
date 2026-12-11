@@ -24,6 +24,11 @@ with tempfile.TemporaryDirectory() as td:
     view.write_text(json.dumps(radio))
     window=tk.Tk();desk=Desk(window,view);window.update()
     assert not desk.child and not desk.armed
+    assert desk.actions["stop"].instate(["disabled"]) and not desk.packet_form.winfo_ismapped()
+    desk.fields["mode"].set("Brubru · Robust Packet")
+    window.update()
+    assert desk.packet_form.winfo_ismapped() and desk.send_button.instate(["disabled"])
+    assert desk.actions["exchange"]["text"]=="Enable packet sending"
     window.destroy()
     for mode in MODES.values():
         print("Testing modem",mode,flush=True)

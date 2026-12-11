@@ -132,5 +132,7 @@ with tempfile.TemporaryDirectory() as td:
     import json
     p=Path(td)
     path=p/"radio.json";path.write_text(json.dumps({"call":"K1AAA","label":"Bench","grid":"FN31"}))
-    win=tk.Tk();desk=Terminal(win,path);win.update();assert not desk.node and not desk.radio;win.destroy()
+    win=tk.Tk();desk=Terminal(win,path);win.update();assert not desk.node and not desk.radio
+    assert desk.actions["Enable radio link"].instate(["disabled"]) and desk.submit.instate(["disabled"])
+    win.destroy()
     asyncio.run(trial(p))

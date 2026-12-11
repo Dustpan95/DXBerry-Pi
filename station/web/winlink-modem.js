@@ -1,76 +1,156 @@
 "use strict";
 (() => {
   const el = id => document.getElementById(id);
-  const radio = el("modem-radio"), mode = el("modem-type"), form = el("modem-form");
-  const status = text => { el("modem-status").textContent = text; };
-  let revision = 0;
+  const radio = el("modem-radio"), mode = el("modem-type"), route = el("radio-route");
+  const save = el("modem-save"), start = el("pat-start"), open = el("pat-open");
   const hints = {
-    ardop: "Start Pat on the Radio Desk, then select ARDOP in Send & Receive.",
-    packet300: "Tune both stations for 300 baud HF packet. Start Pat on the Radio Desk, then choose AX.25.",
-    packet1200: "Tune both stations to the packet FM channel. Start Pat on the Radio Desk, then choose AX.25.",
-    agwpe: "The external TNC controls its radio. Select AX.25 in Pat.",
-    xara: "Install XARA HF under Programs. Start Pat on this radio, then select VARA HF in Pat. XARA uses the radio profile’s audio and PTT.",
-    varahf: "Enter the HF modem’s command port. The adjacent data port must also be reachable. Select VARA HF in Pat.",
-    varafm: "Enter the external VARA FM command port. The adjacent data port must also be reachable. Select VARA FM in Pat.",
-    pactor: "Connect a dedicated SCS controller to the station and select PACTOR in Pat.",
-    kenwood: "Use a dedicated Kenwood packet TNC port and select AX.25 in Pat."
+    ardop: "For an HF gateway offering ARDOP. Pat starts the local sound-card modem. Choose ARDOP in Pat.",
+    packet300: "For a 300 baud HF packet gateway. Pat starts Dire Wolf. Choose AX.25 in Pat.",
+    packet1200: "For a 1200 baud FM packet gateway. Pat starts Dire Wolf. Choose AX.25 in Pat.",
+    agwpe: "Use the address and radio port of your external packet TNC. Choose AX.25 in Pat.",
+    xara: "Uses the radio’s sound card and PTT. Install XARA HF under Programs and choose VARA HF in Pat.",
+    varahf: "Use a network HF modem with a VARA host interface. Enter its command port. The next port carries data.",
+    varafm: "Use a network VARA FM modem on the gateway’s FM channel. Enter its command port. The next port carries data.",
+    pactor: "Connect the SCS controller to the station. Choose PACTOR in Pat.",
+    kenwood: "Select the Kenwood TNC’s serial device and packet rate. Choose AX.25 in Pat."
   };
-  function fields() {
-    const m = mode.value, serial = ["pactor", "kenwood"].includes(m);
-    for (const [id, visible] of Object.entries({endpoint:["agwpe","varahf","varafm"].includes(m), channel:m==="agwpe",
-      width:["varahf","xara"].includes(m), path:serial, baud:serial, air:m==="kenwood"})) {
-      const row = el(id+"-row");
-      row.hidden = !visible;
-      row.querySelector("input,select").disabled = !visible;
-    }
-    el("modem-hint").textContent = hints[m];
+  const fields = {endpoint:["agwpe","varahf","varafm"], channel:["agwpe"], width:["varahf","xara"],
+    path:["pactor","kenwood"], baud:["pactor","kenwood"], air:["kenwood"]};
+  let radios = [], saved = null, revision = 0, busy = false;
+  const selection = new URLSearchParams(location.search);
+  let requestedMode = selection.get("modem"), preferredRadio = selection.get("radio");
+  let startupPoll;
+  const selected = () => radios.find(row => row.name === radio.value);
+  const status = message => { el("modem-status").textContent = message; };
+  function values() {
+    return {mode:mode.value, endpoint:el("modem-endpoint").value.trim(), path:el("modem-path").value.trim(),
+      channel:Number(el("modem-channel").value), baud:Number(el("modem-baud").value),
+      airbaud:Number(el("modem-air").value), bandwidth:Number(el("modem-width").value)};
   }
-  const api = (action, data) => dxb.runJSON(["dxberry-winlink", action, radio.value, "--json"], JSON.stringify(data));
-  async function load() {
+  function render() {
+    const r = selected(), active = r?.owner === "pat" && r.pat_state === "active";
+    const editable = !!r && !!saved && !busy && (r.owner !== "pat" || ["inactive","failed"].includes(r.pat_state));
+    const other = radios.find(row => row.owner === "pat" && row !== r);
+    const changed = !!saved && JSON.stringify(values()) !== saved;
+    for (const [key, modes] of Object.entries(fields)) {
+      const row = el(key + "-row");
+      row.hidden = !modes.includes(mode.value);
+      row.querySelector("input, select").disabled = row.hidden || !editable;
+    }
+    radio.disabled = busy || !radios.length;
+    mode.disabled = !editable;
+    save.disabled = !editable || !changed;
+    open.hidden = !active;
+    el("pat-steps").hidden = !active || !saved;
+    const nativeMode = {ardop:"ARDOP",packet300:"AX.25",packet1200:"AX.25",kenwood:"AX.25",agwpe:"AX.25",
+      xara:"VARA HF",varahf:"VARA HF",varafm:"VARA FM",pactor:"PACTOR"};
+    el("pat-transport").textContent = nativeMode[mode.value] || "";
+    el("radio-refresh").disabled = busy;
+    open.href = "https://" + location.hostname + ":8081/";
+    start.hidden = !r || !saved || !!other || r.present !== true || (!editable || (r.owner && r.owner !== "pat"));
+    start.disabled = changed || busy;
+    start.textContent = r?.owner === "pat" ? "Start Pat" : "Assign radio and start Pat";
+    el("modem-hint").textContent = saved ? hints[mode.value] : "";
+    let reason = "";
+    if (r) {
+      if (r.present === false) reason = "Radio interface disconnected. Reconnect it to start a session.";
+      else if (active) reason = "Pat is running. Open its connection window and choose your gateway.";
+      else if (r.owner === "mercurygw") reason = "Mercury Gateway owns this radio. Use its mail exchange below.";
+      else if (r.owner && r.owner !== "pat") reason = "Assigned to " + r.owner + ". Choose another radio or manage its assignment.";
+      else if (other) reason = "Pat is assigned to " + (other.label || other.name) + ". Choose that radio to use it.";
+      else if (r.owner === "pat" && !editable && !busy && saved) reason = "Pat is changing state. Recheck the radio before starting.";
+      else reason = r.owner ? "Assigned to Pat." : "Available for a Winlink session.";
+    }
+    el("radio-owner").textContent = reason;
+    el("modem-dirty").hidden = !changed || !editable;
+    const links = el("mercury-radios");
+    links.replaceChildren();
+    if (r?.owner === "mercurygw") {
+      const link = document.createElement("a");
+      link.href = "/gateway.html?radio=" + encodeURIComponent(r.name) + "#keyboard-heading";
+      link.className = "btn primary"; link.textContent = "Open Mercury mail exchange"; links.append(link);
+    }
+  }
+  async function loadProfile() {
     const seq = ++revision;
-    el("modem-save").disabled = true; status("");
+    saved = null; render(); status("Reading saved modem…");
     try {
-      const p = await api("get", {});
+      const profile = await dxb.runJSON(["dxberry-winlink","get",radio.value,"--json"], "{}");
       if (seq !== revision) return;
-      mode.value = p.mode;
-      el("modem-endpoint").value = p.endpoint || "";
-      el("modem-path").value = p.path || "";
-      el("modem-channel").value = p.channel || 0;
-      el("modem-width").value = p.bandwidth || 500;
-      el("modem-air").value = p.airbaud || 1200;
-      el("modem-baud").value = p.baud || 57600;
-      fields(); el("modem-save").disabled = false;
+      if (!Object.hasOwn(hints,profile.mode)) throw new Error("This modem profile cannot be displayed.");
+      mode.value = profile.mode;
+      for (const [key,value] of Object.entries({endpoint:profile.endpoint || "",path:profile.path || "",channel:profile.channel || 0,
+        width:profile.bandwidth || 500,air:profile.airbaud || 1200,baud:profile.baud || 57600})) el("modem-"+key).value=value;
+      saved = JSON.stringify(values());
+      status("");
+      if (requestedMode && preferredRadio === radio.value && Object.hasOwn(hints,requestedMode)) {
+        mode.value = requestedMode;
+        if (requestedMode !== profile.mode) status("Review this modem and save to use it on this radio.");
+      }
+      requestedMode = null; render();
     } catch (e) { if (seq === revision) status(e.message); }
   }
-  async function openSettings(requestedRadio,requestedMode) {
-    form.hidden = false; el("modem-save").disabled = true;
+  async function refresh() {
+    const seq = ++revision;
+    const previous = radio.value || preferredRadio;
+    saved = null; radios = []; render(); status("Reading radio assignments…");
     try {
-      const radios = await dxb.runJSON(["dxberry-winlink","radios","--json"], "");
-      radio.replaceChildren(...radios.map(r => new Option(r.label && r.label !== r.name ? r.label+" ("+r.name+")" : r.name,r.name)));
-      if (!radios.length) { status("Add a radio in Radio Desk to configure a modem."); return; }
-      if (radios.some(r=>r.name===requestedRadio)) radio.value=requestedRadio;
-      await load();
-      if (!el("modem-save").disabled && radio.value===requestedRadio && Object.hasOwn(hints,requestedMode)) {
-        mode.value=requestedMode; fields();
-        status("Review this profile and save it for the next session.");
-      }
-    } catch (e) { status(e.message); }
+      const rows = await dxb.runJSON(["dxberry-winlink","radios","--json"], "");
+      if (seq !== revision) return;
+      radios = rows;
+      radio.replaceChildren(...rows.map(r => new Option(r.label || r.name,r.name)));
+      const choice = rows.find(r => r.name === previous) || rows.find(r => r.owner === "pat") ||
+        rows.find(r => r.present && !r.owner) || rows.find(r => r.present) || rows[0];
+      if (!choice) { status("Add a radio in Radio Desk to set up a radio exchange."); return; }
+      radio.value = choice.name;
+      await loadProfile();
+    } catch (e) { if (seq === revision) status(e.message); }
   }
-  el("open-modem").onclick=()=>openSettings();
-  const selection=new URLSearchParams(location.search);
-  if(selection.has("modem")) openSettings(selection.get("radio"),selection.get("modem"));
-  radio.onchange = load; mode.onchange = fields;
-  el("close-modem").onclick = () => { revision++; form.hidden = true; };
-  form.onsubmit = async event => {
-    event.preventDefault();
-    if (el("modem-save").disabled) return;
-    el("modem-save").disabled = true; radio.disabled = true;
-    try {
-      await api("save", {mode:mode.value, endpoint:el("modem-endpoint").value.trim(), path:el("modem-path").value.trim(),
-        channel:Number(el("modem-channel").value), baud:Number(el("modem-baud").value),
-        airbaud:Number(el("modem-air").value), bandwidth:Number(el("modem-width").value)});
-      status("Saved for the next Pat session on "+radio.value+".");
-    } catch (e) { status(e.message); }
-    finally { radio.disabled = false; el("modem-save").disabled = false; }
+  radio.onchange = () => { clearTimeout(startupPoll); requestedMode = null; loadProfile(); };
+  el("modem-form").oninput = render;
+  route.ontoggle = () => {
+    clearTimeout(startupPoll);
+    if (route.open && !busy && (!saved || saved === JSON.stringify(values()))) refresh();
   };
+  el("modem-form").onsubmit = async event => {
+    event.preventDefault();
+    if (save.disabled || busy) return;
+    const data = values();
+    busy = true; render();
+    try {
+      await dxb.runJSON(["dxberry-winlink","save",radio.value,"--json"],JSON.stringify(data));
+      saved = JSON.stringify(data); status("Saved for the next Pat session on " + radio.selectedOptions[0].text + ".");
+    } catch (e) { status(e.message); }
+    finally { busy = false; render(); }
+  };
+  start.onclick = async () => {
+    const r = selected();
+    if (busy || start.hidden || start.disabled || !r) return;
+    if (!window.confirm("Start Pat with " + mode.selectedOptions[0].text + " on " + (r.label || r.name) + "?")) return;
+    const command = r.owner === "pat" ? ["dxberry-app","start-expected"] : ["dxberry-radio","claim-free"];
+    busy = true; render(); status("Starting Pat…");
+    let result, started = false;
+    try {
+      await dxb.run([...command,r.name,"pat","--json"]);
+      started = true;
+      result = "Start requested. Open Pat when the connection window is ready.";
+    } catch (e) { result = e.message; }
+    finally { busy=false; }
+    await refresh();
+    if (!saved) return;
+    status(result);
+    async function checkStart(remaining) {
+      if (!route.open || radio.value !== r.name || busy || !saved || saved !== JSON.stringify(values())) return;
+      if (selected()?.pat_state === "active") { status("Pat is running on " + (r.label || r.name) + "."); return; }
+      if (!remaining) { status("Pat has not reported ready. Recheck the radio or inspect its session on Radio Desk."); return; }
+      startupPoll = setTimeout(async () => {
+        if (!route.open || radio.value !== r.name || busy || saved !== JSON.stringify(values())) return;
+        await refresh();
+        await checkStart(remaining - 1);
+      }, 1800);
+    }
+    if (started) await checkStart(4);
+  };
+  el("radio-refresh").onclick = refresh;
+  if (selection.has("modem")) { el("tab-exchange").click(); route.open = true; }
 })();

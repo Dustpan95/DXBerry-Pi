@@ -247,6 +247,7 @@ function dashOpenLink(s, n, x, label) {
   if (x.owner === "mercurygw" && DASH_RADIO_RE.test(n)) return a(`/gateway.html?radio=${n}`, "Open gateway", "noopener");
   if (o.kind === "url") {
     const href = dashProgramUrl(o);
+    if (href && x.owner === "pat" && NAME_RE.test(n)) return a("/winlink.html?radio="+encodeURIComponent(n), "Open Winlink Mail", "noopener");
     return href ? a(href, `Open ${label}`, "noopener") : null;
   }
   if (!PROGRAM_RE.test(x.owner) || !NAME_RE.test(n)) return null;

@@ -85,7 +85,7 @@ class Panel:
         self.timer = None
         root.title(f"HF APRS / Packet · {config.stem}")
         root.geometry("970x620")
-        root.minsize(540, 380)
+        root.minsize(360, 340)
         root.configure(bg=PAPER)
         root.columnconfigure(0, weight=1)
         root.rowconfigure(2, weight=1)
@@ -109,6 +109,8 @@ class Panel:
         self.compose = self.button(bar, "Compose…", self.open_composer)
         self.compose.pack(side="right")
         self.compose.config(state="disabled")
+        if not self.tx_capable:
+            self.compose.config(text="Receive only")
         listing = tk.Frame(root, bg=WHITE)
         listing.grid(row=2, column=0, sticky="nsew", padx=16)
         listing.columnconfigure(0, weight=1)
@@ -120,6 +122,9 @@ class Panel:
             self.tree.heading(key, text=name, anchor="w")
             self.tree.column(key, width=width, minwidth=48, anchor="w", stretch=key == "text")
         self.tree.grid(row=0, column=0, sticky="nsew")
+        across = ttk.Scrollbar(listing, orient="horizontal", command=self.tree.xview)
+        across.grid(row=1, column=0, sticky="ew")
+        self.tree.configure(xscrollcommand=across.set)
         scroll = ttk.Scrollbar(listing, command=self.tree.yview)
         scroll.grid(row=0, column=1, sticky="ns")
         self.tree.config(yscrollcommand=scroll.set)
@@ -234,7 +239,7 @@ class Panel:
         dest.grid(row=1, column=1, sticky="ew", pady=12)
         body_label = self.label(win, "Message", 11, PAPER, INK)
         body_label.grid(row=2, column=0, sticky="nw")
-        body = tk.Text(win, height=4, width=38, wrap="word", font=("DejaVu Sans", 12))
+        body = tk.Text(win, height=4, width=25, wrap="word", font=("DejaVu Sans", 12))
         body.grid(row=2, column=1, sticky="ew")
         note = self.label(win, "", 10, PAPER, MUTED)
         note.config(wraplength=370)
@@ -261,7 +266,8 @@ class Panel:
             win.destroy()
         choice.bind("<<ComboboxSelected>>", change)
         change()
-        self.button(win, "Send packet", send).grid(row=4, column=1, sticky="e")
+        self.button(win, "Cancel", win.destroy).grid(row=4, column=0, sticky="w")
+        self.button(win, "Transmit packet", send).grid(row=4, column=1, sticky="e")
         dest.focus_set()
 
     def close(self):
