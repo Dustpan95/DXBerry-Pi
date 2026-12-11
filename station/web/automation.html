@@ -6,14 +6,15 @@
   <title>WSJT-Z automation · DXBerry</title>
   <link rel="stylesheet" href="/dxberry.css">
   <link rel="stylesheet" href="/automation.css">
-</head>
-<body>
+<link rel="stylesheet" href="/operating-desk.css"></head>
+<body class="station-shell operating-desk">
 <main class="automation">
   <header class="top"><div><a href="/#dashboard">Radio desk</a><h1>WSJT-Z automation <span class="host" id="radio-name"></span></h1></div></header>
+<div class="desk-view-picker"><label for="desk-view">View</label><select id="desk-view"><option value="timer">Start and stop times</option><option value="profile">Radio and operating profile</option><option value="mqtt">MQTT remote control</option><option value="all">All controls</option></select></div>
   <p id="message" role="status">Reading automation settings…</p>
   <form id="settings-form">
     <fieldset id="controls" disabled>
-      <section class="card" aria-labelledby="timer-heading">
+      <section data-desk-view="timer" class="card" aria-labelledby="timer-heading">
         <h2 id="timer-heading">Operating schedule</h2>
         <p id="owner" class="muted"></p>
         <div class="field">
@@ -41,7 +42,7 @@
         </div>
         <p id="power-note" class="muted" hidden>This radio configuration does not support USB power control.</p>
       </section>
-      <section class="card" aria-labelledby="profile-heading">
+      <section data-desk-view="profile" class="card" aria-labelledby="profile-heading">
         <h2 id="profile-heading">Operating profile</h2>
         <p id="profile-note" class="muted"></p>
         <div class="timer-pair">
@@ -50,7 +51,7 @@
         </div>
         <div class="timer-pair" id="level-controls"></div>
       </section>
-      <section class="card" aria-labelledby="mqtt-heading">
+      <section data-desk-view="mqtt" class="card" aria-labelledby="mqtt-heading">
         <div class="top"><h2 id="mqtt-heading">MQTT control</h2><span id="broker-state" class="badge muted">Off</span></div>
         <label><input type="checkbox" id="mqtt"> Accept commands from my MQTT broker</label>
         <div id="connection" hidden>
@@ -80,9 +81,9 @@
       <div class="actions"><button class="btn primary" type="submit">Save automation</button></div>
     </fieldset>
   </form>
-  <section class="card"><div class="top"><h2>Last action</h2><button id="refresh" class="btn small" type="button">Refresh status</button></div><p id="last" aria-live="polite">Reading…</p></section>
+  <section data-desk-view="timer" class="card"><div class="top"><h2>Last action</h2><button id="refresh" class="btn small" type="button">Refresh status</button></div><p id="last" aria-live="polite">Reading…</p></section>
 </main>
 <script src="/app.js"></script>
 <script src="/automation.js"></script>
-</body>
+<script src="/desk-views.js"></script></body>
 </html>

@@ -1,6 +1,8 @@
 # Using a modem with Winlink Mail
 
-Open **Programs → Pat → Winlink Mail → Modem settings**. Choose the radio and modem, then save. Stop a running Pat session on that radio before changing its profile. Saving configures the next session. Start Pat from the radio desk and choose its **Send & Receive** control when you are ready to exchange queued messages.
+Open **Programs → Pat → Winlink Mail**. Choose **Send & receive → Radio**, then select the station radio. Its assignment appears beside the modem profile. Choose a modem matching the remote gateway and save any changes. **Assign radio and start Pat** starts a session on a free radio after confirmation. **Start Pat** starts a stopped session already assigned to Pat. Stop an active Pat session in Radio Desk before editing its profile. **Recheck radio** refreshes its assignment and session state.
+
+When Pat is running, choose **Open Pat to connect**. On a phone, open Pat’s menu, then **Action → Connect**. Use the Transport shown for your saved modem, enter the gateway callsign in **Target**, check the dial and choose **Connect**. Return to the mailbox to see the result.
 
 | Selection | What the station uses | Transport in Pat |
 | --- | --- | --- |
@@ -14,7 +16,7 @@ Open **Programs → Pat → Winlink Mail → Modem settings**. Choose the radio 
 
 Tune both ends to the appropriate packet channel or published gateway dial. Check channel activity and choose the correct gateway callsign including its SSID. External controllers need their own configuration and a compatible on-air peer. The external HF profile speaks the VARA **host** protocol. Check the actual waveform offered by the remote modem and gateway.
 
-For an already-running Mercury Gateway, use **Exchange via Mercury** in the mailbox. This hands one exchange to the gateway's existing radio owner. For VarAC, continue using its XARA session on the radio desk.
+For an already-running Mercury Gateway, select its radio and use **Open Mercury mail exchange**. This hands one exchange to the gateway's existing radio owner. For VarAC, continue using its XARA session on the radio desk.
 
 The mailbox, account and drafts are shared. ARDOP retains the existing Pat profile on upgrade. Other modes retain separate native preferences per radio. Winlink Mail supplies the account on startup. The managed profiles start with scheduled connections and incoming listeners off. If an existing Pat installation predates the packet dependency, install **HF APRS / Packet** under Programs to add Dire Wolf. Pat does not require that program to claim the radio. The dedicated packet modem exposes its AGWPE listener on the station's loopback network only.
 

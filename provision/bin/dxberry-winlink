@@ -5,7 +5,18 @@ lib=${DXB_LIB:-/opt/dxberry/lib}
 for module in common config radio apps; do source "$lib/$module.sh"; done
 if [[ $# == 2 && $1 == radios && $2 == --json ]]; then
   dxb_radio_load
-  jq -c '[.radios | to_entries[] | {name:.key,label:(.value.label // .key),owner:.value.owner}]' <<< "$DXB_RADIOS"
+  dxb_radio_scan_cache
+  for name in $(dxb_radio_names); do
+    record=$(dxb_radio_get "$name")
+    present=false
+    if dxb_radio_present "$name"; then present=true; fi
+    state=inactive
+    if [[ $(jq -r .owner <<< "$record") == pat ]]; then
+      state=$("$DXB_SYSTEMCTL" show -p ActiveState --value "$(dxb_app_session_unit pat "$name")") || state=unknown
+    fi
+    jq -c --arg name "$name" --arg state "$state" --argjson present "$present" \
+      '{name:$name,label:(.label // $name),owner,present:$present,pat_state:$state}' <<< "$record"
+  done | jq -s .
   exit
 fi
 [[ $# == 3 && $2 =~ $DXB_RADIO_NAME_RE && $3 == --json ]] || exit 2

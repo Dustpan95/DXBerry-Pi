@@ -2,24 +2,42 @@
 (() => {
   const el = id => document.getElementById(id);
   const api = (action, data) => dxb.runJSON(["dxberry-mail", action, "--json"], JSON.stringify(data));
+  function workspace(exchange) {
+    el("mail-view").hidden = exchange;
+    el("exchange-view").hidden = !exchange;
+    el("tab-mail").setAttribute("aria-pressed", String(!exchange));
+    el("tab-exchange").setAttribute("aria-pressed", String(exchange));
+    if (!exchange) {
+      el("netmail").open = false;
+      el("radio-route").open = false;
+    }
+  }
+  el("tab-mail").onclick = () => { workspace(false); load(); };
+  el("tab-exchange").onclick = () => { workspace(true); note(""); };
+  function closeAccount() {
+    el("account-password").value = "";
+    el("account-dialog").close();
+    el("open-account").focus();
+  }
   let accountRevision = "";
   el("open-account").onclick = async () => {
     try {
       const data = await api("account", {});
       el("account-call").value = data.call; el("account-password").value = ""; accountRevision=data.revision;
       el("password-state").textContent = data.has_password ? "Password saved. Leave blank to keep it." : "No secure login password saved.";
-      el("account-form").hidden=false; el("account-call").focus();
+      el("account-dialog").showModal(); el("account-call").focus();
     } catch(e) { note(e.message); }
   };
-  el("close-account").onclick = () => { el("account-password").value=""; el("account-form").hidden=true; };
+  el("account-dialog").onclose = () => { el("account-password").value = ""; };
+  el("close-account").onclick = closeAccount;
   el("account-form").onsubmit = async event => {
     event.preventDefault();
-    const form=el("account-form"), button=form.querySelector("button");
+    const button=el("account-form").querySelector("button");
     if (button.disabled) return;
     button.disabled=true;
     try {
       await api("set-account", {revision:accountRevision, call:el("account-call").value.trim().toUpperCase(), password:el("account-password").value});
-      el("account-password").value=""; form.hidden=true; await load("Winlink account saved.");
+      closeAccount(); await load("Winlink account saved.");
     } catch(e) { note(e.message); }
     finally { button.disabled=false; }
   };
@@ -27,6 +45,9 @@
   let attachment = null;
   let folder = "in", page = 0, generation = 0, posting = false, revision = "", fingerprint = "";
   const panel = view => {
+    el("mail-tools").hidden = view !== "listing";
+    el("mail-tabs").hidden = view === "form";
+    el("open-account").hidden = view === "form";
     for (const id of ["listing", "reader", "form"]) el(id).hidden = id !== view;
   };
   const note = msg => { el("notice").textContent = msg; };
@@ -80,15 +101,7 @@
       const result = await api("list", {folder, page});
       if (check !== generation) return;
       el("call").textContent = result.call;
-      el("transport").textContent = result.radio ? "Open Pat to send & receive" : "Assign a radio";
-      el("transport").href = result.radio ? "https://" + location.hostname + ":8081/" : "/#dashboard";
-      el("connection").textContent = result.radio ? "Pat is running on " + result.radio + "." : "Offline mailbox · available while another program uses the radio.";
-      el("mercury-radios").replaceChildren(...(result.gateways || []).map(radio => {
-        const link = document.createElement("a");
-        link.className = "btn"; link.textContent = "Exchange via Mercury · " + radio;
-        link.href = "/gateway.html?radio=" + encodeURIComponent(radio);
-        return link;
-      }));
+      el("connection").textContent = result.radio ? "Pat is running on " + result.radio + "." : "Your mailbox is available with the radio off.";
       el("rows").replaceChildren();
       for (const msg of result.messages) {
         const b = document.createElement("button"), title = document.createElement("strong"), sub = document.createElement("small");
@@ -96,7 +109,19 @@
         sub.textContent = [folder === "in" ? msg.sender : msg.to.join(", "), msg.date ? msg.date + " UTC" : ""].filter(Boolean).join(" · ");
         b.className = "mail-row"; b.append(title, sub); b.onclick = () => read(msg.mid); el("rows").append(b);
       }
-      if (!result.messages.length) el("rows").textContent = "This folder is empty.";
+      if (!result.messages.length) {
+        const title = document.createElement("strong"), hint = document.createElement("span");
+        const empty = document.createElement("div");
+        empty.className = "mail-empty";
+        const messages = {
+          in: ["Your inbox is empty", "Choose Send & receive to check for incoming mail."],
+          out: ["Nothing queued", "Compose a message to put it in the outbox."],
+          sent: ["No sent messages", "Mail appears here after a successful exchange."],
+          archive: ["Your archive is empty", "Archived messages appear here."]
+        };
+        [title.textContent, hint.textContent] = messages[folder];
+        empty.append(title, hint); el("rows").append(empty);
+      }
       el("older").hidden = (page + 1) * 25 >= result.total; el("newer").hidden = !page;
       note(announcement);
     } catch (e) {
@@ -120,7 +145,7 @@
       if (generation !== check) return;
       revision = draft.revision; el("delivery").value = draft.p2p_only ? "peer" : "rms";
       el("to").value = draft.to; el("topic").value = draft.subject; el("body").value = draft.body;
-      attachment=draft.attachment || null; el("attach-file").value=""; showFile();
+      attachment=draft.attachment || null; el("message-options").open = !!(attachment || draft.p2p_only); el("attach-file").value=""; showFile();
       fingerprint = JSON.stringify(fields());
       panel("form"); note(""); el("to").focus();
     } catch (e) { note(e.message); }
@@ -184,9 +209,9 @@
     writing(true);
     try {
       await save(values);
-      const msg = await api("queue", {...values, id:revision});
+      const result = await api("queue", {...values, id:revision});
       el("form").reset(); revision = ""; fingerprint = "";
-      folder = "out"; page = 0; await load("Queued in Pat’s outbox · " + msg.mid);
+      folder = "out"; page = 0; await load("Queued in your outbox (" + result.mid + "). Choose Send & receive to deliver it.");
     } catch (e) { note(e.message); }
     finally { writing(false); }
   };

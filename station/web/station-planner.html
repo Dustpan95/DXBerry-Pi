@@ -1,13 +1,14 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Assignment queue and mail · DXBerry</title><link rel="stylesheet" href="/dxberry.css"><link rel="stylesheet" href="/automation.css"></head>
-<body><main class="automation"><header><a href="/#modems">Modems</a><h1 id="heading">Station operations</h1></header>
-<section class="card"><h2>Next assignment</h2><p id="current" aria-live="polite"></p>
+<title>Assignment queue and mail · DXBerry</title><link rel="stylesheet" href="/dxberry.css"><link rel="stylesheet" href="/automation.css"><link rel="stylesheet" href="/operating-desk.css"></head>
+<body class="station-shell operating-desk"><main class="automation"><header><a href="/#modems">Modems</a><h1 id="heading">Station operations</h1></header>
+<div class="desk-view-picker"><label for="desk-view">View</label><select id="desk-view"><option value="assignment">Radio assignment</option><option value="mail">Scheduled mail</option><option value="all">All controls</option></select></div>
+<section data-desk-view="assignment" class="card"><h2>Next assignment</h2><p id="current" aria-live="polite"></p>
 <form id="request"><label>Installed program<select id="program" required></select></label>
 <label>Wait up to (minutes)<input id="minutes" type="number" min="1" max="1440" value="60" required></label>
 <label>When that session stops<select id="policy"><option value="keep">Keep its assignment</option><option value="release">Release the radio</option><option value="resume">Start the former program again</option></select></label>
 <button class="btn">Queue assignment</button></form><button id="clear" class="btn">Clear request</button><p id="request-result" role="status"></p></section>
-<section class="card"><h2>Daily Winlink exchange</h2><form id="schedule">
+<section data-desk-view="mail" class="card"><h2>Daily Winlink exchange</h2><form id="schedule">
 <label>Transport<select id="transport"><option value="internet">Internet / Telnet CMS</option><option value="mail-p2p">Mercury peer-to-peer</option><option value="mail-rms">Mercury RMS</option></select></label>
 <label id="peer-label">Peer or RMS callsign<input id="peer" maxlength="9" autocapitalize="characters"></label>
 <label>Start time<input type="time" id="clock" required value="12:00"></label>
@@ -15,4 +16,4 @@
 <label>Wait for a clear channel (minutes)<input type="number" id="window" min="1" max="120" value="15" required></label>
 <label><input type="checkbox" id="enabled">Enable this daily exchange</label><button class="btn">Save mail schedule</button></form>
 <p id="schedule-result" role="status"></p><a class="btn" href="/winlink.html">Open Winlink Mail</a></section></main>
-<script src="/app.js"></script><script src="/station-planner.js"></script></body></html>
+<script src="/app.js"></script><script src="/station-planner.js"></script><script src="/desk-views.js"></script></body></html>

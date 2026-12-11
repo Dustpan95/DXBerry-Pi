@@ -405,3 +405,10 @@ body.screen-page { height: var(--viewer-height, 100dvh); }
 .modem-card h3 {margin:0}.modem-card header span {font-size:.85rem;overflow-wrap:anywhere}
 .modem-app {padding-top:.8rem;margin-top:.7rem;border-top:1px solid var(--line,#667177)}
 .modem-app .actions:empty {display:none}
+
+#modems .modem-profile { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,12rem),1fr)); background: var(--desk-dial); padding: 1rem; border-radius: .5rem; }
+#modems .modem-profile select { min-height: 44px; width: 100%; font-size: 1rem; }
+#modems .modem-grid { margin-block: 1rem; }
+#modems .modem-card { background: var(--desk-panel); }
+#modems .modem-card h3 { font: 600 1.5rem var(--desk-display); }
+#modems .btn { min-height: 44px; align-content: center; }

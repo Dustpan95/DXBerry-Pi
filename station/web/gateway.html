@@ -4,10 +4,14 @@
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Mercury HF gateway · DXBerry</title>
   <link rel="stylesheet" href="/dxberry.css"><link rel="stylesheet" href="/automation.css"><link rel="stylesheet" href="/gateway.css">
-</head>
-<body><main class="automation gateway">
+<link rel="stylesheet" href="/operating-desk.css"></head>
+<body class="station-shell operating-desk"><main class="automation gateway">
   <header><a href="/#dashboard">Radio desk</a><h1>Mercury HF gateway <span id="radio-name" class="host"></span></h1></header>
-  <section class="card" aria-label="Station files"><details id="file-desk"><summary>Station files</summary>
+<div class="desk-view-picker"><label for="desk-view">View</label><select id="desk-view"><option value="operate">Station contact</option><option value="channel">Channel detector</option><option value="messages">Files and bulletin board</option><option value="activity">Heard stations and history</option><option value="setup">Gateway settings</option><option value="all">All controls</option></select></div>
+    <section data-desk-view="operate" class="card" aria-labelledby="station-heading"><div class="top"><h2 id="station-heading">Station activity</h2><strong id="state" role="status">Connecting…</strong></div>
+    <p id="assignment"></p><details><summary>Station details</summary><dl id="metrics"></dl><p id="last-seen" class="muted"></p></details>
+  </section>
+  <section data-desk-view="messages" class="card" aria-label="Station files"><details id="file-desk"><summary>Station files</summary>
     <p>Stage a file for a connected DXBerry station or send one public DATAC3 broadcast pass. A compatible receiver must use DATAC3 for broadcasts (about 562 Hz occupied).</p>
     <label>File to stage (up to 16 KiB)<input type="file" id="file-upload"></label>
     <label>Staged file<select id="file-selected"></select></label>
@@ -19,7 +23,7 @@
     <p id="file-live" role="status"></p><p id="file-status" role="status"></p>
     <button class="btn" type="button" id="file-refresh">Refresh files</button><div id="file-items"></div>
   </details></section>
-  <section class="card contact-console" aria-labelledby="keyboard-heading">
+  <section data-desk-view="operate" class="card contact-console" aria-labelledby="keyboard-heading">
     <div class="top"><h2 id="keyboard-heading">Station contact</h2><span id="keyboard-dial" class="host"></span></div>
     <p id="keyboard-status" role="status">Connecting to the station…</p>
     <div class="contact-actions">
@@ -37,7 +41,7 @@
       <span id="keyboard-result" role="status"></span></div>
   </section>
   <form id="gateway-form"><fieldset id="controls" disabled>
-    <section class="card meter-card" aria-labelledby="channel-heading">
+    <section data-desk-view="channel" class="card meter-card" aria-labelledby="channel-heading">
       <div class="top"><h2 id="channel-heading">Channel detector</h2><strong id="channel-state">Connecting</strong></div>
       <div class="meter-face">
         <span>Peak above estimated noise floor</span>
@@ -82,10 +86,8 @@
       <p id="audio-result" role="status">Sample two seconds from the assigned radio to check input level, clipping and passband shape.</p>
       </details>
     </section>
-    <section class="card" aria-labelledby="station-heading"><div class="top"><h2 id="station-heading">Station activity</h2><strong id="state" role="status">Connecting…</strong></div>
-    <p id="assignment"></p><details><summary>Station details</summary><dl id="metrics"></dl><p id="last-seen" class="muted"></p></details>
-  </section>
-    <section class="card"><h2>Operating profile</h2>
+
+    <section data-desk-view="setup" class="card"><h2>Operating profile</h2>
       <div class="timer-pair"><label>Station callsign<input id="callsign" maxlength="9" required></label>
       <label>Maidenhead grid<input id="grid" maxlength="6" required></label></div>
       <div class="timer-pair"><label>Dial frequency<input id="frequency" type="text" maxlength="32" placeholder="MHz" spellcheck="false" required aria-describedby="dial-help dial-preview"></label>
@@ -99,12 +101,12 @@
       <label>Public station bulletin<textarea id="bulletin" rows="3" maxlength="480"></textarea></label>
       <label><input id="posts" type="checkbox"> Allow callers to post short public messages</label>
     </section>
-    <section class="card"><h2>Operating hours</h2>
+    <section data-desk-view="setup" class="card"><h2>Operating hours</h2>
       <label>Time zone<input id="timezone" list="zones" required><datalist id="zones"></datalist></label>
       <div class="timer-pair"><label>Open at<input type="time" id="start"></label><label>Close at<input type="time" id="end"></label></div>
       <p class="hint">Both times blank keeps the assigned gateway open around the clock. Closing stops the modem, including an active contact. The gateway retains the radio until you release it.</p>
     </section>
-    <section class="card"><h2>Discovery</h2>
+    <section data-desk-view="setup" class="card"><h2>Discovery</h2>
       <label><input id="monitor" type="checkbox"> Decode additional frames for the heard list</label>
       <p class="hint">Mercury's monitor uses extra CPU. Basic CQ reports are available without it.</p>
       <label><input id="beacon" type="checkbox"> Send automatic gateway beacons on this channel</label>
@@ -122,18 +124,18 @@
       <option value="manual">Only when I request one</option><option value="automatic">Once per eligible visit</option></select></label>
       <p class="hint">An announcement advertises the home dial. Select a transmit option only if your station can legally beacon on every listed channel. While visiting, the gateway cannot hear its home channel.</p>
     </section>
-    <div class="actions"><button class="btn primary" type="submit">Save settings</button><a href="/#dashboard">Choose program on radio desk</a></div>
+    <div class="actions" data-desk-view="setup"><button class="btn primary" type="submit">Save settings</button><a href="/#dashboard">Choose program on radio desk</a></div>
   </fieldset><p id="message" role="status"></p></form>
-  <section class="card"><h2>Gateway heard list</h2><div class="actions"><button type="button" class="btn" id="announce" disabled>Announce on this visit</button>
+  <section data-desk-view="activity" class="card"><h2>Gateway heard list</h2><div class="actions"><button type="button" class="btn" id="announce" disabled>Announce on this visit</button>
     <button type="button" class="btn" id="csv">Download CSV</button><button type="button" class="btn" id="json">Download JSON</button></div>
     <p class="hint">Reports contain callsigns, locators, frequencies, contact measurements and UTC times. Download a copy to review before sharing.</p>
     <div id="announcements-log"></div></section>
-  <section class="card"><h2>Discovery diagnostics</h2><div id="diagnostics"></div></section>
-  <section class="card"><h2>Connection history</h2><div id="history"></div></section>
-  <section class="card"><h2>Heard gateways and CQ calls</h2><div id="heard"></div></section>
-  <section class="card"><h2>Public messages</h2>
+  <section data-desk-view="activity" class="card"><h2>Discovery diagnostics</h2><div id="diagnostics"></div></section>
+  <section data-desk-view="activity" class="card"><h2>Connection history</h2><div id="history"></div></section>
+  <section data-desk-view="activity" class="card"><h2>Heard gateways and CQ calls</h2><div id="heard"></div></section>
+  <section data-desk-view="messages" class="card"><h2>Public messages</h2>
     <label>New station post<input id="post-body" type="text" maxlength="195" autocomplete="off" aria-describedby="post-help"></label>
     <p class="hint" id="post-help">Messages appear on the public board under your saved station callsign. Callers can use LIST and READ to retrieve them.</p>
     <button class="btn" type="button" id="publish-post" disabled>Post to bulletin board</button>
     <p role="status" id="post-result"></p><div id="posts-list"></div></section>
-</main><script src="/app.js"></script><script src="/gateway.js"></script><script src="/gateway-files.js"></script></body></html>
+</main><script src="/app.js"></script><script src="/gateway.js"></script><script src="/gateway-files.js"></script><script src="/desk-views.js"></script></body></html>

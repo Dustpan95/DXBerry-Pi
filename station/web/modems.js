@@ -1,6 +1,6 @@
 /* Background modem assignments. All radio changes go through the normal radio lock. */
 "use strict";
-const modemDesk = {radio:"", engines:null, loading:false, at:0, error:""};
+const modemDesk = {radio:"", program:"", engines:null, loading:false, at:0, error:""};
 const MODEM_APPS = [
   {id:"mercury", label:"Mercury HF", apps:[["mercurygw","Gateway, keyboard and Winlink"],["mercury","Mercury desktop"]]},
   {id:"ardop", label:"ARDOP", apps:[["pat","Winlink Mail"]]},
@@ -12,6 +12,11 @@ const MODEM_APPS = [
   {id:"fldigi", label:"fldigi", apps:[["fldigi","Digital operating desk"],["hrrm","Ham Radio Relay Messenger"]]},
   {id:"js8call", label:"JS8Call", apps:[["js8call","JS8Call desktop"],["js8mail","JS8Mail relay mailbox"]]}
 ];
+
+const MODEM_MAIL = {ardop:"ardop",packet:"packet300",xara:"xara"};
+function modemForProgram(app) {
+  return app === "pat" || MODEM_APPS.some(engine => engine.apps.some(([id]) => id === app));
+}
 
 function modemInstalled(id) { return modemDesk.engines?.find(engine => engine.id === id); }
 
@@ -46,7 +51,7 @@ function modemApp(s, n, radio, engine, app, title) {
   if ((app === "pat" || app === "mercurygw") && dashProgram(s, "pat")?.installed) {
     actions.append(el("a", {class:"btn small", href:"/winlink.html"}, "Mailbox"));
   }
-  if (manual && p?.installed) actions.append(btn("Configure modem", () => openRadioForm(n), {key:"modem:varac:settings"}));
+  if (app === "varac" && p?.installed) actions.append(btn("Configure modem", () => openRadioForm(n), {key:"modem:varac:settings"}));
   const state = here && dashState(s, n, radio);
   const installed = p?.installed;
   const note = !p ? "Program status unavailable" : !installed ? "Program is not installed" : manual ?
@@ -80,31 +85,53 @@ function modemRender(s) {
   if (!radios.length) {
     nodes.push(el("p", {}, s.radios?.ok ? "Add a radio interface in Station to see its modem choices." : "Waiting for the radio profiles."));
   } else {
-    if (!radios.some(([key]) => key === modemDesk.radio)) modemDesk.radio = radios[0][0];
+    const requested = new URLSearchParams(location.search);
+    if (!modemDesk.program) {
+      const app = requested.get("program");
+      modemDesk.program = modemForProgram(app) ? app : "all";
+    }
+    if (!radios.some(([key]) => key === modemDesk.radio)) {
+      modemDesk.radio = (radios.find(([name]) => name === requested.get("radio")) || radios.find(([,r]) => r.present) || radios[0])[0];
+    }
     const n = modemDesk.radio;
     const radio = s.radios.radios[n];
     const selector = el("select", {id:"modem-radio","data-key":"modem:radio",onchange:event => { modemDesk.radio = event.target.value; modemRender(s); }});
     for (const [key, rec] of radios) selector.append(el("option", {value:key}, rec.label || key));
     selector.value = n;
-    nodes.push(el("div", {class:"modem-profile"}, el("div",{},el("label", {for:"modem-radio"}, "Radio"), selector),
+    const filter = el("select", {id:"modem-program","data-key":"modem:program",onchange:e => {
+      modemDesk.program = e.target.value; modemRender(s);
+    }});
+    filter.append(el("option",{value:"all"},"All programs"));
+    const choices = new Map(MODEM_APPS.flatMap(engine => engine.apps));
+    for (const [id,title] of choices) filter.append(el("option",{value:id},dashProgram(s,id)?.label || title));
+    filter.value = modemDesk.program;
+    nodes.push(el("p",{class:"modem-intro"},"Choose a program to see which modem it uses and whether the radio is available."));
+    nodes.push(el("div", {class:"modem-profile"}, el("div",{},el("label",{for:"modem-program"},"Program"),filter), el("div",{},el("label", {for:"modem-radio"}, "Radio"), selector),
       el("div", {}, el("small", {}, "Current assignment"), el("strong", {}, radio.owner ? appLabel(s.radios,radio.owner) : "Available")),
       el("div", {}, el("small", {}, "Audio interface"), el("strong", {}, radio.alsa_id || radio.kernel?.audio || (radio.audio ? "Configured" : "None")))));
     nodes.push(el("a", {class:"btn", href:"/station-planner.html?radio="+encodeURIComponent(n)}, "Assignment queue and mail schedule"));
     if (modemDesk.error) nodes.push(el("p", {class:"error"}, modemDesk.error));
     const cards = el("div", {class:"modem-grid"});
     for (const engine of MODEM_APPS) {
+      const mail = modemDesk.program === "pat";
+      const showMail = (mail || modemDesk.program === "all") && dashProgram(s,"pat")?.installed;
+      const apps = engine.apps.filter(([app]) => app !== "pat" && (modemDesk.program === "all" ||
+        app === modemDesk.program || (mail && app === "mercurygw")));
+      if (!apps.length && !(showMail && MODEM_MAIL[engine.id])) continue;
       const info = modemInstalled(engine.id);
       const version = !info ? "Inventory unavailable" : info.installed ? (info.version || "Installed · version unavailable") : "Not installed";
       const card = el("article", {class:"modem-card"}, el("header",{},el("h3",{},engine.label),el("span", {class:"muted"}, version)));
-      const profiles = {xara:["xara","XARA HF"],packet:["packet300","connected packet"],ardop:["ardop","ARDOP"]};
-      if (profiles[engine.id] && dashProgram(s,"pat")?.installed) {
-        const [mode, title] = profiles[engine.id];
-        card.append(el("a",{class:"btn small",href:"/winlink.html?radio="+encodeURIComponent(n)+"&modem="+mode},"Configure "+title+" for Winlink"));
+      if (showMail && MODEM_MAIL[engine.id]) {
+        const link = (mode, text) => el("a",{class:"btn small",href:"/winlink.html?radio="+encodeURIComponent(n)+"&modem="+mode},text);
+        const actions = el("div",{class:"actions"},link(MODEM_MAIL[engine.id],engine.id === "packet" ? "Set up HF packet" : "Set up Winlink"));
+        if (engine.id === "packet") actions.append(link("packet1200","Set up VHF packet"));
+        card.append(el("div",{class:"modem-app"},el("strong",{},"Winlink Mail"),actions));
       }
-      for (const [app, title] of engine.apps) card.append(modemApp(s, n, radio, engine, app, title));
+      for (const [app, title] of apps) card.append(modemApp(s, n, radio, engine, app, title));
       cards.append(card);
     }
     nodes.push(cards);
+    if (modemDesk.program === "pat") nodes.push(el("a",{class:"btn",href:"/winlink.html?radio="+encodeURIComponent(n)+"&modem=saved"},"Use saved, network or serial modem"));
   }
   section.replaceChildren(...nodes);
   if (focus) [...section.querySelectorAll("[data-key]")].find(e => e.dataset.key === focus)?.focus({preventScroll:true});

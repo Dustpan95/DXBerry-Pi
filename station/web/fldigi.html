@@ -1,22 +1,24 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Digital operating desk · DXBerry</title><link rel="stylesheet" href="/dxberry.css"><link rel="stylesheet" href="/automation.css"><link rel="stylesheet" href="/fldigi.css"></head>
-<body><main class="automation digital-desk">
+<title>Digital operating desk · DXBerry</title><link rel="stylesheet" href="/dxberry.css"><link rel="stylesheet" href="/automation.css"><link rel="stylesheet" href="/fldigi.css"><link rel="stylesheet" href="/operating-desk.css"></head>
+<body class="station-shell operating-desk"><main class="automation digital-desk">
 <header><a href="/#dashboard">Radio desk</a><h1>Digital operating desk</h1><span id="radio"></span></header>
-<section class="card"><h2>Receiver</h2><p id="reading" role="status">Connecting to fldigi…</p>
+<div class="desk-view-picker"><label for="desk-view">View</label><select id="desk-view"><option value="operate">Operate and decode</option><option value="receiver">Receiver controls</option><option value="archive">Bulletins and weatherfax</option><option value="all">All controls</option></select></div>
+<section data-desk-view="operate receiver" class="card"><h2>Receiver</h2><p id="reading" role="status">Connecting to fldigi…</p>
 <form id="mode-form"><label for="mode">Operating mode</label><select id="mode" required disabled></select>
 <button id="apply" class="btn" disabled>Set mode</button></form>
 <p id="detail"></p><p id="feedback" role="status"></p>
 <a id="archive" class="btn" hidden>Received images</a>
 <a id="desktop" class="btn primary" hidden>Open fldigi waterfall &amp; keyboard</a>
 </section>
-<section id="marine" class="card" hidden><h2>Marine bulletin receiver</h2>
+<section data-desk-view="operate" class="card"><h2 id="output-heading">Received text</h2><pre id="decoded"></pre></section>
+<section data-desk-view="operate receiver" id="marine" class="card" hidden><h2>Marine bulletin receiver</h2>
 <p id="marine-format"></p>
 <label>Published RF center (kHz) <input id="marine-rf" type="number" min="100" max="30000" step=".001" inputmode="decimal"></label>
 <label>Receiver sideband <select id="marine-side"><option>USB</option><option>LSB</option></select></label>
 <p id="marine-dial" aria-live="polite"></p>
 <a href="https://www.weather.gov/marine/gmdss" rel="noreferrer">Marine broadcast frequencies and schedules</a>
-</section><section id="rtty-panel" class="card" hidden><h2>RTTY receiver</h2>
+</section><section data-desk-view="receiver" id="rtty-panel" class="card" hidden><h2>RTTY receiver</h2>
 <p id="rtty-measure"></p><meter id="rtty-quality" min="0" max="100" aria-label="Decoder signal quality"></meter>
 <div id="rtty-switches" class="actions"></div>
 <form id="rtty-tune"><label>Audio center (Hz)<input id="rtty-carrier" type="number" min="100" max="3500" required></label>
@@ -27,7 +29,7 @@
 <form id="profile-form"><label>Profile name<input id="profile-name" list="profile-names" maxlength="32" required></label><datalist id="profile-names"></datalist>
 <label>Baud<select id="profile-baud"></select></label><label>Shift (Hz)<select id="profile-shift"></select></label>
 <label>Stop bits<select id="profile-stop"></select></label><button class="btn">Apply at next fldigi start</button></form></details>
-</section><section id="rtty-keyboard" class="card" hidden><h2>RTTY contact</h2>
+</section><section data-desk-view="operate" id="rtty-keyboard" class="card" hidden><h2>RTTY contact</h2>
 <div class="contact-fields"><label>Other station<input id="rtty-peer" maxlength="16" autocapitalize="characters"></label><label>Report to send<input id="rtty-report" value="599" maxlength="3"></label></div>
 <div id="macro-buttons" class="actions"></div><label>Text to transmit<textarea id="rtty-message" rows="3" maxlength="200" autocapitalize="characters"></textarea></label>
 <div class="actions"><button class="btn primary" id="rtty-send">Transmit text</button><button class="btn" id="rtty-stop">Stop TX / Return to RX</button></div>
@@ -35,19 +37,19 @@
 <form id="contact-log"><h3>Log this contact</h3><label>Received RST<input id="rst-in" value="599" pattern="[1-5][1-9][1-9]" required></label>
 <label>Dial (kHz)<input type="number" step=".001" min="1" id="contact-khz" required></label><label>Contact UTC<input type="datetime-local" id="contact-utc" required></label>
 <button class="btn">Save QSO to station logbook</button><p id="log-state" role="status"></p></form>
-</section><section class="card"><h2 id="output-heading">Received text</h2><pre id="decoded"></pre></section>
-<section class="card"><h2>Bulletin archive</h2>
+</section>
+<section data-desk-view="archive" class="card"><h2>Bulletin archive</h2>
 <details><summary>Receive window</summary><p>Keep fldigi running in the selected mode on the bulletin frequency. Received text is saved during this daily UTC window.</p>
 <form id="bulletin-window"><label>Decoder<select id="bulletin-mode"><option>RTTY</option><option>NAVTEX</option><option>SITORB</option></select></label>
 <label>Start UTC<input type="time" id="bulletin-start" required></label><label>End UTC<input type="time" id="bulletin-end" required></label>
 <label><input type="checkbox" id="bulletin-enabled">Enable capture</label><button class="btn">Save receive window</button></form></details>
 <form id="bulletin-search"><label>Find received text<input id="bulletin-query" maxlength="80" type="search"></label><button class="btn">Search archive</button></form>
 <p id="bulletin-status" role="status"></p><div id="bulletin-list"></div></section>
-<section class="card"><h2>Scheduled weatherfax</h2>
+<section data-desk-view="archive" class="card"><h2>Scheduled weatherfax</h2>
 <p>Leave fldigi assigned to this radio in WEFAX on USB. Each day the receiver tunes 1.9 kHz below the published center and restores its original dial after the window.</p>
 <form id="fax-form"><label>Published center (kHz)<input type="number" list="fax-frequencies" id="fax-center" min="100" max="30000" step=".001" required></label>
 <datalist id="fax-frequencies"><option value="4317.9">New Orleans NMG</option><option value="8503.9">New Orleans NMG</option><option value="12789.9">New Orleans NMG</option><option value="17146.4">New Orleans NMG</option></datalist>
 <label>Start UTC<input type="time" id="fax-start" required></label><label>End UTC<input type="time" id="fax-end" required></label>
 <label><input id="fax-enabled" type="checkbox">Tune during this window</label><button class="btn">Save chart window</button></form>
 <p id="fax-state" role="status"></p><a href="https://www.weather.gov/marine/gulf">NWS Gulf radiofax schedule</a></section>
-</main><script src="/app.js"></script><script src="/fldigi.js"></script><script src="/fldigi-operator.js"></script></body></html>
+</main><script src="/app.js"></script><script src="/fldigi.js"></script><script src="/fldigi-operator.js"></script><script src="/desk-views.js"></script></body></html>
