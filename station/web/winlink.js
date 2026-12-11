@@ -21,12 +21,15 @@
   }
   let accountRevision = "";
   el("open-account").onclick = async () => {
+    el("open-account").disabled = true;
     try {
       const data = await api("account", {});
       el("account-call").value = data.call; el("account-password").value = ""; accountRevision=data.revision;
       el("password-state").textContent = data.has_password ? "Password saved. Leave blank to keep it." : "No secure login password saved.";
+      if (el("open-account").hidden) return;
       el("account-dialog").showModal(); el("account-call").focus();
     } catch(e) { note(e.message); }
+    finally { el("open-account").disabled = false; }
   };
   el("account-dialog").onclose = () => { el("account-password").value = ""; };
   el("close-account").onclick = closeAccount;

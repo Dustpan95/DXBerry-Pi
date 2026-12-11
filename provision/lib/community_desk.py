@@ -185,35 +185,41 @@ class Session:
 
 def main():
     name,path=sys.argv[1:]; session=Session(name,path)
-    root=tk.Tk();root.title(LABELS[name]); root.minsize(465,250)
+    root=tk.Tk();root.title(LABELS[name]); root.minsize(350,290)
     panel=ttk.Frame(root,padding=18);panel.pack(fill="both",expand=True)
     ttk.Label(panel,text=LABELS[name],font=("sans",18)).pack(anchor="w")
     ttk.Label(panel,text=session.radio["call"]+"  ·  "+session.radio["radio"]).pack(anchor="w",pady=(3,12))
+    engines = {"js8mail":"JS8Call", "hrrm":"fldigi", "ardopmesh":"ARDOP"}
+    ttk.Label(panel,text=f"Background modem: {engines[name]}").pack(anchor="w")
     peer=tk.StringVar()
     if name=="ardopmesh":
         stored=session.folder/"peer"
         if stored.exists(): peer.set(stored.read_text())
         ttk.Label(panel,text="Partner callsign including SSID").pack(anchor="w")
         ttk.Entry(panel,textvariable=peer).pack(fill="x")
-    status=tk.StringVar(value="Choose how to operate this session.")
-    ttk.Label(panel,textvariable=status,wraplength=470).pack(anchor="w",pady=8)
-    buttons=ttk.Frame(panel);buttons.pack(anchor="w")
+    status=tk.StringVar(value="Open the receiver to listen, or enable transmit to exchange messages.")
+    ttk.Label(panel,textvariable=status,wraplength=320).pack(anchor="w",pady=8)
+    buttons=ttk.Frame(panel);buttons.pack(fill="x")
     def start(active):
         if active and not messagebox.askyesno(LABELS[name],"Allow this relay and its modem to transmit using the assigned radio?"): return
         try:
             for b in (listen,operate): b.state(["disabled"])
             status.set("Starting the modem and operating window…");root.update_idletasks()
             session.start(active,peer.get().strip().upper())
+            stop_button.state(["!disabled"])
             status.set("Operating with RF enabled." if active else "Monitoring with transmitter disabled.")
         except (ValueError,RuntimeError,OSError,subprocess.SubprocessError) as exc:
             stop();status.set(str(exc))
     def stop():
         session.stop()
+        stop_button.state(["disabled"])
         for b in (listen,operate):b.state(["!disabled"])
         status.set("Modem and client stopped.")
-    listen=ttk.Button(buttons,text="Monitor",command=lambda:start(False));listen.pack(side="left",padx=3)
-    operate=ttk.Button(buttons,text="Enable RF and open",command=lambda:start(True));operate.pack(side="left",padx=3)
-    ttk.Button(buttons,text="Stop",command=stop).pack(side="left",padx=3)
+    listen=ttk.Button(buttons,text="Open receiver",command=lambda:start(False));listen.grid(row=0,column=0,sticky="ew",padx=2,pady=3)
+    operate=ttk.Button(buttons,text="Open with transmit enabled",command=lambda:start(True));operate.grid(row=1,column=0,sticky="ew",padx=2,pady=3)
+    stop_button=ttk.Button(buttons,text="Stop session",command=stop,state="disabled")
+    stop_button.grid(row=1,column=1,sticky="ew",padx=2)
+    buttons.columnconfigure(0,weight=1)
     def log():
         win=tk.Toplevel(root);win.title("Session log");text=tk.Text(win,wrap="word");text.pack(expand=True,fill="both")
         try:

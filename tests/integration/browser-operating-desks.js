@@ -166,6 +166,8 @@ const { extname, join } = require("node:path");
     assert.match(await page.locator("#iq-result").innerText(),/sample/);
     page.once("dialog",dialog=>dialog.accept());
     await page.getByRole("button",{name:"Delete selected recording"}).click();await page.waitForFunction(()=>document.querySelector("#iq-files").options.length===0);
+    const overflowing=await page.locator("body *").evaluateAll(nodes=>nodes.filter(n=>n.getBoundingClientRect().right>innerWidth+1).map(n=>[n.tagName,n.id,Math.ceil(n.getBoundingClientRect().right)]));
+    assert.deepEqual(overflowing,[],"Receiver controls overflow the phone viewport");
     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));assert.deepEqual(errors,[]);
     console.log("390px mobile browser verified fldigi, Winlink, radio handoff, timed mail and I/Q upload and decode controls.");
   }finally{await browser.close();}

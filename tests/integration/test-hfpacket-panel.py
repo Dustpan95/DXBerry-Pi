@@ -71,7 +71,7 @@ def test_window(tmp):
         entry = next(w for w in widgets if type(w) is ttk.Entry)
         entry.insert(0, "N0BBB-2")
         next(w for w in widgets if isinstance(w, tk.Text)).insert("1.0", "Test reply")
-        next(w for w in widgets if isinstance(w, tk.Button)).invoke()
+        next(w for w in widgets if isinstance(w, tk.Button) and w["text"] == "Transmit packet").invoke()
         wait_for(root, lambda: output.exists() and b":N0BBB-2  :Test reply" in output.read_bytes())
         assert view.rx == 3 and view.tree.item(view.tree.get_children()[0], "values")[2] == "Queued"
     finally:

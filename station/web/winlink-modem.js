@@ -19,6 +19,7 @@
   let radios = [], saved = null, revision = 0, busy = false;
   const selection = new URLSearchParams(location.search);
   let requestedMode = selection.get("modem"), preferredRadio = selection.get("radio");
+  let startupPoll;
   const selected = () => radios.find(row => row.name === radio.value);
   const status = message => { el("modem-status").textContent = message; };
   function values() {
@@ -61,6 +62,7 @@
       else reason = r.owner ? "Assigned to Pat." : "Available for a Winlink session.";
     }
     el("radio-owner").textContent = reason;
+    el("modem-dirty").hidden = !changed || !editable;
     const links = el("mercury-radios");
     links.replaceChildren();
     if (r?.owner === "mercurygw") {
@@ -104,9 +106,12 @@
       await loadProfile();
     } catch (e) { if (seq === revision) status(e.message); }
   }
-  radio.onchange = () => { requestedMode = null; loadProfile(); };
+  radio.onchange = () => { clearTimeout(startupPoll); requestedMode = null; loadProfile(); };
   el("modem-form").oninput = render;
-  route.ontoggle = () => { if (route.open && !busy) refresh(); };
+  route.ontoggle = () => {
+    clearTimeout(startupPoll);
+    if (route.open && !busy && (!saved || saved === JSON.stringify(values()))) refresh();
+  };
   el("modem-form").onsubmit = async event => {
     event.preventDefault();
     if (save.disabled || busy) return;
@@ -124,14 +129,27 @@
     if (!window.confirm("Start Pat with " + mode.selectedOptions[0].text + " on " + (r.label || r.name) + "?")) return;
     const command = r.owner === "pat" ? ["dxberry-app","start-expected"] : ["dxberry-radio","claim-free"];
     busy = true; render(); status("Starting Pat…");
-    let result;
+    let result, started = false;
     try {
       await dxb.run([...command,r.name,"pat","--json"]);
+      started = true;
       result = "Start requested. Open Pat when the connection window is ready.";
     } catch (e) { result = e.message; }
     finally { busy=false; }
     await refresh();
+    if (!saved) return;
     status(result);
+    async function checkStart(remaining) {
+      if (!route.open || radio.value !== r.name || busy || !saved || saved !== JSON.stringify(values())) return;
+      if (selected()?.pat_state === "active") { status("Pat is running on " + (r.label || r.name) + "."); return; }
+      if (!remaining) { status("Pat has not reported ready. Recheck the radio or inspect its session on Radio Desk."); return; }
+      startupPoll = setTimeout(async () => {
+        if (!route.open || radio.value !== r.name || busy || saved !== JSON.stringify(values())) return;
+        await refresh();
+        await checkStart(remaining - 1);
+      }, 1800);
+    }
+    if (started) await checkStart(4);
   };
   el("radio-refresh").onclick = refresh;
   if (selection.has("modem")) { el("tab-exchange").click(); route.open = true; }

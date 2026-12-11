@@ -28,7 +28,7 @@ const path = require("node:path");
       const data = JSON.parse(stdin || "{}");
       let result;
       if (file.endsWith("dxberry-mail") && action === "list") {
-        result={call:"N0CALL",messages:[],total:0,radio:""};
+        result={call:process.env.DXB_SCREENSHOT_CALL || "N0CALL",messages:[],total:0,radio:""};
       } else if (file.endsWith("dxberry-winlink")) {
         if (action === "radios") result=radios;
         if (action === "get") {
@@ -60,6 +60,7 @@ const path = require("node:path");
     await choose("open-modem").click();
     await page.waitForFunction(()=>document.querySelector("#modem-type").value==="ardop" && !document.querySelector("#pat-start").hidden);
     assert.equal(await choose("modem-radio").inputValue(),"field");
+    await choose("open-modem").evaluate(node=>node.scrollIntoView({block:"start"}));
     await capture("05-radio");
     await choose("modem-radio").selectOption("aprs");
     await page.getByText(/Assigned to graywolf/).waitFor(); assert(await choose("pat-start").isHidden());

@@ -15,7 +15,7 @@ const MODEM_APPS = [
 
 const MODEM_MAIL = {ardop:"ardop",packet:"packet300",xara:"xara"};
 function modemForProgram(app) {
-  return app === "pat" || MODEM_APPS.some(engine => engine.apps.some(([id]) => id === app));
+  return app === "hfrelay" || app === "pat" || MODEM_APPS.some(engine => engine.apps.some(([id]) => id === app));
 }
 
 function modemInstalled(id) { return modemDesk.engines?.find(engine => engine.id === id); }
@@ -103,6 +103,7 @@ function modemRender(s) {
     }});
     filter.append(el("option",{value:"all"},"All programs"));
     const choices = new Map(MODEM_APPS.flatMap(engine => engine.apps));
+    choices.set("hfrelay","HF Relay Messenger");
     for (const [id,title] of choices) filter.append(el("option",{value:id},dashProgram(s,id)?.label || title));
     filter.value = modemDesk.program;
     nodes.push(el("p",{class:"modem-intro"},"Choose a program to see which modem it uses and whether the radio is available."));
@@ -116,7 +117,7 @@ function modemRender(s) {
       const mail = modemDesk.program === "pat";
       const showMail = (mail || modemDesk.program === "all") && dashProgram(s,"pat")?.installed;
       const apps = engine.apps.filter(([app]) => app !== "pat" && (modemDesk.program === "all" ||
-        app === modemDesk.program || (mail && app === "mercurygw")));
+        app === modemDesk.program || (modemDesk.program === "hfrelay" && app === "hfpacket") || (mail && app === "mercurygw")));
       if (!apps.length && !(showMail && MODEM_MAIL[engine.id])) continue;
       const info = modemInstalled(engine.id);
       const version = !info ? "Inventory unavailable" : info.installed ? (info.version || "Installed · version unavailable") : "Not installed";

@@ -52,7 +52,7 @@
 <label id="path-row">Controller device<input id="modem-path" required autocapitalize="none" spellcheck="false" placeholder="/dev/serial/by-id/…" maxlength="240"></label>
 <label id="baud-row">Serial speed<select id="modem-baud"><option>1200</option><option>2400</option><option>4800</option><option>9600</option><option>19200</option><option>38400</option><option>57600</option><option>115200</option></select></label>
 <label id="air-row">On-air packet rate<select id="modem-air"><option>1200</option><option>9600</option></select></label>
-<p id="modem-hint"></p>
+<p id="modem-hint"></p><p id="modem-dirty" hidden>Save your changes to use this modem for the next session.</p>
 <div class="mail-actions"><button id="modem-save" class="btn" disabled>Save modem settings</button>
 <button type="button" id="pat-start" class="btn primary" hidden>Start Pat</button>
 <a class="btn primary" id="pat-open" hidden>Open Pat to connect</a></div>

@@ -48,3 +48,10 @@ body.operating-desk {
   .operating-desk .card form > label { min-width: 0; }
   .operating-desk .desk-view-picker select { flex: 1; }
 }
+@media (max-width: 36rem) {
+  .operating-desk :is(.card form,form.card) > label:not(:has(input[type=checkbox])) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .operating-desk input[type=file], .operating-desk .card select { min-width: 0; max-width: 100%; }
+  .operating-desk input[type=file] { width: 100%; }
+}

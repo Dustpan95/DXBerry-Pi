@@ -92,6 +92,7 @@ class Desk:
         saved=path.with_name("operator.json")
         prefs=json.loads(saved.read_text()) if saved.exists() else {}
         self.fields={}
+        self.inputs={}
         root.title("Experimental HF modem desk · "+self.wiring["label"])
         area=ttk.Frame(root,padding=14)
         area.pack(fill="both",expand=True)
@@ -105,17 +106,45 @@ class Desk:
             val=tk.StringVar(value=prefs.get(key,default))
             widget=ttk.Combobox(area,textvariable=val,values=choices,state="readonly") if choices else ttk.Entry(area,textvariable=val)
             widget.grid(column=1,row=i,sticky="ew",pady=3);self.fields[key]=val
-        actions=ttk.Frame(area);actions.grid(column=0,row=6,columnspan=2,sticky="ew")
-        for title,cmd in (("Bench test","bench"),("Listen","listen"),("Exchange / enable packet TX","exchange"),("Stop","stop")):
-            ttk.Button(actions,text=title,command=lambda c=cmd:self.action(c)).pack(side="left",padx=3)
+            self.inputs[key]=widget
+        self.actions = {}
+        actions = ttk.Frame(area)
+        actions.grid(column=0,row=6,columnspan=2,sticky="ew",pady=5)
+        for i,(title,cmd) in enumerate((("Test without radio","bench"),("Listen on radio","listen"),
+                                         ("Exchange Winlink mail","exchange"),("Stop session","stop"))):
+            button=ttk.Button(actions,text=title,command=lambda c=cmd:self.action(c))
+            button.grid(row=i//2,column=i%2,sticky="ew",padx=2,pady=2)
+            self.actions[cmd]=button
+        actions.columnconfigure((0,1),weight=1)
         self.message=tk.StringVar()
-        ttk.Entry(area,textvariable=self.message).grid(column=0,columnspan=2,row=7,sticky="ew",pady=4)
-        ttk.Button(area,text="Send Robust Packet text",command=self.send).grid(column=0,row=8,sticky="w")
-        self.output=tk.Text(area,height=12,wrap="word",state="disabled")
+        self.packet_form=ttk.LabelFrame(area,text="Robust Packet message",padding=4)
+        self.packet_form.grid(column=0,columnspan=2,row=7,sticky="ew")
+        self.packet_form.columnconfigure(0,weight=1)
+        ttk.Entry(self.packet_form,textvariable=self.message).grid(column=0,row=0,sticky="ew")
+        self.send_button=ttk.Button(self.packet_form,text="Send text",command=self.send)
+        self.send_button.grid(column=1,row=0)
+        self.fields["mode"].trace_add("write",lambda *_:self.controls())
+        self.controls()
+        self.output=tk.Text(area,height=9,width=35,wrap="word",state="disabled")
         self.output.grid(column=0,row=9,columnspan=2,sticky="nsew");area.rowconfigure(9,weight=1)
         self.note("Select a modem. Bench test runs locally. Listen uses the selected radio. Enter the published center frequency for live operation.")
         self.root.protocol("WM_DELETE_WINDOW",self.close)
         self.root.after(150,self.poll)
+
+    def controls(self):
+        packet = MODES.get(self.fields["mode"].get()) == "rpr"
+        for key,widget in self.inputs.items():
+            editable = self.child is None or (key == "peer" and packet)
+            widget.state(["!disabled" if editable else "disabled"])
+        self.actions["exchange"].configure(text="Enable packet sending" if packet else "Exchange Winlink mail")
+        for command,button in self.actions.items():
+            enabled = bool(self.child) if command == "stop" else not self.child
+            button.state(["!disabled" if enabled else "disabled"])
+        if packet:
+            self.packet_form.grid()
+        else:
+            self.packet_form.grid_remove()
+        self.send_button.state(["!disabled" if self.armed and self.sock and getattr(self,"packet",False) else "disabled"])
 
     def note(self,text):
         self.output.configure(state="normal")
@@ -206,6 +235,7 @@ class Desk:
                 self.receive()
         if self.closing and not self.child:
             self.root.destroy();return
+        self.controls()
         self.root.after(200,self.poll)
 
     def receive(self):
