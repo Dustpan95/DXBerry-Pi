@@ -344,7 +344,7 @@
   // Reuse the authenticated, read-only program monitor. Do not subscribe until opened.
   // Changing the selected radio tears down the old watcher, even during profile reload.
   const tools = byId("desk-instruments");
-  if (tools) {
+  if (tools?.tagName === "ASIDE") {
     const button = document.createElement("button");
     const dock = document.createElement("div");
     button.type = "button";
