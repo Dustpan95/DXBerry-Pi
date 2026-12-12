@@ -71,6 +71,19 @@ function progRow(p, busy) {
   if (p.single_copy) notes.push("Runs on one radio at a time.");
   if (PROG_NOTES[p.name]) notes.push(PROG_NOTES[p.name]);
   const acts = [];
+  const running = [];
+  if (p.installed && p.kind === "radio" && last.radios?.ok) {
+    for (const [n, radio] of Object.entries(last.radios.radios || {})) {
+      if (!NAME_RE.test(n) || radio.owner !== p.name || dashState(last,n,radio) !== "running") continue;
+      running.push(n);
+      if (doing || p.name === "pat") continue;
+      const open = dashOpenLink(last,n,radio,p.label,"programs");
+      if (!open) continue;
+      open.textContent += " · " + (radio.label || n);
+      acts.push(open);
+      if (p.name === "fldigi") acts.push(el("a", {class:"btn small", href:"/fldigi.html?radio="+n}, "Digital desk · " + (radio.label || n)));
+    }
+  }
   if (p.installed && typeof modemForProgram === "function" && modemForProgram(p.name)) {
     acts.push(el("a", {class:"btn small",href:"/?program="+encodeURIComponent(p.name)+"#modems"}, "Radio and modem setup"));
   }
@@ -97,7 +110,7 @@ function progRow(p, busy) {
   if (p.name === "mercurygw") {
     for (const [name, radio] of Object.entries((last.radios && last.radios.radios) || {})) {
       if (p.installed && radio.cat && radio.audio && NAME_RE.test(name)) {
-        acts.push(el("a", { class: "btn small", href: `/gateway.html?radio=${name}` }, `Configure ${radio.label || name}`));
+        acts.push(el("a", { class: "btn small", href: `/gateway.html?radio=${name}#setup` }, `Configure ${radio.label || name}`));
       }
     }
   }
@@ -133,7 +146,16 @@ function progRow(p, busy) {
         disabled: busy || !!running || !!rigWhy || !!sharedModem, title: why || sharedModem || (running ? `${running}; switch ${radios.join(", ")} to another program first` : rigWhy) }));
     }
   }
-  return el("div", { class: "prog-row", "data-program": p.name },
+  if (p.kind === "radio" && p.installed && !running.length && !doing && !modemForProgram(p.name)) {
+    acts.unshift(el("a", {class:"btn small",href:"#dashboard"}, "Choose on radio desk"));
+  }
+  if (PROGRAM_RE.test(p.name)) {
+    acts.push(el("a", {class:"prog-guide", href:"/help.html#"+p.name, target:"_blank", rel:"noopener",
+      "aria-label":p.label+" help"}, "Help"));
+  }
+  return el("div", { class:"prog-row", "data-program":p.name,
+    "data-installed":String(!!p.installed), "data-running":String(!!running.length),
+    "data-search":[p.name, p.label, p.description].join(" ").toLowerCase() },
     el("div", { class: "radio-head" }, el("strong", {}, p.label), " ",
       badge(p.installed ? `Installed${p.version ? " " + p.version : ""}` : "Not installed", p.installed ? "good" : "muted"),
       doing ? [" ", badge(doing, "warn")] : null),
@@ -326,11 +348,11 @@ function progLogbookForget() {
 
 // ---- drawing ------------------------------------------------------------------------------------
 function progRender(s) {
-  const sec = document.getElementById("programs");
+  const sec = document.getElementById("program-list") || document.getElementById("programs");
   if (!sec || !s) return;
   const a = document.activeElement;
   const focused = a && a.dataset ? a.dataset.key : undefined;
-  const kids = [el("h2", { id: "programs-title" }, "Programs")];
+  const kids = [];
   const apps = s.apps;
   if (!apps || !apps.ok) {
     kids.push(el("p", { class: "error" }, (apps && apps.error) || "No data."));
@@ -345,13 +367,40 @@ function progRender(s) {
     kids.push(progLogbookRow(s, busy));
   }
   sec.replaceChildren(...kids);
+  progFilter();
   if (focused) {
     const again = [...sec.querySelectorAll("[data-key]")].find(e => e.dataset.key === focused);
     if (again) again.focus();
   }
 }
 
+// Keep the search controls mounted through periodic station refreshes.
+function progFilter() {
+  const search = document.getElementById("program-search");
+  if (!search) return;
+  const filter = document.getElementById("program-filter").value;
+  const query = search.value.trim().toLowerCase();
+  const rows = document.querySelectorAll("#program-list [data-search]");
+  let count = 0;
+  for (const row of rows) {
+    const {installed,running} = row.dataset;
+    row.hidden = !row.dataset.search.includes(query) || (filter === "running" && running !== "true") ||
+      (filter === "installed" && installed !== "true") || (filter === "available" && installed === "true");
+    if (!row.hidden) count++;
+  }
+  const message = document.getElementById("program-count");
+  const text = !rows.length ? "" : count ? count + " of " + rows.length + " programs" :
+    "No matching programs. Clear the search or choose All programs.";
+  if (message.textContent !== text) message.textContent = text;
+}
+
 function progInit() {
+  const search = document.getElementById("program-search");
+  if (search) {
+    search.value = new URLSearchParams(location.search).get("find") || "";
+    search.addEventListener("input", progFilter);
+    document.getElementById("program-filter").addEventListener("change", progFilter);
+  }
   document.getElementById("logbook-form").addEventListener("submit", progLogbookSave);
   document.getElementById("logbook-test").addEventListener("click", progLogbookTest);
   document.getElementById("logbook-cancel").addEventListener("click", () => { programs.form = null; document.getElementById("logbook-dialog").close(); });

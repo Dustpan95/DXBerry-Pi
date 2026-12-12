@@ -22,3 +22,35 @@ body.monitor { max-width: 44rem; margin: auto; padding: 12px; background: var(--
   .monitor .frequency strong { font-size: 1.25rem; }
   #meter-note { grid-column: 1/-1; }
 }
+
+body.monitor { --card:var(--desk-panel); --bg:var(--desk-paper); --accent:var(--desk-key);
+  --muted:var(--desk-muted); --line:var(--desk-rule); color:var(--desk-ink); }
+.monitor footer { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.5rem; color:var(--muted); font-size:.86rem; }
+.monitor footer, #last-burst { grid-column:1/-1; }
+#last-burst { font-size:.9rem; margin:.45rem 0; padding:.5rem; border-left:3px solid var(--desk-accent); background:var(--desk-dial); }
+@media (min-width:540px) and (max-height:240px) {
+  .monitor dl { grid-template-columns:repeat(3,1fr); }
+  .monitor .dial { padding:.5rem; }
+  .monitor .frequency strong { font-size:1.65rem; }
+}
+/* A phone dock should show the applicable readings first, even on a narrow card. */
+@media (max-height:240px) {
+  body.monitor { padding:5px 8px; }
+  .monitor header { margin-bottom:4px; }
+  .monitor dl { grid-template-columns:repeat(3,minmax(0,1fr)); gap:0 .35rem; margin:.2rem 0; }
+  .monitor dl div { padding:2px 0; }
+  .monitor dt { font-size:.75rem; }
+  .monitor dd { font-size:.92rem; }
+  .monitor #meters[data-phase=rx] [data-period=tx],
+  .monitor #meters[data-phase=tx] [data-period=rx] { display:none; }
+  .monitor #meters[data-phase=tx] [data-period=tx],
+  .monitor #meters[data-phase=rx] [data-period=rx] { order:-1; }
+  #last-burst { font-size:.8rem; margin:.2rem 0; padding:.25rem .45rem; }
+  .monitor .dial { padding:.25rem .5rem; }
+  .monitor footer { font-size:.8rem; }
+}
+@media (max-width:539px) and (max-height:240px) {
+  .monitor main { display:block; }
+  .monitor .frequency strong { font-size:1.2rem; }
+  .monitor #tuning { font-size:.8rem; }
+}

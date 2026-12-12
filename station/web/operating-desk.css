@@ -55,3 +55,16 @@ body.operating-desk {
   .operating-desk input[type=file], .operating-desk .card select { min-width: 0; max-width: 100%; }
   .operating-desk input[type=file] { width: 100%; }
 }
+
+/* The expanded radio stays in sight while scrolling the operating controls. */
+.desk-instruments { display:flex; flex-wrap:wrap; align-items:center; gap:.4rem .75rem; margin-bottom:.7rem; }
+.desk-instruments > a { margin-left:auto; padding:.6rem .3rem; font-weight:650; }
+.desk-instruments:has([aria-expanded=true]) {
+  position:sticky; top:0; z-index:3; background:var(--bg); padding:.35rem 0;
+}
+.desk-instruments .btn { padding:.5rem .85rem; }
+.desk-instruments [aria-expanded=true] { background:var(--accent); color:var(--accent-text); }
+#desk-meters { flex-basis:100%; }
+#desk-meters iframe { display:block; width:100%; height:min(14rem,32dvh); background:var(--card);
+  border:1px solid var(--line); border-radius:.4rem; }
+@media (max-height:500px) { .desk-instruments:has([aria-expanded=true]) { position:static; } }

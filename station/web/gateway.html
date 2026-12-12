@@ -7,6 +7,8 @@
 <link rel="stylesheet" href="/operating-desk.css"></head>
 <body class="station-shell operating-desk"><main class="automation gateway">
   <header><a href="/#dashboard">Radio desk</a><h1>Mercury HF gateway <span id="radio-name" class="host"></span></h1></header>
+<aside class="desk-instruments" id="desk-instruments"><a href="/help.html#mercurygw" target="_blank" rel="noopener">Help</a></aside>
+<p id="report-error" class="error" role="alert" hidden></p>
 <div class="desk-view-picker"><label for="desk-view">View</label><select id="desk-view"><option value="operate">Station contact</option><option value="channel">Channel detector</option><option value="messages">Files and bulletin board</option><option value="activity">Heard stations and history</option><option value="setup">Gateway settings</option><option value="all">All controls</option></select></div>
     <section data-desk-view="operate" class="card" aria-labelledby="station-heading"><div class="top"><h2 id="station-heading">Station activity</h2><strong id="state" role="status">Connecting…</strong></div>
     <p id="assignment"></p><details><summary>Station details</summary><dl id="metrics"></dl><p id="last-seen" class="muted"></p></details>

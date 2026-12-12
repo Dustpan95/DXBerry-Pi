@@ -341,6 +341,42 @@
   };
   window.dxb = dxb;
 
+  // Reuse the authenticated, read-only program monitor. Do not subscribe until opened.
+  // Changing the selected radio tears down the old watcher, even during profile reload.
+  const tools = byId("desk-instruments");
+  if (tools?.tagName === "ASIDE") {
+    const button = document.createElement("button");
+    const dock = document.createElement("div");
+    button.type = "button";
+    button.className = "btn";
+    button.textContent = "Radio status";
+    dock.id = "desk-meters";
+    button.setAttribute("aria-controls", dock.id);
+    tools.prepend(button);
+    tools.append(dock);
+    let radio;
+    function toggle(open) {
+      button.setAttribute("aria-expanded", String(open));
+      dock.hidden = !open;
+      dock.replaceChildren();
+      if (!open) return;
+      const frame = document.createElement("iframe");
+      frame.title = "Radio status";
+      frame.src = "/radio-monitor#" + radio;
+      dock.append(frame);
+    }
+    button.onclick = () => toggle(dock.hidden);
+    dxb.monitorRadio = name => {
+      const next = /^[a-z][a-z0-9-]{0,31}$/.test(name || "") ? name : "";
+      if (radio === next) return;
+      radio = next;
+      button.hidden = !radio;
+      tools.hidden = !radio && !!byId("modem-form");
+      toggle(false);
+    };
+    dxb.monitorRadio(byId("modem-form") ? "" : new URLSearchParams(location.search).get("radio"));
+  }
+
   // ---- the shell --------------------------------------------------------------------------
   function tickClock() {
     const d = new Date();

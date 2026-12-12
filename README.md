@@ -26,23 +26,28 @@ Host a native Mercury HF gateway with a bulletin board, a two-way keyboard conso
 
 ## Quick start
 
-1. Download `DXBerry-Pi-<version>-rpi234-arm64.img.xz` from the Releases page (Raspberry Pi 2/3/4, 64-bit).
-2. Flash it with Balena Etcher or Raspberry Pi Imager.
-3. Open the boot partition. Rename `dxberry.txt.example` to `dxberry.txt` and fill it in — `PASSWORD` is
-   the only required line. Windows Notepad is fine.
+Use the [latest stable release](https://github.com/Dustpan95/DXBerry-Pi/releases/latest) for a supported 64-bit Raspberry Pi 2 (ARMv8 revision), 3 or 4. The image targets DietPi RPi234 ARM64. Older ARMv7 boards and Pi 5 are outside this image target. A new installation needs a writable boot drive, Ethernet, internet access and a browser. No development tools or project checkout are needed.
+
+1. Download `DXBerry-Pi-<version>-rpi234-arm64.img.xz` and its SHA-256 file. Verify the checksum before flashing. Existing stations can use **Updates** to keep their data.
+2. Flash the compressed image with Balena Etcher or Raspberry Pi Imager. This erases the selected drive. Skip OS customization. Reinsert the drive if needed to see the boot partition.
+3. Open **START-HERE.html** on that partition in a desktop browser. It creates a local `dxberry.txt` for Ethernet/DHCP and UTC. Save it beside the page, check the exact filename and remove other copies containing the password. Alternatively, rename `dxberry.txt.example` to `dxberry.txt` and edit it in plain text. `PASSWORD` is required. Include `CALLSIGN` to seed program profiles.
 4. Insert the drive, connect Ethernet, power on. First boot needs an Ethernet cable and internet access
    (DietPi installs packages and Graywolf is downloaded) and takes several minutes; WiFi is failover only,
    not usable for the first boot itself.
-5. Open `https://<the Pi’s address>/` and sign in as `dietpi` with your configured password.
+5. Look for `dxberry-pi` in the router’s client list. Open `https://<the Pi’s address>/` and sign in as `dietpi` with your configured password.
    The console provides a station certificate for your phone or computer. Follow **Trust the station on your LAN** below.
-6. Open **Radios**, connect the radio interface and register its sound card, CAT and PTT connections.
+6. Open **Menu → Station → Radios**, connect the radio interface and register its sound card, CAT and PTT connections.
    An audio-only VHF interface can be registered without a CAT port. In **Programs**, install
-   the application you want, then choose **Switch program** on the radio card.
+   the application you want, then choose **Choose a program** or **Switch program** on the dashboard radio card.
 7. For VHF APRS, assign the radio to Graywolf. Open its web interface on port 8080 with
    `WEBUI_USER` (default `admin`) and `WEBUI_PASSWORD` (defaults to `PASSWORD`).
    If you already built the channel in Graywolf, choose **Names only** wiring to keep it.
    Matching a registered radio's ID or unique display label to that channel name shows
    its packet counts on the radio card.
+
+### Help on the Pi
+
+Open **Menu → Help**. The operator guide is stored on the Pi and searchable without internet access. Search **Programs** by name or mode and filter by installation or running sessions. Each program links to its instructions. In the viewer and radio-linked operating pages, **Radio status** opens a read-only display of supported CAT readings. The last observed TX peaks are labeled separately and expire after 90 seconds. [Operator guide and examples](docs/operator-guide.md)
 
 The console displays the station-wide `CALLSIGN` from `dxberry.txt`, with the
 APRS SSID removed. For example, `N0CALL-10` appears as `N0CALL`. Configured

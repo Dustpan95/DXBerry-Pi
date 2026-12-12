@@ -77,7 +77,7 @@ jobs:
         run: |
           sudo apt-get install -y libasound2-dev libpulse-dev
           build/build-xara-kit.sh provision/share/xara.zip
-      - name: Upgrade populated v0.6.9 and v0.6.10 stations
+      - name: Upgrade populated stations through v0.6.12
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -89,7 +89,7 @@ jobs:
           FROM dxberry-program-state-runtime:fixture
           RUN apt-get update && apt-get install -y --no-install-recommends python3 procps
           DOCKER
-          for previous in 0.6.9 0.6.10; do
+          for previous in 0.6.9 0.6.10 0.6.11 0.6.12; do
             if ! dpkg --compare-versions "${RELEASE_TAG#v}" gt "$previous"; then continue; fi
             gh release download "v$previous" --repo "$GITHUB_REPOSITORY" --dir "$packages" --pattern "dxberry-pi-$previous.tar.gz*"
             docker run --rm --network none -v "$PWD:/repo:ro" -v "$packages:/archives:ro" station-upgrade \
@@ -168,7 +168,7 @@ jobs:
         if: github.event_name == 'push'
         run: |
           {
-            echo "Flash \`DXBerry-Pi-${RELEASE_TAG#v}-rpi234-arm64.img.xz\`, rename \`dxberry.txt.example\` to \`dxberry.txt\` on the boot partition, fill it in, boot."
+            echo "Flash \`DXBerry-Pi-${RELEASE_TAG#v}-rpi234-arm64.img.xz\`, open \`START-HERE.html\` on the boot partition, and save \`dxberry.txt\` next to it. For manual configuration edit a copy of \`dxberry.txt.example\`. First boot needs Ethernet and internet access. Open **Menu → Help** after signing in."
             echo
             echo "DietPi base image: $(cat build/work/*.img.xz.sha256)"
             echo "Graywolf: latest release at first boot (pin with GRAYWOLF_VERSION=)."

@@ -1,5 +1,6 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Receive station · DXBerry</title><link rel="stylesheet" href="/dxberry.css"><link rel="stylesheet" href="/automation.css"><link rel="stylesheet" href="/operating-desk.css"></head>
-<body class="station-shell operating-desk"><main class="automation"><header><a href="/#programs">Programs</a><h1>Receive station</h1></header>
+<body class="station-shell operating-desk"><main class="automation"><header><a href="/#programs">Programs</a><h1>Receive station</h1><a href="/help.html#openwebrx" target="_blank" rel="noopener">HF help</a> · <a href="/help.html#satdump" target="_blank" rel="noopener">Satellite help</a></header>
+<div class="actions"><button class="btn" type="button" id="refresh-service">Refresh status</button><p role="status" id="message"></p></div>
 <div class="desk-view-picker"><label for="desk-view">View</label><select id="desk-view"><option value="hf">Listen to HF</option><option value="satellite">Receive a satellite</option><option value="recordings">Decode a recording</option><option value="all">All controls</option></select></div>
 <section data-desk-view="hf" class="card"><h2>HF spectrum receiver</h2><p>Choose an HF-capable SDR in OpenWebRX settings. Select HFDL for aircraft messages and reported positions, or DRM to listen to a digital shortwave service. A DRM channel usually needs about 10 kHz of usable bandwidth.</p>
 <div id="openwebrx"></div>
@@ -11,6 +12,7 @@
 <label>Recording<input type="file" id="iq-input" required></label>
 <button class="btn" type="submit">Upload recording</button></form>
 <label>Saved recording<select id="iq-files"></select></label>
+<button class="btn" type="button" id="iq-refresh">Refresh recording list</button>
 <p id="iq-location"></p>
 <form id="iq-decode"><label>Sample format<select id="iq-format"><option>CS16</option><option>CU8</option><option>CF32</option></select></label>
 <label>Sample rate (samples/s)<input id="iq-rate" type="number" min="12000" max="1000000" value="12000" required></label>
@@ -20,4 +22,4 @@
 <button class="btn" type="button" id="iq-read">Open decoded messages</button>
 <button class="btn" type="button" id="iq-remove">Delete selected recording</button>
 <p role="status" id="iq-status"></p><pre id="iq-result" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre></section>
-<p role="status" id="message"></p></main><script src="/app.js"></script><script src="/receivers.js"></script><script src="/receiver-recordings.js"></script><script src="/desk-views.js"></script></body></html>
+</main><script src="/app.js"></script><script src="/receivers.js"></script><script src="/receiver-recordings.js"></script><script src="/desk-views.js"></script></body></html>

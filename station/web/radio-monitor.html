@@ -7,8 +7,8 @@
   <link rel="stylesheet" href="/dxberry.css">
   <link rel="stylesheet" href="/radio-monitor.css">
 </head>
-<body class="monitor">
-  <header><h1 id="radio-name">Radio status</h1><a id="detach" target="_blank" rel="noopener" hidden>Pop out ↗</a></header>
+<body class="station-shell monitor">
+  <header><h1 id="radio-name">Radio status</h1><a id="detach" target="_blank" rel="noopener" hidden>Pop out</a></header>
   <main>
     <div class="dial">
       <span id="phase" role="status">Connecting…</span>
@@ -16,6 +16,8 @@
       <div id="tuning">—</div>
     </div>
     <dl id="meters"></dl>
+    <p id="last-burst" hidden></p>
+    <footer><span id="sample-age"></span><a href="/help.html#meters" target="_blank" rel="noopener">Meter guide</a></footer>
     <p class="muted" id="meter-note"></p>
   </main>
   <script src="/app.js"></script>

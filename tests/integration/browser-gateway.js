@@ -13,7 +13,9 @@ const {chromium} = require("playwright");
     let live = {state:"Stopped"}, owner = "wsjtz", posts = [];
     let profile = {revision: 0, ...detector, rx_filter_hz:0, callsign: "", grid: "", frequency: 0, mode: "USB", bandwidth: 500,
       probes:false, scan:false, calling:[], visit_interval:900, dwell:45, jitter:60, announcements:"off", timezone: "UTC", start: "", end: "", answer: false, beacon: false, interval: 900, posts: false, monitor: false, bulletin: ""};
-    let saves = 0;
+    let saves = 0, partial = false;
+    const errors = [];
+    page.on("pageerror", e => errors.push(e.message));
     const keyboardActions = [];
     let reading = {connected:true,answering:true,freq:10135000,mode:"PKTUSB",optimistic:{}};
     let ranges = [{Lo:100000,Hi:60000000}];
@@ -61,7 +63,7 @@ const {chromium} = require("playwright");
             contacts:[{stats:{connected:true,host_bps:48}}],diagnostics:[]};
         } else {
           assert.equal(args[0], "get");
-          data = {profile, owner, live, history: [], heard: [], posts, detector_keys:Object.keys(detector), beacon_supported:false};
+          data = partial ? {live,owner} : {profile, owner, live, history: [], heard: [], posts, detector_keys:Object.keys(detector), beacon_supported:false};
         }
         await route.fulfill({json: {exit: 0, stdout: JSON.stringify(data), stderr: ""}});
       } else if (name === "/api/radio/bench") {
@@ -76,6 +78,8 @@ const {chromium} = require("playwright");
     });
     await page.goto("http://127.0.0.1:8092/gateway.html?radio=bench");
     await page.waitForFunction(() => !document.querySelector("#controls").disabled);
+    await page.waitForFunction(()=>document.querySelector("#desk-view").value==="setup");
+    assert(await page.locator("#callsign").isVisible());
     assert.equal(await page.locator("#beacon").isDisabled(), true);
     assert.equal(await page.locator("#answer").isChecked(), false);
     await page.getByLabel("View",{exact:true}).selectOption("all");
@@ -201,6 +205,20 @@ const {chromium} = require("playwright");
     await page.locator("#keyboard-end").click();
     await page.waitForFunction(()=>document.querySelector("#keyboard-end").hidden);
     assert.deepEqual(keyboardActions,["call","send","end","mail-p2p","end"]);
+    live.can_announce=true;
+    const poll=()=>page.evaluate(()=>document.dispatchEvent(new Event("visibilitychange")));
+    await poll();
+    await page.waitForFunction(()=>!document.querySelector("#announce").disabled);
+    partial=true;
+    await poll();
+    await page.locator("#report-error").waitFor();
+    assert(await page.locator("#announce").isDisabled());
+    assert(await page.locator("#keyboard-call").isDisabled());
+    partial=false;
+    live.updated=Date.now()/1000;
+    await poll();
+    await page.locator("#report-error").waitFor({state:"hidden"});
+    assert.deepEqual(errors,[]);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth),true);
     console.log("Gateway settings and assignment status verified in a mobile viewport.");
   } finally { await browser.close(); }

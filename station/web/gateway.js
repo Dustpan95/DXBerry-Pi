@@ -225,9 +225,11 @@
       ["Round repeat requests", shown(s.repeat_requests)]];
     metrics("metrics", items);
     by("last-seen").textContent = v.updated ? "Modem report " + when(v.updated) : "";
-    by("announce").disabled = !v.can_announce || r.owner !== "mercurygw";
+    const age = (r.reported_at || Date.now()/1000) - v.updated;
+    const current = r.owner === "mercurygw" && age >= -1 && age < 10;
+    by("announce").disabled = !current || !v.can_announce;
     function probeButton(a) {
-      if (!v.can_probe || !a.advertised_hz || !a.bandwidth || r.owner !== "mercurygw") return "—";
+      if (!current || !v.can_probe || !a.advertised_hz || !a.bandwidth || r.owner !== "mercurygw") return "—";
       const button=text("button","Test ARQ"); button.type="button"; button.className="btn small";
       button.addEventListener("click",async () => {
         if (!window.confirm(`Call ${a.call} on ${a.advertised_hz} Hz at ${a.bandwidth} Hz bandwidth? Confirm this operating frequency and mode are permitted for your station.`)) return;
@@ -291,8 +293,19 @@
     if (pending || document.hidden) return;
     pending = true;
     try {
-      const r = await call("get"); lastReport = r; activity(r);
+      const r = await call("get");
+      if (!r?.live || !Array.isArray(r.profile?.calling) ||
+          ![r.history, r.heard, r.posts].every(Array.isArray)) {
+        throw new Error("Incomplete gateway report. Check the station service and installed version.");
+      }
+      activity(r);
+      lastReport = r;
+      by("report-error").hidden = true;
       if (revision === undefined) {
+        // New installations land on the fields they must complete, unless a task was requested.
+        if (!r.profile.revision && !location.hash && by("desk-view")?.value === "operate") {
+          location.replace("#setup");
+        }
         revision = r.profile.revision; capable = r.beacon_supported; detectorKeys = r.detector_keys || [];
         for (const k of fields) { if (flags.includes(k)) by(k).checked = r.profile[k]; else by(k).value = r.profile[k]; }
         if (!r.profile.rx_filter_hz) by("rx_filter_hz").value = "";
@@ -305,13 +318,25 @@
           "This installed Mercury build does not support upstream gateway beacons.";
         enabled();
       }
-    } catch (e) { expireReading(); by("state").textContent = "Status unavailable"; by("message").textContent = String(e.message || e); }
+    } catch (e) {
+      expireReading();
+      by("state").textContent = "Status unavailable";
+      by("report-error").textContent = String(e.message || e) + " Retrying…";
+      by("report-error").hidden = false;
+    }
     finally { pending = false; }
   }
   function expireReading() {
-    if (!lastReport) return;
-    const stale = {...lastReport, live:{...lastReport.live, updated:0, state:"No current modem report"}};
-    lastReport = null; activity(stale);
+    // Invalidate actions and live values together. Never replay an incomplete report.
+    const stale = {owner:lastReport?.owner, profile:lastReport?.profile || {},
+      live:{updated:0, state:"No current modem report"}};
+    lastReport = null;
+    showKeyboard(stale);
+    channel(stale);
+    by("announce").disabled = true;
+    for (const button of by("announcements-log").querySelectorAll("button")) button.disabled = true;
+    by("metrics").replaceChildren();
+    by("state").textContent = stale.live.state;
   }
   setInterval(() => { if (lastReport && performance.now() > freshUntil) expireReading(); }, 1000);
   for (const [id,delta] of [["threshold-down",-1],["threshold-up",1]]) {

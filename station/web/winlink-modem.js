@@ -19,7 +19,9 @@
   let radios = [], saved = null, revision = 0, busy = false;
   const selection = new URLSearchParams(location.search);
   let requestedMode = selection.get("modem"), preferredRadio = selection.get("radio");
-  let startupPoll;
+  let startupPoll, loadedRadio = "";
+  const dirty = () => saved && saved !== JSON.stringify(values());
+  const mayDiscard = () => !dirty() || window.confirm("Discard unsaved modem settings for " + loadedRadio + "?");
   const selected = () => radios.find(row => row.name === radio.value);
   const status = message => { el("modem-status").textContent = message; };
   function values() {
@@ -31,16 +33,17 @@
     const r = selected(), active = r?.owner === "pat" && r.pat_state === "active";
     const editable = !!r && !!saved && !busy && (r.owner !== "pat" || ["inactive","failed"].includes(r.pat_state));
     const other = radios.find(row => row.owner === "pat" && row !== r);
-    const changed = !!saved && JSON.stringify(values()) !== saved;
+    const changed = !!dirty();
     for (const [key, modes] of Object.entries(fields)) {
       const row = el(key + "-row");
       row.hidden = !modes.includes(mode.value);
       row.querySelector("input, select").disabled = row.hidden || !editable;
     }
     radio.disabled = busy || !radios.length;
+    if (!saved) mode.selectedIndex = -1;
     mode.disabled = !editable;
     save.disabled = !editable || !changed;
-    open.hidden = !active;
+    open.hidden = !active || !saved;
     el("pat-steps").hidden = !active || !saved;
     const nativeMode = {ardop:"ARDOP",packet300:"AX.25",packet1200:"AX.25",kenwood:"AX.25",agwpe:"AX.25",
       xara:"VARA HF",varahf:"VARA HF",varafm:"VARA FM",pactor:"PACTOR"};
@@ -73,6 +76,8 @@
   }
   async function loadProfile() {
     const seq = ++revision;
+    loadedRadio = radio.value;
+    dxb.monitorRadio(loadedRadio);
     saved = null; render(); status("Reading saved modem…");
     try {
       const profile = await dxb.runJSON(["dxberry-winlink","get",radio.value,"--json"], "{}");
@@ -83,7 +88,8 @@
         width:profile.bandwidth || 500,air:profile.airbaud || 1200,baud:profile.baud || 57600})) el("modem-"+key).value=value;
       saved = JSON.stringify(values());
       status("");
-      if (requestedMode && preferredRadio === radio.value && Object.hasOwn(hints,requestedMode)) {
+      if (requestedMode && preferredRadio === radio.value && Object.hasOwn(hints,requestedMode) &&
+          (selected().owner !== "pat" || ["inactive","failed"].includes(selected().pat_state))) {
         mode.value = requestedMode;
         if (requestedMode !== profile.mode) status("Review this modem and save to use it on this radio.");
       }
@@ -99,14 +105,30 @@
       if (seq !== revision) return;
       radios = rows;
       radio.replaceChildren(...rows.map(r => new Option(r.label || r.name,r.name)));
+      if (previous && !rows.some(r => r.name === previous) && rows.length) {
+        radio.prepend(new Option("Choose a radio", "", true, true));
+        radio.value = "";
+        requestedMode = null;
+        dxb.monitorRadio("");
+        render();
+        status("The requested radio is no longer registered. Choose another radio.");
+        return;
+      }
       const choice = rows.find(r => r.name === previous) || rows.find(r => r.owner === "pat") ||
         rows.find(r => r.present && !r.owner) || rows.find(r => r.present) || rows[0];
-      if (!choice) { status("Add a radio in Radio Desk to set up a radio exchange."); return; }
+      if (!choice) {
+        dxb.monitorRadio("");
+        status("Open Station → Radios to add a radio interface first."); return;
+      }
       radio.value = choice.name;
       await loadProfile();
     } catch (e) { if (seq === revision) status(e.message); }
   }
-  radio.onchange = () => { clearTimeout(startupPoll); requestedMode = null; loadProfile(); };
+  radio.onchange = () => {
+    if (!mayDiscard()) { radio.value = loadedRadio; render(); return; }
+    if (!radio.value) { saved = null; dxb.monitorRadio(""); render(); return; }
+    clearTimeout(startupPoll); requestedMode = null; loadProfile();
+  };
   el("modem-form").oninput = render;
   route.ontoggle = () => {
     clearTimeout(startupPoll);
@@ -151,6 +173,6 @@
     }
     if (started) await checkStart(4);
   };
-  el("radio-refresh").onclick = refresh;
+  el("radio-refresh").onclick = () => { if (mayDiscard()) refresh(); };
   if (selection.has("modem")) { el("tab-exchange").click(); route.open = true; }
 })();

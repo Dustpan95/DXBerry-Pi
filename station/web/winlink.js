@@ -27,6 +27,7 @@
       el("account-call").value = data.call; el("account-password").value = ""; accountRevision=data.revision;
       el("password-state").textContent = data.has_password ? "Password saved. Leave blank to keep it." : "No secure login password saved.";
       if (el("open-account").hidden) return;
+      el("account-error").textContent = "";
       el("account-dialog").showModal(); el("account-call").focus();
     } catch(e) { note(e.message); }
     finally { el("open-account").disabled = false; }
@@ -38,11 +39,14 @@
     const button=el("account-form").querySelector("button");
     if (button.disabled) return;
     button.disabled=true;
+    el("account-error").textContent = "";
     try {
       await api("set-account", {revision:accountRevision, call:el("account-call").value.trim().toUpperCase(), password:el("account-password").value});
       closeAccount(); await load("Winlink account saved.");
-    } catch(e) { note(e.message); }
-    finally { button.disabled=false; }
+    } catch(e) {
+      if (el("account-dialog").open) el("account-error").textContent = e.message;
+      else note(e.message);
+    } finally { button.disabled=false; }
   };
   const folders = {in:"Inbox", out:"Outbox", sent:"Sent", archive:"Archive"};
   let attachment = null;

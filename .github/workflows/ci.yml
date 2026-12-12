@@ -523,6 +523,8 @@ jobs:
         run: docker run --rm --network none dxberry-browser node tests/integration/browser-winlink.js
       - name: Inspect background modems and assign a free radio on a phone
         run: docker run --rm --network none --shm-size=256m dxberry-browser node tests/integration/browser-modems.js
+      - name: Offline setup, operator guide and read-only radio monitor
+        run: docker run --rm --network none --shm-size=256m dxberry-browser node tests/integration/browser-guide.js
       - name: Exercise real browser audio and PTT without network or radio devices
         run: docker run --rm --network none --shm-size=256m dxberry-browser
       - name: Verify the HF relay phone interface and explicit transmit selection
@@ -534,6 +536,7 @@ jobs:
           docker build --target webkit -t dxberry-mobile-webkit -f tests/integration/Dockerfile.browser .
           docker run --rm --network none --shm-size=256m dxberry-mobile-webkit
           docker run --rm --network none dxberry-mobile-webkit node tests/integration/browser-winlink.js
+          docker run --rm --network none dxberry-mobile-webkit node tests/integration/browser-guide.js
       - name: Log in through the station HTTPS front end and verify the browser session
         run: docker run --rm --network none --add-host dxberry.local:127.0.0.1 --shm-size=256m dxberry-browser bash tests/integration/browser-login.sh
   station:
