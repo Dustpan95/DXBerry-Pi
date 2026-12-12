@@ -9,6 +9,9 @@
     try {
       document.querySelectorAll("#admin button,#openwebrx button,#satdump button").forEach(b => { b.disabled = true; });
       const result = await dxb.runJSON(["dxberry-receiver",action,"--json"], name ? JSON.stringify({name,password}) : undefined);
+      if (!Object.keys(names).every(key => typeof result?.[key]?.installed === "boolean")) {
+        throw new Error("Receiver status unavailable. Refresh to retry.");
+      }
       for (const [key, [port, caption]] of Object.entries(names)) {
         const view = get(key), item = result[key];
         view.replaceChildren();
@@ -30,9 +33,16 @@
         }
       }
       get("message").textContent = action === "password" ? "Receiver administrator password saved." : "";
-    } catch (error) { get("message").textContent = error.message; }
+    } catch (error) {
+      get("message").textContent = error.message;
+      if (action === "status") {
+        for (const key of Object.keys(names)) get(key).replaceChildren();
+        get("admin").hidden = true;
+      }
+    }
     finally { pending = false; document.querySelectorAll("#admin button,#openwebrx button,#satdump button").forEach(b => { b.disabled = false; }); }
   }
   get("admin").onsubmit = e => {e.preventDefault();const input=get("password");run("password","openwebrx",input.value);input.value="";};
+  get("refresh-service").onclick = () => run("status");
   dxb.onVisible(() => run("status")); run("status");
 })();

@@ -168,7 +168,7 @@ jobs:
         if: github.event_name == 'push'
         run: |
           {
-            echo "Flash \`DXBerry-Pi-${RELEASE_TAG#v}-rpi234-arm64.img.xz\`, rename \`dxberry.txt.example\` to \`dxberry.txt\` on the boot partition, fill it in, boot."
+            echo "Flash \`DXBerry-Pi-${RELEASE_TAG#v}-rpi234-arm64.img.xz\`, open \`START-HERE.html\` on the boot partition, and save \`dxberry.txt\` next to it. For manual configuration edit a copy of \`dxberry.txt.example\`. First boot needs Ethernet and internet access. Open **Menu → Help** after signing in."
             echo
             echo "DietPi base image: $(cat build/work/*.img.xz.sha256)"
             echo "Graywolf: latest release at first boot (pin with GRAYWOLF_VERSION=)."

@@ -1,6 +1,6 @@
 # Operating a DXBerry-Pi station
 
-Open **Menu → Help** on the station for a searchable local copy of the operating instructions. Every catalog program has a topic. The guide is included in both the system image and the in-place update. Find a mode in **Programs**, open a running session on its named radio, or use **Radio and modem setup** to check dependencies and the current owner.
+Open [**Menu → Help**](screenshots/operator-help.png) on the station for a searchable local copy of the operating instructions. Every catalog program has a topic. The guide is included in both the system image and the in-place update. Find a mode in **Programs**, open a running session on its named radio, or use **Radio and modem setup** to check dependencies and the current owner.
 
 | First connection | Program search | Radio monitor |
 | --- | --- | --- |

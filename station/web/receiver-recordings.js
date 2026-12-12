@@ -15,7 +15,12 @@
     el("location").textContent = !rec ? "" : hfdl ? "" : "SatDump → Offline processing → Input file: ~/recordings/"+rec.id+"/"+rec.name;
   }
   async function list(id) {
-    rows = (await api("list")).items;
+    rows = [];
+    el("files").replaceChildren();
+    el("result").textContent="";
+    const response = await api("list");
+    if (!Array.isArray(response?.items)) throw new Error("Recording list unavailable. Refresh the list to try again.");
+    rows = response.items;
     el("files").replaceChildren(...rows.map(r => new Option(r.name + (r.received===r.size ? "" : " · partial upload"),r.id)));
     if (id && rows.some(r=>r.id===id)) el("files").value=id;
     controls();
@@ -29,6 +34,7 @@
     catch(error) { el("status").textContent=error.message; }
     finally { pending=false; for(const input of scope.querySelectorAll("button,select,input")) input.disabled=false; controls(); }
   }
+  el("refresh").onclick=()=>run(()=>list(el("files").value));
   el("kind").onchange=()=>{ rows=[]; el("files").replaceChildren();el("result").textContent="";run(()=>list()); };
   el("files").onchange=()=>{ el("result").textContent=""; controls(); };
   el("upload").onsubmit=e=>{ e.preventDefault();run(async()=>{
@@ -52,10 +58,14 @@
     sessionStorage.removeItem(token);await list(id);el("status").textContent="Recording ready.";
   });};
   async function results(id) {
+    el("result").textContent="";
     const fragments=[];
     let offset=0,done=false;
     while(!done) {
       const part=await api("page",{id,offset});
+      if (!part.done && (!Number.isSafeInteger(part.next) || part.next <= offset)) {
+        throw new Error("Reading the decoded messages stalled. Open them again to retry.");
+      }
       fragments.push(Uint8Array.from(atob(part.data),c=>c.charCodeAt(0)));
       offset=part.next;done=part.done;
     }
