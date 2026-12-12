@@ -424,5 +424,8 @@ function scrStart() {
 let scrLinkOk = true;
 try { scr.session = decodeURIComponent(location.hash.replace(/^#/, "")); } catch (e) { scr.session = ""; scrLinkOk = false; }
 scrEl("reconnect").addEventListener("click", () => { if (SCR_SESSION.test(scr.session)) scrStart(); });
-if (SCR_SESSION.test(scr.session)) scrStart();
+if (SCR_SESSION.test(scr.session)) {
+  scrEl("program-help").href = "/help.html#" + scr.session.split("-")[0];
+  scrStart();
+}
 else { scrEl("state").textContent = "Error"; scrSay(scrLinkOk ? "No program is named here." : "This link is not a program window.", !scrLinkOk); }

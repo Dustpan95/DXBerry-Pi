@@ -24,6 +24,7 @@
       <a href="#updates">Updates</a>
       <a href="#modems">Modems</a>
       <a href="#programs">Programs</a>
+      <a href="/help.html">Help</a>
       <a href="/terminal" target="_blank" rel="noopener">Terminal</a>
     </nav>
   </header>
@@ -36,6 +37,7 @@
   </div>
   <div id="notices" aria-live="polite"></div>
   <section id="dashboard" class="dashboard" aria-labelledby="dashboard-title">
+    <div id="first-run" hidden></div>
     <div id="dash-identity"></div>
     <div class="dash-workbench">
       <section class="dash-monitor" aria-label="Program preview">
@@ -51,7 +53,16 @@
   <section id="settings" class="card settings" aria-labelledby="settings-title"></section>
   <section id="updates" class="card settings" aria-labelledby="updates-title"></section>
   <section id="modems" class="card settings" aria-labelledby="modems-title" hidden></section>
-  <section id="programs" class="card settings" aria-labelledby="programs-title"></section>
+  <section id="programs" class="card settings" aria-labelledby="programs-title">
+    <div class="program-tools">
+      <h2 id="programs-title">Programs</h2>
+      <label>Find a program<input type="search" id="program-search" placeholder="Name or mode, e.g. FT8" autocomplete="off"></label>
+      <label>Show<select id="program-filter"><option value="all">All programs</option><option value="installed">Installed</option><option value="available">Available to install</option><option value="running">Running sessions</option></select></label>
+      <a href="/help.html#operate">Program help</a>
+    </div>
+    <p id="program-count" role="status"></p>
+    <div id="program-list"></div>
+  </section>
   <section id="logs" class="card" aria-labelledby="logs-title" hidden>
     <div class="top">
       <h2 id="logs-title"></h2>

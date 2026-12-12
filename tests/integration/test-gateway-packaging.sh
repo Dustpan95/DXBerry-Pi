@@ -7,6 +7,7 @@ out=$(realpath "$out")
 work=$(mktemp -d)
 loop=''
 cleanup() {
+  if mountpoint -q "$work/boot"; then umount "$work/boot"; fi
   if mountpoint -q "$work/root"; then umount "$work/root"; fi
   if [[ -n $loop ]]; then losetup -d "$loop"; fi
   rm -rf -- "$work"
@@ -14,10 +15,18 @@ cleanup() {
 trap cleanup EXIT
 (cd "$out" && sha256sum -c -- ./*.sha256)
 xz -dc "$out/DXBerry-Pi-$version-rpi234-arm64.img.xz" > "$work/image"
-mkdir "$work/root"
+mkdir "$work/root" "$work/boot"
 loop=$(losetup --find --show --read-only --partscan "$work/image")
 udevadm settle
 mount -t ext4 -o ro,noload "${loop}p2" "$work/root"
+mount -t vfat -o ro "${loop}p1" "$work/boot"
+for name in START-HERE.html README-DXBERRY.txt dxberry.txt.example Automation_Custom_PreScript.sh Automation_Custom_Script.sh; do
+  cmp "boot/$name" "$work/boot/$name"
+done
+[[ ! -e $work/boot/dxberry.txt ]]
+grep -q "^PASSWORD=$" "$work/boot/dxberry.txt.example"
+grep -aFq "Operator guide · DXBerry" "$work/root/opt/dxberry/bin/dxberryd"
+grep -aFq "desk-instruments" "$work/root/opt/dxberry/bin/dxberryd"
 tar -xzf "$out/dxberry-pi-$version.tar.gz" -C "$work"
 # The tarball alone contains RELEASE metadata. The image stamps its release file in /etc.
 diff -qr --exclude=RELEASE "$work/root/opt/dxberry" "$work/dxberry"

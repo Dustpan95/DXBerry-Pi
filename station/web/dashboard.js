@@ -20,7 +20,7 @@ const DASH_LOGBOOKS = { wavelog: "Wavelog", cloudlog: "Cloudlog" };
 // dialog is open for.
 // rig: radio -> the last live state from a rig event; owners: radio -> the owner from the radio API
 // (null: nobody); watched: the radios this socket has been told to watch at the dashboard level.
-const dashboard = { skew: 0, generated: null, timer: null, utc: null, local: null, switching: null, rig: {}, owners: {}, watched: new Set(), ownersAt: 0 };
+const dashboard = { skew: 0, generated: null, timer: null, utc: null, local: null, switching: null, rig: {}, owners: {}, audio: {}, watched: new Set(), ownersAt: 0 };
 
 // ---- the live frequency and the owner line ----------------------------------------------------
 // dashLiveFreq N FALLBACK: the radio's frequency and mode as the last rig event has them
@@ -63,6 +63,7 @@ function dashLoadOwners(names, force) {
     if (!DASH_RADIO_RE.test(n)) continue;
     dxb.api("GET", `/api/radio/${n}`).then(j => {
       if (!j || j.ok === false) return;
+      if (j.audio && j.radio) dashboard.audio[n] = {owner:j.radio.owner, available:j.audio.available};
       const was = JSON.stringify(dashboard.owners[n]);
       dashboard.owners[n] = j.owner || null;
       if (JSON.stringify(dashboard.owners[n]) !== was) {
@@ -173,7 +174,7 @@ function dashStrip(s, channels = 0) {
   const coordinate = (value, positive, negative) => `${Math.abs(value).toFixed(2)}° ${value < 0 ? negative : positive}`;
   dashboard.utc = el("span", { class: "dash-clock", id: "dash-utc" });
   dashboard.local = el("span", { class: "dash-clock", id: "dash-local" });
-  return el("div", { class: "card dash-strip" },
+  return el("div", { class: "card dash-strip" + (call ? "" : " no-call") },
     el("div", { class: "dash-welcome" },
       el("div", { class: "dash-call-label" }, el("span", { class: "dash-caption" }, "Station callsign")),
       el("h2", { id: "dashboard-title" }, call || "Station overview"),
@@ -214,7 +215,7 @@ function dashGraywolfChannels(radios, channels) {
 
 function dashChannelCard(s, ch) {
   const name = ch.name || `Channel ${ch.id}`;
-  return el("section", { class: "card dash-radio", "aria-label": `APRS channel ${name}` },
+  return el("section", { class: "card dash-radio dash-channel", "aria-label": `APRS channel ${name}` },
     el("h3", {}, name), kv([["Program", "Graywolf APRS"], ["Channel", ch.enabled === false ? "Disabled" : "Enabled"],
       ["Frames heard", num(ch.rx_frames)], ["Frames sent", num(ch.tx_frames)]]),
     el("div", { class: "actions" }, dashOpenLink(s, `channel-${ch.id}`, {owner: "graywolf"})));
@@ -237,8 +238,8 @@ function dashProgramUrl(open) {
   return `https://${location.hostname}:${open.port}${path}`;
 }
 
-function dashOpenLink(s, n, x, label) {
-  const a = (href, text, rel) => el("a", { class: "btn small primary", href, target: "_blank", rel, "data-key": `dash:${n}:open` }, text);
+function dashOpenLink(s, n, x, label, context = "dash") {
+  const a = (href, text, rel) => el("a", { class: "btn small primary", href, target: "_blank", rel, "data-key": `${context}:${n}:open` }, text);
   if (x.owner === "graywolf") {
     return a(`http://${location.hostname}:${(s.graywolf && s.graywolf.web_port) || 8080}/`, "Open Graywolf", "noopener noreferrer");
   }
@@ -344,6 +345,10 @@ function dashRadioCard(s, n, x, channel) {
   const options = [];
   // no Open while a job installs, updates or removes the program
   if (x.owner && state === "running" && !job) acts.push(dashOpenLink(s, n, x, label));
+  if (x.cat && DASH_RADIO_RE.test(n)) {
+    acts.push(el("a", { class:"btn small", href:"/radio-monitor#" + n, target:"_blank", rel:"noopener",
+      "data-key":"dash:" + n + ":meters", "aria-label":"Radio status for " + (x.label || n) }, "Radio status"));
+  }
   if (x.owner === "fldigi" && state === "running" && !job && DASH_RADIO_RE.test(n)) {
     acts.push(el("a", { class: "btn small", href: `/fldigi.html?radio=${n}` }, "Digital operating desk"));
   }
@@ -361,7 +366,11 @@ function dashRadioCard(s, n, x, channel) {
   // Listen opens the radio's page, which starts the audio at the first tap there (#listen; a
   // browser plays sound only from a gesture on the page itself). Graywolf holds its radio's sound
   // card directly, so such a radio has no browser audio.
-  if (x.audio && x.owner !== "graywolf" && DASH_RADIO_RE.test(n)) {
+  const audio = dashboard.audio[n];
+  const directAudio = x.audio && state === "running" && (audio && audio.owner === x.owner
+    ? audio.available === false : ["wsjtx", "wsjtz", "hfpacket", "pat", "linbpq", "ardopmesh"].includes(x.owner));
+  if (directAudio) rows.push(["Audio", el("a", {href:"/help.html#sound"}, "Browser audio unavailable · help")]);
+  if (x.audio && x.present && x.owner !== "graywolf" && !directAudio && DASH_RADIO_RE.test(n)) {
     acts.push(el("a", { class: "btn small", href: `/radio/${n}#listen`, "data-key": `dash:${n}:listen`, "aria-label": `Listen to ${n}` }, "Listen"));
   }
   const flrig = dashProgram(s, "flrig");
@@ -522,12 +531,31 @@ function dashRender(s) {
   }
   const radios = s.radios && s.radios.ok ? s.radios.radios || {} : {};
   const names = Object.keys(radios);
+  const setup = document.getElementById("first-run");
+  if (setup) {
+    setup.hidden = !s.radios?.ok || !!names.length;
+    if (!setup.hidden) {
+      const count = s.radios.candidates?.length || 0;
+      setup.replaceChildren(
+        el("div", {}, el("span", {class:"dash-caption"}, "First steps"),
+          el("h2", {}, count ? "Register your interface" : "Connect your first radio"),
+          el("p", {}, count ? dashPlural(count, "USB interface detected", "USB interfaces detected") +
+            ". Open Station and choose Add beside the matching USB port." :
+            "Plug a USB radio or sound card into the Pi. Allow up to 30 seconds for it to appear in Station."),
+          el("div", {class:"actions"},
+            el("a", {class:"btn primary", href:"#cards", "data-key":"setup:radio"}, "Open Station"),
+            el("a", {href:"/help.html#start", "data-key":"setup:help"}, "Setup guide"))),
+        el("ol", {}, el("li", {}, "Check audio and radio control with transmit disabled."),
+          el("li", {}, "Install a program from ", el("a",{href:"#programs"},"Programs"), "."),
+          el("li", {}, "Return here to choose it on the radio and check reception.")));
+    }
+  }
   const channels = dashGraywolfChannels(radios, s.graywolf?.api_ok ? s.graywolf.channels || [] : []);
   document.getElementById("dash-identity").replaceChildren(dashStrip(s, channels.remaining.size));
   const cards = names.map(n => dashRadioCard(s, n, radios[n], channels.byRadio.get(n)));
   for (const ch of channels.remaining) cards.push(dashChannelCard(s, ch));
   if (!cards.length) cards.push(el("p", { class: "card muted" },
-    s.radios && s.radios.ok ? "No radios configured. Add one under Radios." : "Radio status unavailable."));
+    s.radios && s.radios.ok ? "No radios configured. Open Station → Radios to add an interface." : "Radio status unavailable."));
   document.getElementById("dash-instruments").replaceChildren(...cards);
   document.getElementById("dash-summary").replaceChildren(dashRecent(s), dashStationBox(s));
   dashPreviewUpdate(s, radios);

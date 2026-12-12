@@ -56,7 +56,7 @@ while (( $# )); do
 done
 
 REQUIRED_FILES=(
-  boot/dietpi.overrides.txt boot/dxberry.txt.example boot/README-DXBERRY.txt
+  boot/dietpi.overrides.txt boot/START-HERE.html boot/dxberry.txt.example boot/README-DXBERRY.txt
   boot/Automation_Custom_PreScript.sh boot/Automation_Custom_Script.sh
   provision/VERSION provision/bin/dxberry-preboot provision/bin/dxberry-provision provision/bin/dxberry-netwatch
   provision/lib/common.sh provision/lib/config.sh provision/lib/system.sh provision/lib/network.sh
@@ -316,7 +316,7 @@ for s in Automation_Custom_PreScript.sh Automation_Custom_Script.sh; do
     die "failed to stamp the FAT copy of $s"
   fi
 done
-if ! cp "$ROOT/boot/dxberry.txt.example" "$ROOT/boot/README-DXBERRY.txt" "$MNT/boot/"; then
+if ! cp "$ROOT/boot/START-HERE.html" "$ROOT/boot/dxberry.txt.example" "$ROOT/boot/README-DXBERRY.txt" "$MNT/boot/"; then
   die "failed to copy the boot README and example config to the FAT partition"
 fi
 

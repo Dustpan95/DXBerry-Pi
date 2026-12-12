@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prepare a new station · DXBerry-Pi</title>
+<style>
+:root {color-scheme: light dark; --paper:#eef0e9;--ink:#173237;--card:#fffef9;--rule:#bccbc4;--key:#155855;--on:#fff;--bad:#972910}
+@media(prefers-color-scheme:dark){:root{--paper:#102326;--ink:#f0f4ea;--card:#193439;--rule:#456364;--key:#98dcc1;--on:#112d2c;--bad:#ffbca6}}
+*{box-sizing:border-box}body{background:var(--paper);color:var(--ink);font:1rem/1.55 system-ui,sans-serif;margin:0}
+main{max-width:56rem;margin:auto;padding:clamp(1rem,5vw,3rem)}header{border-bottom:3px solid var(--key)}
+small{font:bold .84rem monospace;letter-spacing:.12em;color:var(--key)}h1{font-size:clamp(2rem,6vw,3.3rem);line-height:1.06;margin:.5rem 0;letter-spacing:-.04em}
+section{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,19rem),1fr));gap:1.5rem;margin:1.5rem 0}
+form{background:var(--card);padding:1.3rem;border-radius:.45rem;border:1px solid var(--rule)}
+label{font-weight:650}input,button{font:inherit;padding:.65rem;width:100%;border-radius:.25rem;border:1px solid var(--rule)}
+input{margin:.3rem 0 .8rem}button{background:var(--key);color:var(--on);font-weight:700;cursor:pointer}
+h2{margin:0;font-size:1.25rem}ol{padding-left:1.3rem}li{padding:0 0 1rem .35rem}code{overflow-wrap:anywhere}
+[role=alert]{color:var(--bad)}[role=status]{font-weight:650}footer{border-top:1px solid var(--rule);padding-top:1rem}
+</style></head>
+<body><main>
+<header><small>DXBERRY-PI / FIRST BOOT</small><h1>Prepare your station</h1>
+<p>For a freshly flashed drive. This page works offline and uses wired Ethernet, automatic addressing (DHCP) and UTC.</p></header>
+<section><form id="setup" autocomplete="off">
+<label for="password">Station password</label>
+<p>Use a unique password for the dietpi and root accounts. This also sets the initial Graywolf admin password.</p>
+<input type="password" id="password" autocomplete="new-password" minlength="8" maxlength="100" required aria-describedby="rules">
+<div id="rules">8–100 letters, numbers or symbols. Use printable ASCII without spaces or double quotes.</div>
+<p><label for="again">Confirm password</label>
+<input type="password" id="again" autocomplete="new-password" required maxlength="100"></p>
+<label for="call">Callsign (optional)</label>
+<input id="call" placeholder="Callsign or callsign-SSID" maxlength="10" autocapitalize="characters" spellcheck="false">
+<p id="error" role="alert"></p>
+<button id="download" disabled>Create dxberry.txt</button>
+<p id="result" role="status"></p>
+<noscript>Use the manual method below. Creating a file requires JavaScript.</noscript>
+</form>
+<div><h2>Before you power on</h2><ol>
+<li>Save <strong>dxberry.txt</strong> beside this page on the boot drive. If it went to Downloads, move it here. Check for an extra .txt or (1) in the name. Delete spare copies since they contain your password.</li>
+<li>Eject the drive, insert it in the Pi and connect Ethernet with internet access. Power up and allow several minutes for package installation.</li>
+<li>Look up <strong>dxberry-pi</strong> in your router’s client list. Open <strong>https://</strong> followed by its IP address. Verify the address before accepting a local certificate. Sign in as <strong>dietpi</strong>.</li>
+<li>Open <strong>Menu → Help</strong> on the Pi for radio setup, programs and troubleshooting.</li>
+</ol></div></section>
+<footer><strong>Manual setup or fixed IP</strong> · Rename <code>dxberry.txt.example</code> to <code>dxberry.txt</code> and edit it in a plain text editor instead. Never overwrite an existing station’s configuration. If startup fails, check <code>dxberry-ERROR.txt</code> and <code>dxberry-status.txt</code> on the drive. Keep the Pi isolated if it starts with default credentials.</footer>
+</main><script>
+"use strict";
+const field = id => document.getElementById(id);
+field("download").disabled = false;
+field("setup").addEventListener("submit", event => {
+  event.preventDefault();
+  const password = field("password").value;
+  const call = field("call").value.trim().toUpperCase();
+  const error = field("error");
+  error.textContent = field("result").textContent = "";
+  if (!/^[!-~]{8,100}$/.test(password) || password.includes('"') || password === "<applied>") {
+    error.textContent = "Choose another password following the format above.";
+    field("password").focus(); return;
+  }
+  if (field("again").value !== password) {
+    error.textContent = "The two passwords differ."; field("again").focus(); return;
+  }
+  if (call && !/^[A-Z0-9]{3,7}(-[0-9]{1,2})?$/.test(call)) {
+    error.textContent = "Use 3–7 letters or digits, optionally followed by a hyphen and 1–2 digits.";
+    field("call").focus(); return;
+  }
+  const file = new Blob(["HOSTNAME=dxberry-pi\nPASSWORD=" + password + "\nTIMEZONE=UTC\nCALLSIGN=" + call + "\n"], {type:"text/plain"});
+  const save = document.createElement("a");
+  save.download = "dxberry.txt";
+  save.href = URL.createObjectURL(file);
+  document.body.append(save); save.click(); save.remove();
+  setTimeout(() => URL.revokeObjectURL(save.href), 30000);
+  field("setup").reset();
+  field("result").textContent = "Check the download. Verify dxberry.txt is on the boot drive before starting the Pi.";
+});
+</script></body></html>

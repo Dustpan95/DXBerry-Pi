@@ -3,7 +3,7 @@
 <title>Winlink Mail · DXBerry</title>
 <link rel="stylesheet" href="/dxberry.css"><link rel="stylesheet" href="/operating-desk.css"><link rel="stylesheet" href="/winlink.css">
 </head><body class="station-shell operating-desk"><main class="maildesk">
-<header><div class="desk-topline"><a href="/#programs">DXBerry / Programs</a><button class="desk-link" id="open-account">Account</button></div>
+<header><div class="desk-topline"><a href="/#programs">DXBerry / Programs</a><a href="/help.html#pat" target="_blank" rel="noopener">Help</a><button class="desk-link" id="open-account">Account</button></div>
 <h1>Winlink Mail <small id="call"></small></h1>
 <p id="connection" role="status">Reading the station mailbox…</p></header>
 <nav id="mail-tabs" aria-label="Winlink workspace"><button id="tab-mail" aria-pressed="true">Mailbox</button><button id="tab-exchange" aria-pressed="false">Send &amp; receive</button></nav>
@@ -11,7 +11,7 @@
 <dialog id="account-dialog" aria-labelledby="account-title"><form id="account-form"><h2 id="account-title">Winlink account</h2>
 <label>Account callsign<input id="account-call" required maxlength="12" autocomplete="off" autocapitalize="characters"></label>
 <label>Secure login password<input id="account-password" type="password" maxlength="128" autocomplete="new-password"></label>
-<p id="password-state"></p><div class="mail-actions"><button class="btn primary">Save account</button><button class="btn" type="button" id="close-account">Close</button></div></form></dialog>
+<p id="password-state"></p><p id="account-error" class="error" role="alert"></p><div class="mail-actions"><button class="btn primary">Save account</button><button class="btn" type="button" id="close-account">Close</button></div></form></dialog>
 
 <div id="mail-view">
 <div id="mail-tools"><button class="btn primary" id="compose">Compose</button>
@@ -41,6 +41,7 @@
 <div id="chosen-gateway" hidden><h3>Selected gateway</h3><p id="gateway-reference"></p><button class="desk-link" type="button" id="clear-gateway">Clear selection</button></div>
 <form id="modem-form"><h3>Radio connection</h3><label>Station radio<select id="modem-radio"></select></label>
 <p id="radio-owner"></p>
+<aside class="desk-instruments" id="desk-instruments" hidden></aside>
 <label>Modem for this radio<select id="modem-type" aria-describedby="modem-hint">
 <optgroup label="Use the radio sound interface"><option value="ardop">ARDOP · local sound card</option><option value="packet300">HF packet · Dire Wolf 300 baud</option>
 <option value="packet1200">VHF packet · Dire Wolf 1200 baud</option>

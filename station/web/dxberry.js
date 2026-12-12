@@ -371,7 +371,7 @@ function radiosCard(r) {
     modelsTried = true;
     loadModels().then(show, () => {});
   }
-  const body = [];
+  const body = [el("a", {href:"/help.html#radio", target:"_blank", rel:"noopener"}, "How to connect audio, CAT and PTT")];
   if (!names.length && !cands.length) {
     body.push(el("p", { class: "muted" }, "No radios set up, and no USB radio interface is plugged in. Plug one in; it shows up here within 30 seconds."));
   }
@@ -882,7 +882,7 @@ function render(s) {
   if (callsign) callsign.textContent = s.station && s.station.ok && s.station.callsign ? s.station.callsign : "";
   document.getElementById("updated").textContent = s.generated ? "updated " + new Date(s.generated).toLocaleTimeString("en-US") : "";
   document.getElementById("cards").replaceChildren(
-    stationCard(s.graywolf), radiosCard(s.radios), networkCard(s.network), piCard(s.pi),
+    radiosCard(s.radios), stationCard(s.graywolf), networkCard(s.network), piCard(s.pi),
     timeCard(s.time, s.radios), aboutCard(s.release), servicesCard(s.services), powerCard());
   // the station dashboard (dashboard.js) and the Programs section (programs.js)
   dashRender(s);
@@ -928,10 +928,12 @@ function refresh(force) {
     state.busy = false;
     if (state.again) { state.again = false; refresh(true); }
   };
+  const previousReport = last;
   dxb.run([STATUS, "--json"]).then(out => {
     let s = null;
     try { s = JSON.parse(out); } catch (e) { s = null; }
     if (s) {
+      if (last && last !== previousReport && Date.parse(s.generated) < Date.parse(last.generated)) { finish(); return; }
       last = s;
       if (show()) clearRefreshFailureNotice();
     } else {

@@ -293,6 +293,10 @@
     try {
       const r = await call("get"); lastReport = r; activity(r);
       if (revision === undefined) {
+        // New installations land on the fields they must complete, unless a task was requested.
+        if (!r.profile.revision && !location.hash && by("desk-view")?.value === "operate") {
+          location.replace("#setup");
+        }
         revision = r.profile.revision; capable = r.beacon_supported; detectorKeys = r.detector_keys || [];
         for (const k of fields) { if (flags.includes(k)) by(k).checked = r.profile[k]; else by(k).value = r.profile[k]; }
         if (!r.profile.rx_filter_hz) by("rx_filter_hz").value = "";

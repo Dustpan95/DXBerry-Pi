@@ -29,6 +29,10 @@ const path = require("node:path");
       let result;
       if (file.endsWith("dxberry-mail") && action === "list") {
         result={call:process.env.DXB_SCREENSHOT_CALL || "N0CALL",messages:[],total:0,radio:""};
+      } else if (file.endsWith("dxberry-mail") && action === "account") {
+        result={call:"N0CALL",revision:"1",has_password:true};
+      } else if (file.endsWith("dxberry-mail") && action === "set-account") {
+        return route.fulfill({json:{exit:6,stdout:"",stderr:"Account changed. Reopen it."}});
       } else if (file.endsWith("dxberry-winlink")) {
         if (action === "radios") result=radios;
         if (action === "get") {
@@ -56,6 +60,10 @@ const path = require("node:path");
     await page.goto("http://localhost:8900/winlink.html");
     await page.getByText("Your inbox is empty").waitFor();
     await page.evaluate(()=>document.fonts.ready); await capture("03-mailbox");
+    await named("Account").click();
+    await named("Save account").click();
+    await page.locator("#account-dialog #account-error").getByText("Account changed. Reopen it.").waitFor();
+    await named("Close").click();
     await named("Send & receive").click(); await capture("04-exchange");
     await choose("open-modem").click();
     await page.waitForFunction(()=>document.querySelector("#modem-type").value==="ardop" && !document.querySelector("#pat-start").hidden);
@@ -78,6 +86,13 @@ const path = require("node:path");
     assert(await choose("pat-start").isDisabled());
     assert(await choose("modem-endpoint").isVisible()); assert(await choose("modem-path").isDisabled());
     await choose("modem-endpoint").fill("modem.example:8300");
+    for (const move of [()=>choose("modem-radio").selectOption("aprs"),()=>choose("radio-refresh").click()]) {
+      page.once("dialog",dialog=>dialog.dismiss());
+      await move();
+      assert.equal(await choose("modem-radio").inputValue(),"field");
+      assert.equal(await choose("modem-endpoint").inputValue(),"modem.example:8300");
+      assert(await choose("modem-save").isEnabled());
+    }
     await named("Save modem settings").click();
     await page.getByText(/Saved for the next Pat session/).waitFor();
     page.once("dialog",dialog=>dialog.dismiss());
@@ -97,6 +112,13 @@ const path = require("node:path");
     await choose("radio-refresh").click(); await page.getByText("Radio settings unavailable.").waitFor();
     assert(await choose("modem-save").isDisabled()); assert(await choose("pat-start").isHidden());
     failProfile=false;
+    await page.goto("http://localhost:8900/winlink.html?radio=field&modem=ardop");
+    await choose("pat-open").waitFor();
+    assert.equal(await choose("pat-transport").innerText(),"VARA FM");
+    await page.goto("http://localhost:8900/winlink.html?radio=removed&modem=ardop");
+    await page.getByText(/no longer registered/).waitFor();
+    assert.equal(await choose("modem-radio").inputValue(),"");
+    assert(await choose("pat-start").isHidden());
     radios[0].owner="mercurygw";
     await page.goto("http://localhost:8900/winlink.html?radio=aprs&modem=ardop");
     await page.getByRole("link",{name:"Open Mercury mail exchange"}).waitFor();

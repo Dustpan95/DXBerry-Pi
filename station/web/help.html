@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Operator guide · DXBerry</title>
+<link rel="stylesheet" href="/dxberry.css">
+<link rel="stylesheet" href="/help.css">
+</head>
+<body class="station-shell handbook">
+<header><a href="/#dashboard"><img src="/icons/icon-192.png" width="30" height="30" alt=""> DXBerry</a><a href="/#dashboard">Return to dashboard</a></header>
+<main>
+<div class="index">
+<h1>Operator guide</h1>
+<p>Stored on this Pi · available offline</p>
+<label for="find">Find a task or program</label>
+<input id="find" type="search" autocomplete="off" placeholder="Try audio, FT8, Winlink…">
+<p id="matches" role="status"></p>
+<nav aria-label="Guide topics" id="topics"></nav>
+</div>
+<div id="reading">
+<a id="contents" href="#topics">← All topics</a>
+<section><h2>Getting started</h2>
+<article id="start"><h3>Set up a new station</h3>
+<p>Start with one interface and a receive test. You can read the mailbox and explore the console without assigning a radio.</p>
+<ol>
+<li><strong>Prepare the Pi.</strong> Flash the ARM64 image for a Pi 2 with an ARMv8 processor, Pi 3 or Pi 4. Open START-HERE.html on the boot drive and save dxberry.txt beside it, or edit the supplied example. Set a unique password and your station callsign.</li>
+<li><strong>Connect over Ethernet.</strong> First boot needs internet access. Find dxberry-pi in your router, open https:// followed by its address and sign in as dietpi. Set your time zone in <a href="/#settings">Settings</a>. Check the clock in Station before trying timed modes.</li>
+<li><strong>Connect the radio.</strong> Open <a href="/#cards">Station → Radios</a>. Under “Plugged in, not set up”, select Add on the matching USB port. Check the <a href="#radio">audio, CAT and keying choices</a>.</li>
+<li><strong>Install one program.</strong> In <a href="/#programs">Programs</a>, search by name or mode. Install it and check progress in <a href="/#updates">Updates</a>. On the dashboard choose a program on that radio, check what will start and confirm.</li>
+<li><strong>Check reception.</strong> Open the running program. Compare its dial and input meter with the radio. Confirm a known signal decodes before enabling transmissions. Leave timers and automatic replies off during setup.</li>
+</ol><a class="next" href="/#cards">Open Station</a></article>
+<article id="radio"><h3>Connect audio, CAT and PTT</h3>
+<p>Use <strong>Station → Radios → Add</strong> for a new USB interface or <strong>Edit</strong> for an existing profile. Label radios by role or location so you can tell them apart.</p>
+<ul><li><strong>Audio</strong> carries sound in both directions. Some USB radios supply only a serial port. Register the separate sound card connected to the radio’s data jack. Select the correct input and output, especially with two radios.</li>
+<li><strong>CAT</strong> reads and controls the dial. Select the control port, model and matching baud rate. An audio-only APRS interface can use None. Leave the radio connected to its registered USB port.</li>
+<li><strong>PTT</strong> keys the transmitter. Start with None and turn off hardware VOX for receive tests. A separate keying line may change state if the wrong serial port opens. If TX flashes unexpectedly, turn the radio off, stop the program and check the port and PTT method before reconnecting.</li>
+<li><strong>Full wiring</strong> lets DXBerry manage device selection. Choose Names only if you maintain the upstream program’s connections yourself. Restart the assigned program after changing its wiring, once it is idle.</li></ul>
+<a class="next" href="/#cards">Review radio profiles</a></article>
+<article id="operate"><h3>Open a program or change modems</h3>
+<p>Installing a program makes it available. Assigning it gives it a radio. Stopping it can leave that assignment in place.</p>
+<ol><li>In <a href="/#programs">Programs</a> choose Installed to find your software. Open a running session there or use Choose a program on a free radio in the dashboard.</li>
+<li>In <a href="/#modems">Modems</a> choose the program and radio. Check the current owner, sound interface and engine. Assign and start only when the resources match. An installed modem can be idle.</li>
+<li>To release the radio, finish the contact, choose Switch program and select No program. For a later switch use <a href="#planner">the assignment queue</a>.</li></ol>
+<p>On a phone, use Fit to reset zoom, Trackpad to move the pointer, a tap to click and a hold to drag. Keyboard sends typed text. Closing the window leaves the program on the Pi. Reconnect restores the viewer.</p>
+<a class="next" href="/#programs">Find a program</a></article>
+<article id="meters"><h3>Read the radio meters</h3>
+<p>Open <strong>Radio status</strong> in a program window, on a supported operating page or next to the selected modem. Pop out opens a separate monitor. Opening it requests readings only.</p>
+<ul><li>The MHz dial, mode and receive filter come from the radio. The filter width can differ from a modem’s occupied bandwidth.</li>
+<li>RX signal strength uses S units. During confirmed TX, compare measured RF watts, ALC and SWR with the radio. Power setting is the requested percentage. ALC scales depend on the model.</li>
+<li>Supply voltage, PA current and temperature appear only when the CAT driver reports them. The last TX peaks show the highest sampled readings for up to 90 seconds after transmission. Short bursts may go unseen. A dash means there is no confirmed reading for the current state. Never treat it as zero or proof that TX is off.</li></ul>
+<p>For an offline radio, check power and the selected CAT port, radio model and baud rate under Station. A sound card alone cannot report these meters.</p></article>
+<article id="planner"><h3>Queue a program or schedule mail</h3>
+<p>Choose the radio under Modems, then Assignment queue and mail schedule. Select a program, wait limit and whether to keep its assignment, release it or restore the former program. A new manual assignment takes precedence.</p>
+<p>For daily mail choose a time zone, local time and opportunity window. Internet uses the saved Pat account. Mercury needs a running gateway and compatible peer or RMS. Enabling a radio schedule authorizes unattended calls. Check local rules first and verify the outcome in the mailbox.</p>
+<a class="next" href="/#modems">Choose a radio</a></article>
+</section>
+<section><h2>Mail and messaging</h2>
+<article id="pat"><h3>Pat · Winlink Mail</h3>
+<p>Start with Internet to check the account without using a radio.</p>
+<ol><li>Install Pat in Programs. In Winlink Mail open <strong>Account</strong>, enter the Winlink callsign and secure login password, then save.</li>
+<li>Compose a message and choose <strong>Queue in outbox</strong>. It stays on the Pi until a successful exchange. Save a draft to edit it later.</li>
+<li>Open <strong>Send &amp; receive</strong>. Choose Internet to exchange network mail, or Find a gateway to look up a compatible callsign, mode and dial. Check the directory date.</li>
+<li>For a radio exchange, choose <strong>Radio</strong>. Select the correct radio and modem, save changes, start Pat and choose Open Pat to connect. Under Action → Connect choose ARDOP for an ARDOP gateway, AX.25 for packet, or VARA HF for XARA. External controllers need their own port or address.</li>
+<li>Check Target, dial and bandwidth before connecting on a clear channel. Check Sent and Inbox after the exchange. A connection alone does not confirm delivery.</li></ol>
+<p>Already running <a href="#mercurygw">Mercury Gateway</a>? Use its RMS or peer exchange. A regular VARA listing alone does not confirm Mercury support.</p>
+<a class="next" href="/winlink.html">Open Winlink Mail</a></article>
+<article id="mercurygw"><h3>Mercury HF Gateway</h3>
+<p>Install the gateway and choose Configure for a radio with audio and CAT. In <strong>Gateway settings</strong> set your call, locator, USB dial, modem width and operating hours. Save the profile and assign Mercury HF Gateway on the dashboard.</p>
+<ul><li>Start listening. Compare the confirmed dial and sideband with the profile. In Channel detector compare live noise and signal readings with the threshold. Check receiver filtering and clipping if a quiet band reads busy. A missing verdict is not a clear channel.</li>
+<li>In Station contact select a compatible station, check the channel and use Call station or join an incoming contact. Exchange RMS mail requires a Mercury-capable gateway and a configured Pat account.</li>
+<li>Use Files and bulletin board to publish a public post or stage a file. Check Heard stations and history for announcements and session outcomes. A heard station may have moved.</li></ul>
+<p>Review local rules before enabling automatic answers, discovery visits or transmissions. The interactive desktop uses a separate assignment.</p></article>
+<article id="mercury"><h3>Mercury HF desktop</h3>
+<p>Assign Mercury HF and open its screen. Check the modem audio, dial and bandwidth with a second Mercury station. Connect the modem, enter the peer callsign and open an ARQ connection before typing. A broadcast does not confirm delivery.</p>
+<p>For keyboard contacts while hosting a board use <a href="#mercurygw">Mercury HF Gateway</a> on that radio.</p></article>
+<article id="varac"><h3>VarAC</h3>
+<p>Install VarAC and XARA HF. Under Station edit the radio, select Full wiring and choose the native XARA modem option. Begin with receive only. Assign VarAC and check the modem connection log.</p>
+<p>Release any standalone XARA session first. For contacts verify compatible versions, the radio’s PTT route and the peer’s mode before enabling transmit.</p></article>
+<article id="xara"><h3>XARA HF</h3>
+<p>The standalone monitor receives and shows modem diagnostics. Release it to let VarAC start its own instance. For Winlink, choose XARA HF in the radio profile in Send &amp; receive, then VARA HF in Pat. Check bandwidth against the target station.</p></article>
+<article id="js8call"><h3>JS8Call</h3>
+<p>Open the program on its assigned radio. Verify callsign, grid, clock sync and the input waterfall. Select the speed and dial used by your contact. Wait for a decoded callsign before trying a directed message. Review automatic replies and heartbeat settings first.</p></article>
+<article id="js8mail"><h3>JS8Mail</h3>
+<p>Assign JS8Mail and choose Monitor. This session starts its own JS8Call adapter. Inspect the mailbox and distinguish direct stations from reported routes. To send or authorize custody, stop monitoring and open an RF-enabled session with a compatible partner.</p></article>
+<article id="freedata"><h3>FreeDATA</h3>
+<p>Set your call and grid and select a radio with audio and keying configured. Assign FreeDATA and open the desktop. Its local modem starts with the client. Use a compatible peer for directed chat or a file. Check the receiving inbox to confirm delivery.</p></article>
+</section>
+<section><h2>Digital modes and voice</h2>
+<article id="wsjtx"><h3>WSJT-X · FT8, FT4 and WSPR</h3>
+<p>Choose Mode, check clock sync, compare the dial with the radio and look for unclipped input on the waterfall. WSPR is in the Mode menu. Leave Enable Tx off and set WSPR transmit percentage to zero for reception.</p>
+<p>The desktop has its own audio input. For decoding problems check the program’s Audio settings and radio data output. Use WSJT-X status on the dashboard for integration status and <a href="#meters">Radio status</a> in the viewer for CAT readings.</p></article>
+<article id="wsjtz"><h3>WSJT-Z and automation</h3>
+<p>Check FT8 or FT4 reception, time, grid and input before enabling automation. Open Automation on the radio card. Start with Manual. Auto Call and Auto CQ can transmit when the program starts. Check band, mode, power, local time zone and optional radio power actions.</p>
+<p>Clear times you do not want scheduled. Check MQTT separately because remote commands are independent of timers. Confirm results on the selected radio. WSJT-X and WSJT-Z have separate settings.</p></article>
+<article id="fldigi"><h3>fldigi · RTTY, CW and weather fax</h3>
+<p>Assign fldigi, complete its first-run wizard in the desktop and open Digital operating desk. Choose a mode and Set mode. Open the waterfall to place the audio cursor on the signal.</p>
+<p>For RTTY, use Receiver controls to match baud, shift, stop bits and polarity. Compare signal quality with the squelch threshold. For WEFAX or MFSK check Received images. Distinguish a published RF center from the dial shown for your sideband. Check saved charts after scheduled reception.</p></article>
+<article id="flrig"><h3>flrig · radio control</h3>
+<p>Install flrig and select it as rig control in the radio profile. Open its window, choose the model, pinned CAT port and speed, then compare frequency with the front panel. It can run alongside the operating program. Avoid opening the same serial port directly in another client.</p></article>
+<article id="freedv"><h3>FreeDV</h3>
+<p>Stop FreeDV before changing Operator audio in Programs. Select a separate duplex USB headset connected to the Pi, or Monitor only for visual decoding. Assign the radio, open FreeDV, match the peer’s mode and press Start. Speech uses the Pi headset even when controlling the desktop by phone.</p></article>
+<article id="qsstv"><h3>QSSTV</h3>
+<p>Assign one radio, open the desktop and check the receive waterfall and sound input. Use the same analog or digital SSTV mode as the other operator. Wait for the image sync and inspect the received picture. Log contacts manually.</p></article>
+<article id="hfmodem"><h3>Experimental HF modem desk</h3>
+<p>Use Bench test first. Shrike targets PACTOR-III, Besra targets ARDOP, Kestrel targets VARA HF and Brubru uses Robust Packet. Enter the published channel center in Hz and verify the derived USB dial. Choose Listen before requesting a live exchange.</p>
+<p>The transmit profiles cover US license classes. Use the bench or receive controls where no applicable profile exists. Check keying and partner compatibility separately.</p></article>
+</section>
+<section><h2>Packet and relays</h2>
+<article id="graywolf"><h3>Graywolf · VHF APRS</h3>
+<p>Assign Graywolf, then use Open Graywolf. The local web interface on port 8080 uses the Graywolf account, initially admin and the configured password unless overridden. Use a trusted LAN. Verify the input channel, activity and frame count.</p>
+<p>A quiet channel can have no packets. Check for input errors and confirm with a known local signal. For mono capture overruns on a supported interface try Buffered mono (48 kHz) in the radio profile. Review beacon and iGate settings before enabling forwarding.</p></article>
+<article id="hfpacket"><h3>HF APRS / Packet</h3>
+<p>Assign the interface, open the packet screen and look for Listening. Select a frame for its contents. Check Modem log for input errors. The 300 baud HF packet modem is different from 1200 baud VHF packet. For relay messages use <a href="#hfrelay">HF Relay Messenger</a>.</p></article>
+<article id="hfrelay"><h3>HF Relay Messenger</h3>
+<p>Install the relay service and run HF APRS / Packet on the intended radio. Open Relay desk from Modems to use that same TNC. Verify your station identity and the destination, then check receipts. Messages are signed cleartext. Keep private information off the air.</p></article>
+<article id="linbpq"><h3>LinBPQ packet node</h3>
+<p>Set node and board callsigns, alias and packet rate. Open local node, enter BBS, then LB to list bulletins or ? for commands. Enable RF only when ready for incoming callers. MHEARD, NODES and ROUTES show direct and routed activity. Route announcements and CMS gateway service need separate setup.</p></article>
+<article id="hrrm"><h3>Ham Radio Relay Messenger</h3>
+<p>Choose Monitor to inspect forms and relay queues. Match the partner’s fldigi mode and timing. Stop the monitor before opening an RF-enabled session. Address the form and check the native outbox and relay queues for its progress.</p></article>
+<article id="ardopmesh"><h3>ARDOP Mesh Chat</h3>
+<p>Use Monitor first. Match the peer’s ARDOP FEC mesh protocol and callsign including SSID. Use the group channel or a directed conversation after enabling RF. Messages are public and a transmission does not guarantee delivery. This modem is independent of Pat’s ARDOP session.</p></article>
+</section>
+<section><h2>Receivers and logs</h2>
+<article id="openwebrx"><h3>HF spectrum receiver</h3>
+<p>Connect a dedicated SDR. Under Programs open Receiver settings, start OpenWebRX+ and select a supported receiver profile. Verify the spectrum and usable bandwidth before decoding HFDL aircraft data or Digital Radio Mondiale (DRM). Use separate SDRs for simultaneous services.</p>
+<a class="next" href="/receivers.html">Receiver settings</a></article>
+<article id="satdump"><h3>SatDump satellite decoder</h3>
+<p>Choose Receiver settings to start the desktop. Use a recorded I/Q file with known sample rate, format and center frequency first. Select the satellite’s matching processing pipeline. Live passes require a suitable antenna, SDR and pass time.</p>
+<a class="next" href="/receivers.html">Receiver settings</a></article>
+<article id="wavelog"><h3>Wavelog and Cloudlog</h3>
+<p>For local logging install Wavelog and complete its installer. For an existing server use its web address. Configure the destination, station profile and API key in Programs under Logbook. Test the connection.</p>
+<p>The program’s UDP reporting port and the web logbook port serve different purposes. Log a contact once, check recent contacts and the upload queue, then verify the destination before backfilling.</p></article>
+</section>
+<section><h2>Troubleshooting</h2>
+<article id="sound"><h3>No audio or no decodes</h3>
+<p>Check the selected radio and USB sound device. Look at the program’s own input meter. No browser audio can be normal when a program opens the card directly. Browser Listen only limits browser transmit controls, not a digital program’s output.</p>
+<p>If the meter is flat, check capture level and the transceiver’s data-port routing. If it clips, lower the input level. If the waterfall looks healthy, check mode, receiver filter, dial frequency and clock. Use a known transmission to separate quiet conditions from a fault.</p></article>
+<article id="access"><h3>Login and certificate warnings</h3>
+<p>On a trusted LAN verify the Pi address first. If first boot fails, check dxberry-ERROR.txt and dxberry-status.txt on the boot partition. Isolate a Pi that booted with DietPi defaults. Correct the file before normal use.</p>
+<p>Optional LAN trust requires a local console or trusted SSH session. Run <code>sudo /opt/dxberry/bin/dxberry-trust enable</code>. Verify the printed SHA-256 fingerprint before trusting any certificate. Enroll only stations you administer.</p>
+<p>On iOS download the <a href="/station-ca.mobileconfig">station profile</a> in Safari. Inspect and install it under General → VPN &amp; Device Management, then enable trust under General → About → Certificate Trust Settings. On desktop verify the <a href="/station-ca.crt">public root</a> before importing it.</p></article>
+<article id="updates"><h3>Updates and recovery</h3>
+<p>Choose Updates → Check now. Review station, program and system updates. Finish contacts first because an update can restart programs. Keep power and networking connected until the job finishes, then verify assignments and saved settings.</p>
+<p>In-place updates preserve local data. Flashing a new image erases the drive. Back up your configuration, program home, mail, logbook and database before replacing storage. For a failed install read the job output and check free space and connectivity before retrying.</p>
+<a class="next" href="/#updates">Open Updates</a></article>
+</section></div></main>
+<script src="/help.js"></script>
+</body></html>

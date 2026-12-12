@@ -76,6 +76,8 @@ const {chromium} = require("playwright");
     });
     await page.goto("http://127.0.0.1:8092/gateway.html?radio=bench");
     await page.waitForFunction(() => !document.querySelector("#controls").disabled);
+    await page.waitForFunction(()=>document.querySelector("#desk-view").value==="setup");
+    assert(await page.locator("#callsign").isVisible());
     assert.equal(await page.locator("#beacon").isDisabled(), true);
     assert.equal(await page.locator("#answer").isChecked(), false);
     await page.getByLabel("View",{exact:true}).selectOption("all");
