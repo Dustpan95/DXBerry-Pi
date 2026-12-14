@@ -106,6 +106,8 @@ The host calls the advertised peer once through Mercury, counts any received gre
 
 Open **Mercury HF Gateway** on the radio desk. The **Station contact** panel shares the running modem with the bulletin board. To call an operator, enable addressed calls, select their callsign (including the SSID if used), make sure both stations use compatible Mercury versions and the same service dial, and choose **Call station**. Confirm the dial and bandwidth. A call requires a clear report from the native modem, an idle simplex radio and an open operating window. Dial changes still go through the operating profile.
 
+Watch **Transmitting · PTT on** at the top of the gateway page. A disconnect can arrive while the modem is still sending the final frame. The indicator stays visible until release. An unanswered outbound call times out at 60 seconds. DXBerry stops that modem instance, releases PTT and verifies the radio is idle before listening again. The contact history records **No connection**. A new call requires another request.
+
 A caller can use `CHAT` to page you while using the board. Choose **Join incoming contact** to talk on the established link. Type a line and choose **Send message**. The transcript distinguishes the remote station, the board and your keyboard. **Disconnect** ends the contact and the same modem listens again. Opening the page, changing browser tabs or reconnecting a browser takes no radio action. Lines are kept in the bounded live transcript, separately from public posts and diagnostic exports. An indication that a send was submitted means the local modem received it.
 
 ## Exchange Winlink mail through the running Mercury gateway
