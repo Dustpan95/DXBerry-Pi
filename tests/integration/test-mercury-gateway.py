@@ -98,6 +98,67 @@ class GatewayTests(unittest.TestCase):
         self.assertFalse(h.keyboard.active)
         self.assertEqual([r["stats"]["direction"] for r in self.st.report()["history"]], ["inbound","outbound chat"])
 
+    def test_disconnect_holds_transmit_status_until_radio_release(self):
+        h = self.host(answer=True, probes=True)
+        h.on_control("CONNECTED K2ABC W1XYZ 500")
+        h.on_control("PTT ON")
+        h.on_control("DISCONNECTED")
+        live = self.st.report()["live"]
+        self.assertEqual(live["state"], "Transmitting")
+        self.assertTrue(live["keyed"])
+        self.assertFalse(live["can_probe"])
+        self.assertEqual(live["keyboard"]["unavailable"], "Transmitting")
+        self.assertFalse(h.receiving())
+
+        async def release():
+            reader = asyncio.StreamReader()
+            reader.feed_data(b"PTT OFF\r")
+            reader.feed_eof()
+            await h.controls(reader)
+
+        with patch("mercury_gateway_host.rig", return_value=["1"]):
+            with self.assertRaisesRegex(ValueError, "idle radio"):
+                asyncio.run(release())
+        self.assertTrue(self.st.report()["live"]["keyed"])
+        with patch("mercury_gateway_host.rig", return_value=["0"]):
+            with self.assertRaises(asyncio.IncompleteReadError):
+                asyncio.run(release())
+        live = self.st.report()["live"]
+        self.assertFalse(live["keyed"])
+        self.assertEqual(live["state"], "Listening")
+
+    def test_unanswered_call_stops_modem_instead_of_draining_long_frame(self):
+        for probe in (False, True):
+            with self.subTest(probe=probe):
+                h = self.host(answer=True, probes=probe)
+                h.keyboard.active = not probe
+                h.probe = {"call": "K2ABC"} if probe else None
+                h.peer = "K2ABC"
+                h.started = time.monotonic() - 61
+                h.stats = dict(connected=False, rx_bytes=0, tx_bytes=0, link_bandwidth=500)
+                h.begin_contact("Calling")
+                h.on_control("PTT ON")
+                with patch.object(self.st, "read", return_value=h.profile), patch("asyncio.sleep", new=AsyncMock()):
+                    asyncio.run(h.guard({}))
+                self.assertFalse(h.ready)
+                self.assertIsNone(h.contact)
+                self.assertNotIn(b"DISCONNECT", h.control.output)
+                report = self.st.report()
+                self.assertTrue(report["live"]["keyed"])
+                self.assertIn("stopping transmission", report["live"]["state"])
+                self.assertEqual(report["history"][0]["result"], "No connection")
+                self.assertFalse(report["history"][0]["stats"]["connected"])
+                self.assertIsNone(report["history"][0]["stats"]["duration_s"])
+
+    def test_connected_session_survives_call_deadline(self):
+        h = self.host(answer=True)
+        h.on_control("CONNECTED K2ABC W1XYZ 500")
+        h.keyboard.active = True
+        h.started -= 65
+        self.assertFalse(h.expire_call())
+        self.assertTrue(h.ready)
+        self.assertTrue(h.contact)
+
     def test_defaults_are_silent_and_separate(self):
         self.assertFalse(self.st.read()["answer"])
         self.assertFalse(self.st.read()["beacon"])

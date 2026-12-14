@@ -20,6 +20,7 @@ from mercury_gateway import CALL, GRID, atomic, in_schedule, supports_beacon, va
 MODULATION = {1: "DATAC1", 3: "DATAC3", 4: "DATAC4", 15: "DATAC15", 16: "DATAC16",
               17: "DATAC17", 25: "QAM16C2", 26: "DATAC17W", 27: "QAM16C2W", 28: "DATAN1",
               29: "QAM16N1", 30: "QAM16N2", 100: "MFSK", 103: "MFSK500", 104: "MFSK2K", 110: "PSK3"}
+CALL_TIMEOUT = 60
 PORT = 8300  # Inside the service's private network namespace.
 CAT = "127.0.0.1:4532"
 
@@ -277,7 +278,12 @@ class Host:
         if not force and time.monotonic() - self.last_saved < 2:
             return
         self.last_saved = time.monotonic()
-        atomic(self.station.live, dict(state=self.state, peer=self.peer, busy=self.channel_busy,
+        # ARQ can disconnect before the modem finishes sending its last frame.
+        # Keep the protocol state internally, but never advertise receive while keyed.
+        state = self.state
+        if self.keyed is not None and state in ("Listening", "Monitoring", "Discovery visit"):
+            state = "Transmitting"
+        atomic(self.station.live, dict(state=state, peer=self.peer, busy=self.channel_busy,
                meter=self.meter.snapshot() if self.receiving() else {"reason": "Paused during radio activity"},
                detector=detector.settings(self.c), detector_edge=self.detector_edge, rx_filter_hz=self.rx_filter,
                updated=int(time.time()), transfers={"mode":self.broadcast_mode, "codec":self.codec is not None,
@@ -437,7 +443,7 @@ class Host:
                                           float(snr), "MONITOR")
                 elif parts[2] == "CQ" and bw in ("500", "2300", "2750"):
                     self.heard(fields.get("FROM", ""), self.visits.dial, "", int(bw), float(snr))
-        self.publish()
+        self.publish(force=cmd in ("PTT", "DISCONNECTED"))
 
     def announcement(self, values, snr, source):
         now = time.monotonic()
@@ -568,12 +574,11 @@ class Host:
             self.control.write(f"CONNECT {self.c['callsign']} {self.peer}\r".encode("ascii"))
             await self.control.drain()
             self.state = "Testing ARQ link"
-        elif self.contact:
+        elif self.contact and self.stats.get("connected"):
             elapsed = time.monotonic() - self.started
-            limit = 10 if self.stats.get("connected") else 60
-            if elapsed > limit:
+            if elapsed > 10:
                 self.hangup()
-            if elapsed > limit + 45:
+            if elapsed > 55:
                 raise ValueError("Operator-directed ARQ test timed out.")
 
     async def visit_tick(self):
@@ -738,7 +743,12 @@ class Host:
     async def controls(self, reader):
         while True:
             raw = await reader.readuntil(b"\r")
-            self.on_control(raw.decode("ascii", "replace").strip())
+            line = raw.decode("ascii", "replace").strip()
+            if line == "PTT OFF" and self.keyed is not None and not self.peer:
+                # A detached final frame has no contact left to hold the radio.
+                # Keep the TX interlock until the assigned rig confirms release.
+                await asyncio.to_thread(require_idle)
+            self.on_control(line)
 
     async def payloads(self, reader):
         while True:
@@ -826,6 +836,20 @@ class Host:
         cur["count"]+=1
         self.carousel_note=f"Submitted {cur['count']} DATAC3 frames."
 
+    def expire_call(self):
+        if not self.contact or self.stats.get("connected") or not (self.probe or self.keyboard.calling()):
+            return False
+        if time.monotonic() - self.started < CALL_TIMEOUT:
+            return False
+        # DISCONNECT can leave a 27-second MFSK500 frame playing. End this
+        # modem instance so cleanup releases CAT and the supervisor verifies RX
+        # before opening a fresh listener. Never reconnect the expired call.
+        self.ready = False
+        self.finish("No connection")
+        self.state = "Call timed out · stopping transmission" if self.keyed is not None else "Call timed out · checking PTT"
+        self.publish(True)
+        return True
+
     async def guard(self, env):
         next_probe = next_ping = 0
         if self.codec:
@@ -849,10 +873,8 @@ class Host:
                 raise ValueError("Modem control heartbeat expired.")
             if self.keyed is not None and time.monotonic() - self.keyed > 75:
                 raise ValueError("Transmit watchdog expired.")
-            if self.keyboard.calling() and time.monotonic() - self.started > 60:
-                self.hangup()
-                if time.monotonic() - self.started > 95:
-                    raise ValueError("Keyboard call timed out.")
+            if self.expire_call():
+                return
             if self.started and time.monotonic() - self.started > 900:
                 self.hangup()
                 if time.monotonic() - self.started > 940:
@@ -930,6 +952,10 @@ class Host:
                 task.cancel()
             if proc.returncode is None:
                 proc.terminate()
+                if self.keyed is not None:
+                    # Release immediately even if the audio thread is still draining.
+                    with contextlib.suppress(OSError, ValueError):
+                        await asyncio.to_thread(rig, "T", "0")
                 try:
                     await asyncio.wait_for(proc.wait(), 3)
                 except asyncio.TimeoutError:

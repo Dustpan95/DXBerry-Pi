@@ -155,10 +155,11 @@
     keyboardReport = fresh ? r : null;
     window.dispatchEvent(new CustomEvent("gateway-file-state",{detail:keyboardReport}));
     by("keyboard-dial").textContent = v.dial ? mhz(v.dial) + " · " + r.profile.bandwidth + " Hz" : "";
+    const idleStatus = v.keyed ? "Transmitting" : k?.unavailable || "Listening · ready to call";
     by("keyboard-status").textContent = fresh ?
-      [k.note, v.peer ? v.state + " · " + v.peer : k.unavailable || "Listening · ready to call"].filter(Boolean).join(" · ") :
+      [k.note, v.peer ? v.state + " · " + v.peer : idleStatus].filter(Boolean).join(" · ") :
       (r.owner === "mercurygw" ? v.state : "Assign this radio to Mercury HF Gateway to use the keyboard.");
-    by("keyboard-call").disabled = !fresh || keyboardPending || !!k.unavailable || !by("keyboard-peer").value.trim();
+    by("keyboard-call").disabled = !fresh || v.keyed !== false || keyboardPending || !!k.unavailable || !by("keyboard-peer").value.trim();
     for (const type of ["mail-rms","mail-p2p"]) by("keyboard-"+type).disabled = by("keyboard-call").disabled;
     by("keyboard-join").hidden = !(fresh && v.peer && !k.active && v.stats?.direction === "inbound");
     by("keyboard-end").hidden = !(fresh && k.active);
@@ -212,7 +213,14 @@
   function activity(r) {
     showKeyboard(r);
     const v = r.live, s = v.stats || {};
-    by("state").textContent = r.owner === "mercurygw" ? v.state : "Unassigned";
+    const age = (r.reported_at || Date.now()/1000) - v.updated;
+    const current = r.owner === "mercurygw" && age >= -1 && age < 10 && v.state !== "No current modem report";
+    const transmitting = current && v.keyed === true;
+    by("gateway-tx").hidden = !transmitting;
+    let state = v.state;
+    if (transmitting && ["Listening", "Monitoring", "Discovery visit"].includes(state)) state = "Transmitting";
+    if (v.updated && !current) state = "No current modem report";
+    by("state").textContent = r.owner === "mercurygw" ? state : "Unassigned";
     by("assignment").textContent = r.owner === "mercurygw" ? "This radio is assigned to the gateway." :
       `Current program: ${r.owner || "none"}. Save the profile, then choose Mercury HF Gateway under Switch program.`;
     const items = [["Peer", v.peer || "—"], ["Channel", channel(r)],
@@ -225,11 +233,9 @@
       ["Round repeat requests", shown(s.repeat_requests)]];
     metrics("metrics", items);
     by("last-seen").textContent = v.updated ? "Modem report " + when(v.updated) : "";
-    const age = (r.reported_at || Date.now()/1000) - v.updated;
-    const current = r.owner === "mercurygw" && age >= -1 && age < 10;
-    by("announce").disabled = !current || !v.can_announce;
+    by("announce").disabled = !current || v.keyed !== false || !v.can_announce;
     function probeButton(a) {
-      if (!current || !v.can_probe || !a.advertised_hz || !a.bandwidth || r.owner !== "mercurygw") return "—";
+      if (!current || v.keyed !== false || !v.can_probe || !a.advertised_hz || !a.bandwidth || r.owner !== "mercurygw") return "—";
       const button=text("button","Test ARQ"); button.type="button"; button.className="btn small";
       button.addEventListener("click",async () => {
         if (!window.confirm(`Call ${a.call} on ${a.advertised_hz} Hz at ${a.bandwidth} Hz bandwidth? Confirm this operating frequency and mode are permitted for your station.`)) return;
@@ -331,6 +337,7 @@
     const stale = {owner:lastReport?.owner, profile:lastReport?.profile || {},
       live:{updated:0, state:"No current modem report"}};
     lastReport = null;
+    by("gateway-tx").hidden = true;
     showKeyboard(stale);
     channel(stale);
     by("announce").disabled = true;
